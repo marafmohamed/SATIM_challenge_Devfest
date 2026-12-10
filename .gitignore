@@ -20,6 +20,16 @@ build/
 !.env.example
 .claude/settings.local.json
 
+# Brainstorming visual companion mockups
+.superpowers/
+
+# Next.js / Playwright
+.next/
+out/
+coverage/
+test-results/
+playwright-report/
+
 # OS / editor
 .DS_Store
 Thumbs.db
