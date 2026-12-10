@@ -1,0 +1,19 @@
+# Normalise line endings so every OS and agent sees the same files
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.7z binary
+*.zip binary
+*.woff binary
+*.woff2 binary

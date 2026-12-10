@@ -14,5 +14,5 @@ choices and evaluation protocol will go here as the project takes shape.
 
 ## AI tools used during development
 
-- Claude Code (Anthropic), with the skills listed in
-  [.claude/skills/README.md](.claude/skills/README.md).
+- Claude Code (Anthropic), OpenAI Codex, GitHub Copilot and OpenCode (fill in the models used), sharing the instructions in [AGENTS.md](AGENTS.md) and the skills listed in
+  [.agents/skills/README.md](.agents/skills/README.md).

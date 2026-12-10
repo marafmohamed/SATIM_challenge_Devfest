@@ -1,6 +1,8 @@
 # Project skills
 
-Claude Code loads these automatically when working in this repo.
+Source of truth for skills. Codex, Copilot, OpenCode and Cursor read this
+folder; Claude Code reads the mirror in `.claude/skills/`. After any edit,
+run `node scripts/sync-skills.mjs`.
 
 | Skill | Source | Use it for |
 |---|---|---|
@@ -29,5 +31,5 @@ The Superpowers plugin itself is disabled for this project in
 
 - `shadcn` runs `npx shadcn@latest info --json` when it loads, to read the
   project's shadcn config. It is read-only.
-- To update a skill, re-copy its folder from the source above, re-apply the
+- To update a skill, re-copy its folder into `.agents/skills/` from the source above, re-apply the
   local changes, and update the version or commit here.
