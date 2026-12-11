@@ -17,6 +17,24 @@
     "hidePassword": "Hide password",
     "submitting": "Signing in…",
     "invalidCredentials": "Sign-in failed. Check your email address and password and try again.",
+    "switchToLight": "Switch to light mode",
+    "switchToDark": "Switch to dark mode",
+    "footer": "SATIM Payment Operations",
+    "portals": {
+      "operator": "SATIM Operator",
+      "bank": "Member Bank"
+    },
+    "placeholders": {
+      "operator": "operator@satim.demo",
+      "bank": "ops@bank-a.demo"
+    },
+    "demoAccess": "Demo access",
+    "demoFillHint": "Click to fill",
+    "fullNetwork": "Full network",
+    "accessLevels": {
+      "admin": "Admin",
+      "user": "Read-only"
+    },
     "demoAccounts": "Demo accounts",
     "demoPassword": "Default demo password: {password}",
     "roles": {

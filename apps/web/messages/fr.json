@@ -17,6 +17,24 @@
     "hidePassword": "Masquer le mot de passe",
     "submitting": "Connexion en cours…",
     "invalidCredentials": "Échec de la connexion. Vérifiez votre adresse e-mail et votre mot de passe, puis réessayez.",
+    "switchToLight": "Passer en mode clair",
+    "switchToDark": "Passer en mode sombre",
+    "footer": "Opérations monétiques SATIM",
+    "portals": {
+      "operator": "Opérateur SATIM",
+      "bank": "Banque membre"
+    },
+    "placeholders": {
+      "operator": "operator@satim.demo",
+      "bank": "ops@bank-a.demo"
+    },
+    "demoAccess": "Accès démo",
+    "demoFillHint": "Cliquer pour remplir",
+    "fullNetwork": "Réseau complet",
+    "accessLevels": {
+      "admin": "Admin",
+      "user": "Lecture seule"
+    },
     "demoAccounts": "Comptes de démonstration",
     "demoPassword": "Mot de passe de démonstration par défaut : {password}",
     "roles": {
