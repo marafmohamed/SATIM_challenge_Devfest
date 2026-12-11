@@ -1,0 +1,1122 @@
+"use client";
+
+import * as React from "react";
+import { useSearchParams } from "next/navigation";
+import { useFormatter, useTranslations } from "next-intl";
+import { toast } from "sonner";
+import {
+  ArrowsUpDownIcon,
+  ArrowUpIcon,
+  ArrowDownIcon,
+} from "@heroicons/react/20/solid";
+import { flexRender, type SortingState } from "@tanstack/react-table";
+import {
+  getCoreRowModel,
+  getSortedRowModel,
+  useLegacyTable,
+  type LegacyColumnDef,
+} from "@tanstack/react-table/legacy";
+import type { EChartsCoreOption } from "echarts/core";
+import { usePathname, useRouter } from "@/i18n/navigation";
+import {
+  dataSource,
+  getDemoStepMeta,
+  type BankFilter,
+  type ChannelFilter,
+  type EventItem,
+  type ForecastPoint,
+} from "@/lib/data";
+import { useDemoReplay } from "@/components/providers/demo-replay-provider";
+import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { MetricRow, type BareMetricItem } from "@/components/console/metric-row";
+import { FilterBar } from "@/components/console/filter-bar";
+import { TimelineRangeScrubber } from "@/components/console/timeline-range-scrubber";
+import { ForecastChart } from "@/components/console/forecast-chart";
+import { ChannelMixBar } from "@/components/console/channel-mix-bar";
+import { EChart } from "@/components/console/echart";
+import { EventSheet } from "@/components/console/event-sheet";
+import { CategoryIcon } from "@/components/console/icons";
+import {
+  ChannelPill,
+  ConfidenceMark,
+  StatusBadge,
+} from "@/components/console/status-badges";
+import { cn } from "@/lib/utils";
+
+type ForecastTab = "forecast" | "quality" | "impact";
+type HorizonMode = "1h" | "24h" | "7d" | "custom";
+
+interface BreakdownRow {
+  timestamp: string;
+  forecast: number;
+  lowerBound: number;
+  upperBound: number;
+  actual?: number;
+  isPeak: boolean;
+}
+
+export function ForecastsView() {
+  const t = useTranslations("pages.forecasts");
+  const tCommon = useTranslations("common");
+  const tEvents = useTranslations("eventsData");
+  const format = useFormatter();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const { account } = useDemoSession();
+  const { queryContext, approveEvent } = useDemoReplay();
+
+  const initialTab = ((): ForecastTab => {
+    const raw = searchParams.get("tab");
+    if (raw === "quality" || raw === "impact") return raw;
+    return "forecast";
+  })();
+
+  const initialChannel = ((): ChannelFilter => {
+    const raw = searchParams.get("channel");
+    if (
+      raw === "cards" ||
+      raw === "internet" ||
+      raw === "mobile" ||
+      raw === "pos" ||
+      raw === "atm"
+    ) {
+      return raw;
+    }
+    return "all";
+  })();
+
+  const initialHorizon = ((): HorizonMode => {
+    const raw = searchParams.get("horizon");
+    if (raw === "1h" || raw === "24h" || raw === "7d") return raw;
+    return "custom";
+  })();
+
+  const [tab, setTab] = React.useState<ForecastTab>(initialTab);
+  const [channel, setChannel] = React.useState<ChannelFilter>(initialChannel);
+  const [bank, setBank] = React.useState<BankFilter>("all");
+  const [horizonMode, setHorizonMode] =
+    React.useState<HorizonMode>(initialHorizon);
+  const [tableFilter, setTableFilter] = React.useState<"all" | "peaks">("all");
+  const [highlightedTs, setHighlightedTs] = React.useState<string | null>(null);
+  const [sorting, setSorting] = React.useState<SortingState>([
+    { id: "timestamp", desc: true },
+  ]);
+  const [selectedEventSheetId, setSelectedEventSheetId] = React.useState<
+    string | null
+  >(null);
+
+  const effectiveBank: BankFilter =
+    account.role === "OPERATOR"
+      ? bank
+      : ((account.bankId as BankFilter) ?? "bank_a");
+
+  const scopedCtx = React.useMemo(
+    () => ({
+      ...queryContext,
+      channel,
+      bankId: effectiveBank,
+    }),
+    [queryContext, channel, effectiveBank]
+  );
+
+  // Full 7-month daily timeline for the TimelineRangeScrubber
+  const fullTimeline = React.useMemo(
+    () => dataSource.getTimelineSeries(scopedCtx),
+    [scopedCtx]
+  );
+  const nowDate = getDemoStepMeta(queryContext.demoStep).nowIso.slice(0, 10);
+
+  const defaultDailyRange = React.useMemo(() => {
+    const nowIdx = fullTimeline.findIndex((p) => p.date >= nowDate);
+    const anchor = nowIdx >= 0 ? nowIdx : fullTimeline.length - 20;
+    if (initialHorizon === "7d") {
+      return {
+        start: Math.max(0, anchor - 5),
+        end: Math.min(fullTimeline.length - 1, anchor + 7),
+      };
+    }
+    return {
+      start: Math.max(0, anchor - 14),
+      end: Math.min(fullTimeline.length - 1, anchor + 14),
+    };
+  }, [fullTimeline, nowDate, initialHorizon]);
+
+  const [rangeStart, setRangeStart] = React.useState<number>(
+    defaultDailyRange.start
+  );
+  const [rangeEnd, setRangeEnd] = React.useState<number>(defaultDailyRange.end);
+
+  // Historical backtest scrubber (Model quality tab) — default Aug 15 → Dec 16 so Mawlid & Back-to-School peaks appear immediately!
+  const historicalTimeline = React.useMemo(
+    () => fullTimeline.filter((p) => p.actual !== undefined),
+    [fullTimeline]
+  );
+
+  const [histStart, setHistStart] = React.useState<number>(() => {
+    const aug15 = historicalTimeline.findIndex((p) => p.date >= "2026-08-15");
+    return aug15 >= 0 ? aug15 : Math.max(0, historicalTimeline.length - 120);
+  });
+  const [histEnd, setHistEnd] = React.useState<number>(() =>
+    Math.max(1, historicalTimeline.length - 1)
+  );
+
+  React.useEffect(() => {
+    const maxH = Math.max(1, historicalTimeline.length - 1);
+    setHistEnd((prev) => Math.min(prev, maxH));
+    setHistStart((prev) => Math.min(prev, Math.max(0, maxH - 14)));
+  }, [historicalTimeline.length]);
+
+  const events = React.useMemo(
+    () => dataSource.getEvents({ ...scopedCtx, channel: "all" }),
+    [scopedCtx]
+  );
+
+  const [selectedImpactEventId, setSelectedImpactEventId] =
+    React.useState<string>("evt-aadl-dec17");
+
+  const activeImpact = React.useMemo(
+    () => dataSource.getEventImpact(scopedCtx, selectedImpactEventId),
+    [scopedCtx, selectedImpactEventId]
+  );
+
+  function handleTabChange(next: string) {
+    const nextTab = next as ForecastTab;
+    setTab(nextTab);
+    const params = new URLSearchParams(searchParams.toString());
+    if (nextTab === "forecast") params.delete("tab");
+    else params.set("tab", nextTab);
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }
+
+  function handleHorizonModeChange(mode: HorizonMode) {
+    setHorizonMode(mode);
+    setHighlightedTs(null);
+    if (mode === "7d") {
+      const nowIdx = fullTimeline.findIndex((p) => p.date >= nowDate);
+      const anchor = nowIdx >= 0 ? nowIdx : fullTimeline.length - 15;
+      setRangeStart(Math.max(0, anchor - 5));
+      setRangeEnd(Math.min(fullTimeline.length - 1, anchor + 7));
+    } else if (mode === "custom") {
+      const nowIdx = fullTimeline.findIndex((p) => p.date >= nowDate);
+      const anchor = nowIdx >= 0 ? nowIdx : fullTimeline.length - 15;
+      setRangeStart(Math.max(0, anchor - 14));
+      setRangeEnd(Math.min(fullTimeline.length - 1, anchor + 14));
+    }
+  }
+
+  const isHourly = horizonMode === "1h" || horizonMode === "24h";
+
+  // Hourly response for 1h / 24h modes + ChannelMix source
+  const hourlyForecast = React.useMemo(
+    () =>
+      dataSource.getOverviewForecast(
+        scopedCtx,
+        horizonMode === "1h" ? "1h" : "24h"
+      ),
+    [scopedCtx, horizonMode]
+  );
+
+  // Daily slice for 7d / Custom modes
+  const slicedDaily = React.useMemo(
+    () => fullTimeline.slice(rangeStart, rangeEnd + 1),
+    [fullTimeline, rangeStart, rangeEnd]
+  );
+
+  const activeSeries: ForecastPoint[] = React.useMemo(() => {
+    if (isHourly) return hourlyForecast.series;
+    return slicedDaily.map((d) => ({
+      timestamp: d.timestamp,
+      actual: d.actual,
+      forecast: d.forecast,
+      lowerBound: d.lowerBound,
+      upperBound: d.upperBound,
+      baseline: d.baseline,
+      threshold: d.threshold,
+      isPeak: d.isPeak,
+      eventId: d.eventId,
+    }));
+  }, [isHourly, hourlyForecast.series, slicedDaily]);
+
+  // Live metrics for active horizon / scrubbed range
+  const forecastMetrics: BareMetricItem[] = React.useMemo(() => {
+    const total = activeSeries.reduce((acc, p) => acc + p.forecast, 0);
+    const peakPt = activeSeries.reduce(
+      (best, p) => (p.forecast > best.forecast ? p : best),
+      activeSeries[0]
+    );
+    const peaksInRange = activeSeries.filter((p) => p.isPeak).length;
+    const avgUnc =
+      activeSeries.length > 0
+        ? Number(
+            (
+              (activeSeries.reduce(
+                (acc, p) =>
+                  acc +
+                  (p.upperBound - p.lowerBound) / (2 * Math.max(1, p.forecast)),
+                0
+              ) /
+                activeSeries.length) *
+              100
+            ).toFixed(1)
+          )
+        : 0;
+
+    return [
+      {
+        id: "total-selected",
+        label: t("kpi.totalSelected"),
+        tooltip: t("kpi.totalSelectedTip"),
+        numericValue: total,
+        hero: true,
+        compact: total >= 100_000_000,
+      },
+      {
+        id: "peak-volume",
+        label: t("kpi.peakVolume"),
+        tooltip: t("kpi.peakVolumeTip"),
+        numericValue: peakPt?.forecast ?? 0,
+        tone: peakPt?.isPeak ? "alert" : "default",
+        subline: peakPt
+          ? format.dateTime(
+              new Date(peakPt.timestamp),
+              isHourly
+                ? {
+                    day: "2-digit",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    timeZone: "UTC",
+                  }
+                : { day: "2-digit", month: "short", timeZone: "UTC" }
+            )
+          : undefined,
+      },
+      {
+        id: "peaks-in-range",
+        label: t("kpi.peaksInRange"),
+        tooltip: t("kpi.peaksInRangeTip"),
+        numericValue: peaksInRange,
+        tone: peaksInRange > 0 ? "alert" : "positive",
+      },
+      {
+        id: "avg-uncertainty",
+        label: t("kpi.uncertainty"),
+        tooltip: t("kpi.uncertaintyTip"),
+        numericValue: avgUnc,
+        decimals: 1,
+        prefix: "±",
+        suffix: "%",
+      },
+    ];
+  }, [activeSeries, isHourly, t, format]);
+
+  // Table rows with All periods | Peaks only filter
+  const allRows: BreakdownRow[] = React.useMemo(
+    () =>
+      activeSeries.map((pt) => ({
+        timestamp: pt.timestamp,
+        forecast: pt.forecast,
+        lowerBound: pt.lowerBound,
+        upperBound: pt.upperBound,
+        actual: pt.actual,
+        isPeak: pt.isPeak,
+      })),
+    [activeSeries]
+  );
+
+  const peaksCount = React.useMemo(
+    () => allRows.filter((r) => r.isPeak).length,
+    [allRows]
+  );
+
+  const filteredRows = React.useMemo(
+    () => (tableFilter === "peaks" ? allRows.filter((r) => r.isPeak) : allRows),
+    [allRows, tableFilter]
+  );
+
+  const columns = React.useMemo<LegacyColumnDef<BreakdownRow>[]>(
+    () => [
+      {
+        accessorKey: "timestamp",
+        header: t("table.time"),
+        cell: ({ row }) => (
+          <span className="font-mono text-xs text-foreground tabular-nums">
+            {format.dateTime(
+              new Date(row.original.timestamp),
+              isHourly
+                ? {
+                    day: "2-digit",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    timeZone: "UTC",
+                  }
+                : {
+                    weekday: "short",
+                    day: "2-digit",
+                    month: "short",
+                    timeZone: "UTC",
+                  }
+            )}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "forecast",
+        header: t("table.forecast"),
+        cell: ({ row }) => (
+          <span
+            className={cn(
+              "font-semibold tabular-nums",
+              row.original.isPeak ? "text-brand-primary" : "text-foreground"
+            )}
+          >
+            {format.number(row.original.forecast)}
+          </span>
+        ),
+      },
+      {
+        id: "range",
+        accessorFn: (row) => row.upperBound - row.lowerBound,
+        header: t("table.range"),
+        cell: ({ row }) => (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {format.number(row.original.lowerBound, { notation: "compact" })}
+            {" – "}
+            {format.number(row.original.upperBound, { notation: "compact" })}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "actual",
+        header: t("table.actual"),
+        cell: ({ row }) =>
+          row.original.actual !== undefined ? (
+            <span className="tabular-nums text-foreground">
+              {format.number(row.original.actual)}
+            </span>
+          ) : (
+            <span className="text-muted-foreground">—</span>
+          ),
+      },
+      {
+        id: "gap",
+        accessorFn: (row) =>
+          row.actual !== undefined
+            ? ((row.actual - row.forecast) / Math.max(1, row.forecast)) * 100
+            : null,
+        header: t("table.gap"),
+        cell: ({ row }) => {
+          if (row.original.actual === undefined) {
+            return <span className="text-muted-foreground">—</span>;
+          }
+          const pct =
+            ((row.original.actual - row.original.forecast) /
+              Math.max(1, row.original.forecast)) *
+            100;
+          return (
+            <span className="font-mono text-xs text-muted-foreground tabular-nums">
+              {pct >= 0 ? "+" : ""}
+              {pct.toFixed(1)}%
+            </span>
+          );
+        },
+      },
+      {
+        accessorKey: "isPeak",
+        header: t("table.status"),
+        cell: ({ row }) =>
+          row.original.isPeak ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-primary">
+              <span className="size-1.5 rounded-full bg-brand-primary" />
+              {t("table.peak")}
+            </span>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              {t("table.normal")}
+            </span>
+          ),
+      },
+    ],
+    [t, format, isHourly]
+  );
+
+  const table = useLegacyTable({
+    data: filteredRows,
+    columns,
+    state: { sorting },
+    onSortingChange: setSorting,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+  });
+
+  // Model quality data synced to historical scrubber (default Aug 15 → Dec 16)
+  const qualityMetrics = React.useMemo(() => {
+    const sDate = historicalTimeline[histStart]?.date;
+    const eDate = historicalTimeline[histEnd]?.date;
+    return dataSource.getModelMetrics(scopedCtx, sDate, eDate);
+  }, [scopedCtx, historicalTimeline, histStart, histEnd]);
+
+  const qualityKpis: BareMetricItem[] = [
+    {
+      id: "our-model",
+      label: t("quality.ourModel"),
+      tooltip: t("quality.ourModelTip"),
+      numericValue: qualityMetrics.mape,
+      decimals: 1,
+      suffix: "%",
+      hero: true,
+      tone: "positive",
+    },
+    {
+      id: "baseline",
+      label: t("quality.baseline"),
+      tooltip: t("quality.baselineTip"),
+      numericValue: qualityMetrics.baselineMape,
+      decimals: 1,
+      suffix: "%",
+    },
+    {
+      id: "peaks-caught",
+      label: t("quality.peaksCaught"),
+      tooltip: t("quality.peaksCaughtTip"),
+      displayValue: t("quality.ofTotal", {
+        caught: qualityMetrics.peaksCaught,
+        total: qualityMetrics.peaksTotal,
+      }),
+      subline: t("quality.ratePct", { pct: qualityMetrics.peakDetectionRate }),
+    },
+    {
+      id: "false-alarms",
+      label: t("quality.falseAlarms"),
+      tooltip: t("quality.falseAlarmsTip"),
+      numericValue: qualityMetrics.falseAlarms,
+      subline: t("quality.ratePct", { pct: qualityMetrics.falseAlarmRate }),
+    },
+  ];
+
+  // Driver attribution ECharts horizontal bar option
+  const driversOption = React.useMemo<EChartsCoreOption>(() => {
+    if (!activeImpact) return {};
+    const reversed = [...activeImpact.factors].reverse();
+    return {
+      animationDuration: 300,
+      grid: { top: 8, right: 48, bottom: 8, left: 10, containLabel: true },
+      xAxis: {
+        type: "value",
+        show: false,
+        max: Math.max(45, ...reversed.map((f) => f.contributionPct + 6)),
+      },
+      yAxis: {
+        type: "category",
+        data: reversed.map((f) => t(`impact.factors.${f.id}`)),
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: {
+          color: "#0F172A",
+          fontSize: 12,
+          fontWeight: 500,
+        },
+      },
+      series: [
+        {
+          type: "bar",
+          barWidth: 14,
+          data: reversed.map((f) => ({
+            value: f.contributionPct,
+            itemStyle: {
+              color: f.isPrimaryEvent ? "#E1251B" : "#334155",
+              borderRadius: [0, 4, 4, 0],
+            },
+          })),
+          label: {
+            show: true,
+            position: "right",
+            formatter: "+{c}%",
+            color: "#0F172A",
+            fontSize: 12,
+            fontWeight: 600,
+          },
+        },
+      ],
+    };
+  }, [activeImpact, t]);
+
+  const sheetEvent: EventItem | null = React.useMemo(
+    () => events.find((e) => e.id === selectedEventSheetId) ?? null,
+    [events, selectedEventSheetId]
+  );
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Tabs
+        value={tab}
+        onValueChange={handleTabChange}
+        className="flex flex-col gap-6"
+      >
+        <div className="flex flex-col gap-3 border-b border-border">
+          <h1 className="text-[28px] font-bold tracking-tight text-foreground">
+            {t("title")}
+          </h1>
+
+          <TabsList variant="line" className="-mb-px gap-4 p-0">
+            <TabsTrigger
+              value="forecast"
+              className="rounded-none px-1 pb-2.5 text-sm font-medium after:bg-brand-primary"
+            >
+              {t("tabs.forecast")}
+            </TabsTrigger>
+            <TabsTrigger
+              value="quality"
+              className="rounded-none px-1 pb-2.5 text-sm font-medium after:bg-brand-primary"
+            >
+              {t("tabs.quality")}
+            </TabsTrigger>
+            <TabsTrigger
+              value="impact"
+              className="rounded-none px-1 pb-2.5 text-sm font-medium after:bg-brand-primary"
+            >
+              {t("tabs.impact")}
+            </TabsTrigger>
+          </TabsList>
+        </div>
+
+        {/* ============================================================ */}
+        {/* TAB 1: FORECAST + HORIZONS + SCRUBBER + CONTAINED CHART/TABLE*/}
+        {/* ============================================================ */}
+        <TabsContent value="forecast" className="mt-0 flex flex-col gap-6">
+          <FilterBar
+            channel={channel}
+            onChannelChange={setChannel}
+            bank={effectiveBank}
+            onBankChange={setBank}
+            showBankFilter={account.role === "OPERATOR"}
+            trailing={
+              <ToggleGroup
+                type="single"
+                spacing={0}
+                value={horizonMode}
+                onValueChange={(v) => {
+                  if (v) handleHorizonModeChange(v as HorizonMode);
+                }}
+                variant="outline"
+                size="sm"
+              >
+                {(["1h", "24h", "7d", "custom"] as const).map((h) => (
+                  <ToggleGroupItem
+                    key={h}
+                    value={h}
+                    className="px-2.5 text-xs font-medium tabular-nums data-[state=on]:bg-foreground data-[state=on]:text-background"
+                  >
+                    {tCommon(`horizon.${h}`)}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            }
+          />
+
+          {/* Timeline range scrubber shown for daily multi-day/custom horizons (bare on canvas) */}
+          {!isHourly && (
+            <TimelineRangeScrubber
+              points={fullTimeline}
+              startIndex={rangeStart}
+              endIndex={rangeEnd}
+              nowDate={nowDate}
+              onChange={(nextStart, nextEnd) => {
+                setRangeStart(nextStart);
+                setRangeEnd(nextEnd);
+                setHorizonMode("custom");
+              }}
+            />
+          )}
+
+          {/* Bare KPI row synced to active horizon or scrubbed range */}
+          <MetricRow items={forecastMetrics} />
+
+          {/* Framed hero chart container */}
+          <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-0.5 w-3.5 bg-foreground" />
+                  {tCommon("chart.actual")}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-0.5 w-3.5 border-t-2 border-dashed border-slate-500" />
+                  {tCommon("chart.forecast")}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="size-2.5 rounded-[2px] bg-brand-tint ring-1 ring-brand-primary/35" />
+                  {tCommon("chart.peakZone")}
+                </span>
+              </div>
+              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                {tCommon(`horizon.${horizonMode}`)} ·{" "}
+                {tCommon(`channels.${channel}`)}
+              </span>
+            </div>
+
+            <ForecastChart
+              series={activeSeries}
+              granularity={isHourly ? "hourly" : "daily"}
+              nowIso={getDemoStepMeta(queryContext.demoStep).nowIso}
+              thresholdValue={activeSeries[0]?.threshold}
+              events={events}
+              highlightedTimestamp={highlightedTs}
+              height={375}
+              onSelectEvent={(id) => setSelectedEventSheetId(id)}
+            />
+          </section>
+
+          {/* Relocated Channel Mix (only shown when inspecting All channels) */}
+          {channel === "all" && (
+            <div className="rounded-xl border border-border bg-card p-5">
+              <ChannelMixBar
+                items={hourlyForecast.channelMix}
+                onSelectChannel={(ch) => setChannel(ch)}
+              />
+            </div>
+          )}
+
+          {/* Framed breakdown table with high-signal All periods | Peaks only filter */}
+          <section className="overflow-hidden rounded-xl border border-border bg-card">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-subtle/60 px-4 py-3">
+              <ToggleGroup
+                type="single"
+                spacing={0}
+                value={tableFilter}
+                onValueChange={(v) => {
+                  if (v) setTableFilter(v as "all" | "peaks");
+                }}
+                variant="outline"
+                size="sm"
+              >
+                <ToggleGroupItem
+                  value="all"
+                  className="bg-background px-3 text-xs font-medium tabular-nums data-[state=on]:bg-foreground data-[state=on]:text-background"
+                >
+                  {t("table.allPeriods", { count: allRows.length })}
+                </ToggleGroupItem>
+                <ToggleGroupItem
+                  value="peaks"
+                  className="bg-background px-3 text-xs font-medium tabular-nums data-[state=on]:bg-brand-primary data-[state=on]:text-white"
+                >
+                  {t("table.peaksOnly", { count: peaksCount })}
+                </ToggleGroupItem>
+              </ToggleGroup>
+
+              <span className="text-xs text-muted-foreground">
+                {t("table.clickHint")}
+              </span>
+            </div>
+
+            {filteredRows.length === 0 ? (
+              <div className="px-6 py-10 text-center text-sm text-muted-foreground">
+                {t("table.noPeaksInRange")}
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  {table.getHeaderGroups().map((headerGroup) => (
+                    <TableRow
+                      key={headerGroup.id}
+                      className="bg-surface-subtle/30 hover:bg-surface-subtle/30"
+                    >
+                      {headerGroup.headers.map((header) => {
+                        const sorted = header.column.getIsSorted();
+                        return (
+                          <TableHead
+                            key={header.id}
+                            className="px-4 text-xs text-muted-foreground"
+                          >
+                            <button
+                              type="button"
+                              onClick={header.column.getToggleSortingHandler()}
+                              className="inline-flex items-center gap-1 font-medium transition-colors hover:text-foreground"
+                            >
+                              {flexRender(
+                                header.column.columnDef.header,
+                                header.getContext()
+                              )}
+                              {sorted === "asc" ? (
+                                <ArrowUpIcon className="size-3.5 text-foreground" />
+                              ) : sorted === "desc" ? (
+                                <ArrowDownIcon className="size-3.5 text-foreground" />
+                              ) : (
+                                <ArrowsUpDownIcon className="size-3.5 opacity-40" />
+                              )}
+                            </button>
+                          </TableHead>
+                        );
+                      })}
+                    </TableRow>
+                  ))}
+                </TableHeader>
+                <TableBody>
+                  {table.getRowModel().rows.map((row) => {
+                    const isHighlighted =
+                      highlightedTs === row.original.timestamp;
+                    return (
+                      <TableRow
+                        key={row.id}
+                        onClick={() =>
+                          setHighlightedTs((prev) =>
+                            prev === row.original.timestamp
+                              ? null
+                              : row.original.timestamp
+                          )
+                        }
+                        className={cn(
+                          "h-10 cursor-pointer",
+                          isHighlighted &&
+                            "bg-brand-tint/60 hover:bg-brand-tint/80"
+                        )}
+                      >
+                        {row.getVisibleCells().map((cell) => (
+                          <TableCell key={cell.id} className="px-4">
+                            {flexRender(
+                              cell.column.columnDef.cell,
+                              cell.getContext()
+                            )}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )}
+          </section>
+        </TabsContent>
+
+        {/* ============================================================ */}
+        {/* TAB 2: MODEL QUALITY + HISTORICAL SCRUBBER + HORIZON MATRIX  */}
+        {/* ============================================================ */}
+        <TabsContent value="quality" className="mt-0 flex flex-col gap-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-4">
+            <p className="max-w-2xl text-base font-medium text-foreground">
+              {t("quality.headline", {
+                factor: qualityMetrics.improvementFactor,
+              })}
+            </p>
+            <FilterBar
+              channel={channel}
+              onChannelChange={setChannel}
+              bank={effectiveBank}
+              onBankChange={setBank}
+              showBankFilter={account.role === "OPERATOR"}
+            />
+          </div>
+
+          <TimelineRangeScrubber
+            points={historicalTimeline}
+            startIndex={histStart}
+            endIndex={histEnd}
+            onChange={(s, e) => {
+              setHistStart(s);
+              setHistEnd(e);
+            }}
+          />
+
+          <MetricRow items={qualityKpis} />
+
+          {/* Framed backtest chart container */}
+          <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-foreground">
+                {t("quality.chartTitle")}
+              </h2>
+              <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-0.5 w-3.5 bg-foreground" />
+                  {tCommon("chart.actual")}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-0.5 w-3.5 border-t-2 border-dashed border-slate-500" />
+                  {t("quality.ourModel")}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-0.5 w-3.5 border-t-2 border-dotted border-status-warn" />
+                  {t("quality.baseline")}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="size-2 rounded-full bg-status-ok" />
+                  {tCommon("chart.caughtPeak")}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="size-2 rotate-45 bg-status-warn" />
+                  {tCommon("chart.falseAlarm")}
+                </span>
+              </div>
+            </div>
+
+            <ForecastChart
+              series={qualityMetrics.testSeries.map((d) => ({
+                timestamp: d.timestamp,
+                actual: d.actual,
+                forecast: d.forecast,
+                lowerBound: d.lowerBound,
+                upperBound: d.upperBound,
+                baseline: d.baseline,
+                threshold: d.threshold,
+                isPeak: d.isPeak,
+              }))}
+              granularity="daily"
+              showBaseline
+              peakAnnotations={qualityMetrics.testSeries}
+              height={360}
+            />
+          </section>
+
+          {/* Framed horizon accuracy matrix */}
+          <section className="overflow-hidden rounded-xl border border-border bg-card">
+            <div className="border-b border-border bg-surface-subtle/60 px-4 py-3">
+              <h2 className="text-sm font-semibold text-foreground">
+                {t("quality.matrixTitle")}
+              </h2>
+            </div>
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-surface-subtle/30 hover:bg-surface-subtle/30">
+                  <TableHead className="px-4 text-xs text-muted-foreground">
+                    {t("quality.horizonCol")}
+                  </TableHead>
+                  <TableHead className="px-4 text-xs text-muted-foreground">
+                    {t("quality.modelCol")}
+                  </TableHead>
+                  <TableHead className="px-4 text-xs text-muted-foreground">
+                    {t("quality.baselineCol")}
+                  </TableHead>
+                  <TableHead className="px-4 text-xs text-muted-foreground">
+                    {t("quality.peakRateCol")}
+                  </TableHead>
+                  <TableHead className="px-4 text-xs text-muted-foreground">
+                    {t("quality.falseAlarmCol")}
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {qualityMetrics.byHorizon.map((row) => (
+                  <TableRow key={row.horizon} className="h-11">
+                    <TableCell className="px-4 font-mono text-xs font-semibold text-foreground">
+                      {tCommon(`horizon.${row.horizon}`)}
+                    </TableCell>
+                    <TableCell className="px-4 font-semibold text-status-ok tabular-nums">
+                      {row.modelMape}%
+                    </TableCell>
+                    <TableCell className="px-4 text-muted-foreground tabular-nums">
+                      {row.baselineMape}%
+                    </TableCell>
+                    <TableCell className="px-4 font-medium text-foreground tabular-nums">
+                      {row.peakDetectionRate}%
+                    </TableCell>
+                    <TableCell className="px-4 text-muted-foreground tabular-nums">
+                      {row.falseAlarmRate}%
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </section>
+        </TabsContent>
+
+        {/* ============================================================ */}
+        {/* TAB 3: EVENT IMPACT + DRIVER ATTRIBUTION (CONTAINED CARDS)   */}
+        {/* ============================================================ */}
+        <TabsContent value="impact" className="mt-0">
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+            {/* Master event list container (4 cols) */}
+            <aside className="overflow-hidden rounded-xl border border-border bg-card lg:col-span-4">
+              <div className="border-b border-border bg-surface-subtle/60 px-4 py-3">
+                <h2 className="text-sm font-semibold text-foreground">
+                  {t("impact.listTitle")}
+                </h2>
+              </div>
+              <ul className="divide-y divide-border/70">
+                {events.map((evt) => {
+                  const selected = evt.id === selectedImpactEventId;
+                  return (
+                    <li key={evt.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedImpactEventId(evt.id)}
+                        className={cn(
+                          "flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors",
+                          selected
+                            ? "bg-surface-subtle text-foreground"
+                            : "hover:bg-surface-subtle/60"
+                        )}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <CategoryIcon
+                            category={evt.category}
+                            className={cn(
+                              "size-4 shrink-0",
+                              selected
+                                ? "text-brand-primary"
+                                : "text-muted-foreground"
+                            )}
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-foreground">
+                              {tEvents(evt.titleKey)}
+                            </p>
+                            <p className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+                              {format.dateTime(new Date(evt.startAt), {
+                                day: "2-digit",
+                                month: "short",
+                                timeZone: "UTC",
+                              })}
+                              <ConfidenceMark confidence={evt.confidence} />
+                              {evt.status === "pending_approval" && (
+                                <span className="font-medium text-status-warn">
+                                  · {tCommon("status.pending_approval")}
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={cn(
+                            "shrink-0 font-mono text-xs font-semibold tabular-nums",
+                            evt.linkedToPeak
+                              ? "text-brand-primary"
+                              : "text-foreground"
+                          )}
+                        >
+                          +{evt.estimatedLiftPct}%
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </aside>
+
+            {/* Detail pane (8 cols) — framed chart + driver cards */}
+            {activeImpact && (
+              <div className="flex flex-col gap-5 lg:col-span-8">
+                {/* Summary header directly on canvas + direct approval action if pending */}
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                        {tEvents(activeImpact.event.titleKey)}
+                      </h2>
+                      <StatusBadge status={activeImpact.event.status} />
+                    </div>
+                    <p className="text-sm font-medium text-brand-primary tabular-nums">
+                      {t("impact.estimateSummary", {
+                        pct: activeImpact.event.estimatedLiftPct,
+                        channel: tCommon(
+                          `channels.${activeImpact.primaryChannel}`
+                        ),
+                        low: activeImpact.event.liftRangeLowPct,
+                        high: activeImpact.event.liftRangeHighPct,
+                      })}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {activeImpact.event.channels.map((ch) => (
+                        <ChannelPill
+                          key={ch}
+                          channel={ch}
+                          highlight={
+                            activeImpact.event.linkedToPeak &&
+                            ch === activeImpact.primaryChannel
+                          }
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {activeImpact.event.status === "pending_approval" &&
+                      account.role === "OPERATOR" && (
+                        <Button
+                          size="sm"
+                          className="bg-brand-primary text-white hover:bg-brand-dark"
+                          onClick={() => {
+                            approveEvent(activeImpact.event.id);
+                            toast.success(tCommon("toasts.eventApproved"));
+                          }}
+                        >
+                          {tCommon("actions.approveEvent")}
+                        </Button>
+                      )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setSelectedEventSheetId(activeImpact.event.id)
+                      }
+                    >
+                      {tCommon("actions.viewDetails")}
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Framed With vs without event chart */}
+                <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-foreground">
+                      {t("impact.chartTitle")}
+                    </h3>
+                    <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-0.5 w-3.5 bg-brand-primary" />
+                        {tCommon("chart.withEvent")}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-0.5 w-3.5 border-t-2 border-dashed border-slate-500" />
+                        {tCommon("chart.withoutEvent")}
+                      </span>
+                    </div>
+                  </div>
+                  <ForecastChart
+                    series={activeImpact.series}
+                    granularity="hourly"
+                    compareWithoutEvent
+                    height={275}
+                  />
+                </section>
+
+                {/* Framed Factor attribution card */}
+                <section className="flex flex-col gap-2 rounded-xl border border-border bg-card p-5">
+                  <h3 className="text-sm font-semibold text-foreground">
+                    {t("impact.driversTitle")}
+                  </h3>
+                  <EChart option={driversOption} height={150} />
+                  <p className="text-xs text-muted-foreground">
+                    {t("impact.disclaimer")}
+                  </p>
+                </section>
+              </div>
+            )}
+          </div>
+        </TabsContent>
+      </Tabs>
+
+      <EventSheet
+        event={sheetEvent}
+        open={sheetEvent !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedEventSheetId(null);
+        }}
+      />
+    </div>
+  );
+}

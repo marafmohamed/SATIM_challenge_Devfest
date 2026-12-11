@@ -3,10 +3,16 @@
 Keep this file updated whenever an endpoint path or payload changes across `apps/web`, `apps/api`, or `services/ml`.
 
 ## 1. Auth & Tenant Context
-For the hackathon prototype, keep auth lightweight (JWT or session cookie) seeded with 3 demo accounts:
+For the hackathon prototype, keep auth lightweight (JWT or session cookie). Roles: `OPERATOR` | `BANK_ADMIN` | `BANK_USER`.
+- `BANK_ADMIN`: full bank features (declare/manage events, bank forecasts, alerts).
+- `BANK_USER`: same bank tenant, read-only / limited actions.
+
+Seeded demo accounts:
 - `operator@satim.demo` (`role: "OPERATOR"`, `bankId: null`)
-- `ops@bank-a.demo` (`role: "BANK"`, `bankId: "bank_a"`)
-- `ops@bank-b.demo` (`role: "BANK"`, `bankId: "bank_b"`)
+- `ops@bank-a.demo` (`role: "BANK_ADMIN"`, `bankId: "bank_a"`)
+- `viewer@bank-a.demo` (`role: "BANK_USER"`, `bankId: "bank_a"`)
+- `ops@bank-b.demo` (`role: "BANK_ADMIN"`, `bankId: "bank_b"`)
+- `viewer@bank-b.demo` (`role: "BANK_USER"`, `bankId: "bank_b"`)
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
@@ -14,7 +20,7 @@ For the hackathon prototype, keep auth lightweight (JWT or session cookie) seede
 | `GET` | `/api/auth/me` | Return current authenticated user & tenant scope |
 
 ## 2. Forecasts & Metrics
-All endpoints automatically enforce tenant isolation (`bankId` filter for `BANK` users; optional `bankId` filter for `OPERATOR`).
+All endpoints automatically enforce tenant isolation (`bankId` filter for `BANK_ADMIN` / `BANK_USER`; optional `bankId` filter for `OPERATOR`).
 
 | Method | Endpoint | Query / Body | Response Shape |
 | :--- | :--- | :--- | :--- |
@@ -26,7 +32,7 @@ All endpoints automatically enforce tenant isolation (`bankId` filter for `BANK`
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/api/events` | List events visible to caller (`global` + own bank's events; never another bank's private/pending events). Filters: `from`, `to`, `status`, `category`, `channel`. |
-| `POST` | `/api/events` | Declare a new event. Banks create with `status: "pending_approval"` or `"org_private"`; Operator can create directly as `"approved"`. |
+| `POST` | `/api/events` | Declare a new event (`BANK_ADMIN` or `OPERATOR`; `BANK_USER` cannot). Banks create with `status: "pending_approval"` or `"org_private"`; Operator can create directly as `"approved"`. |
 | `PATCH` | `/api/events/:id/status` | **Operator only:** Approve or reject a bank-declared event (`{ status: "approved" \| "rejected", comment? }`). Logs audit entry and triggers forecast refresh. |
 | `GET` | `/api/events/:id/history` | Audit trail of creation, edits, and approval status changes. |
 

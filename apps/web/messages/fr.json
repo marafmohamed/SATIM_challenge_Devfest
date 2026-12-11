@@ -1,17 +1,20 @@
 {
   "brand": {
     "name": "SATIM Forecast",
-    "console": "Console Opérations Monétiques"
+    "console": "Opérations monétiques"
   },
   "nav": {
     "sectionOperations": "Opérations",
-    "sectionMemberSpace": "Espace Membre",
+    "sectionMemberSpace": "Espace membre",
     "overview": "Vue d'ensemble",
     "forecasts": "Prévisions",
-    "events": "Calendrier & Événements",
+    "events": "Événements",
     "alerts": "Alertes",
-    "bankSpace": "Espace Banque",
-    "openMenu": "Ouvrir le menu de navigation"
+    "audit": "Journal d'audit",
+    "bankSpace": "Espace banque",
+    "openMenu": "Ouvrir le menu de navigation",
+    "dataMock": "Données démo",
+    "dataLive": "API en direct"
   },
   "tenant": {
     "switcherLabel": "Espace actif",
@@ -22,8 +25,8 @@
     "localDemo": "Aperçu démo",
     "roles": {
       "OPERATOR": "Opérateur",
-      "BANK_ADMIN": "Admin Banque",
-      "BANK_USER": "Utilisateur Banque (Lecture seule)"
+      "BANK_ADMIN": "Admin banque",
+      "BANK_USER": "Utilisateur banque (Lecture seule)"
     },
     "accounts": {
       "operator": "Opérateur SATIM",
@@ -36,59 +39,288 @@
   "topbar": {
     "languageToggle": "Changer de langue",
     "scopeLabel": "Périmètre",
-    "demoReplay": "Scénario démo prêt"
+    "demoReplay": "Chronologie démo"
+  },
+  "demo": {
+    "reset": "Réinitialiser",
+    "previous": "Étape précédente",
+    "next": "Étape suivante",
+    "steps": {
+      "day_m7": {
+        "short": "J−7",
+        "label": "Déclaré",
+        "detail": "Banque A déclare la campagne d'échéance AADL"
+      },
+      "day_m6": {
+        "short": "J−6",
+        "label": "Validation",
+        "detail": "L'opérateur examine et approuve l'événement"
+      },
+      "day_m5": {
+        "short": "J−5",
+        "label": "Recalculé",
+        "detail": "La prévision intègre la hausse de volume estimée"
+      },
+      "day_m1": {
+        "short": "J−1",
+        "label": "Alerte pic",
+        "detail": "Alerte « Pic de volume attendu » avec action de vérification"
+      },
+      "event_day": {
+        "short": "Jour J",
+        "label": "Observé",
+        "detail": "Comparaison des volumes réels face aux prévisions"
+      }
+    }
   },
   "common": {
+    "allChannels": "Tous les canaux",
+    "allBanks": "Toutes les banques",
+    "banks": {
+      "all": "Toutes les banques",
+      "bank_a": "Banque A",
+      "bank_b": "Banque B",
+      "global": "Réseau national"
+    },
+    "channels": {
+      "all": "Tous les canaux",
+      "cards": "Cartes",
+      "mobile": "Mobile",
+      "internet": "Internet",
+      "pos": "TPE",
+      "atm": "GAB"
+    },
+    "categories": {
+      "payday": "Jour de paie",
+      "ramadan": "Ramadan",
+      "eid": "Aïd",
+      "school_start": "Rentrée scolaire",
+      "football_match": "Match de football",
+      "housing_deadline": "Échéance logement",
+      "ticket_drop": "Billetterie",
+      "national_holiday": "Fête nationale",
+      "other": "Autre"
+    },
+    "confidence": {
+      "confirmed": "Confirmé",
+      "estimated": "Estimé",
+      "proposed": "Proposé"
+    },
+    "impact": {
+      "low": "Impact faible",
+      "medium": "Impact moyen",
+      "high": "Impact élevé"
+    },
     "horizon": {
       "1h": "1h",
       "24h": "24h",
-      "7d": "7j"
+      "7d": "7j",
+      "30d": "30j",
+      "custom": "Personnalisé"
     },
     "status": {
       "normal": "Normal",
+      "pending_approval": "En attente",
       "pendingApproval": "En attente",
       "approved": "Approuvé",
+      "rejected": "Rejeté",
+      "org_private": "Privé",
       "expectedPeak": "Pic de volume attendu",
       "readOnly": "Accès lecture seule"
     },
+    "severity": {
+      "high": "Élevée",
+      "medium": "Moyenne",
+      "low": "Faible"
+    },
+    "actions": {
+      "acknowledge": "Acquitter",
+      "acknowledged": "Acquittée",
+      "inspectPeak": "Voir le pic",
+      "reviewApprovals": "Examiner",
+      "viewDetails": "Détails de l'événement",
+      "approveEvent": "Approuver l'événement"
+    },
+    "toasts": {
+      "alertAcknowledged": "Alerte acquittée",
+      "eventApproved": "Événement approuvé. Prévision mise à jour.",
+      "demoReset": "Démo réinitialisée à J−7"
+    },
+    "chart": {
+      "actual": "Réel",
+      "forecast": "Prévision",
+      "uncertainty": "Intervalle 80 %",
+      "baseline": "Référence",
+      "withoutEvent": "Sans événement",
+      "withEvent": "Avec événement",
+      "threshold": "Seuil de pic",
+      "now": "Maintenant",
+      "peakZone": "Pic attendu",
+      "caughtPeak": "Pic détecté",
+      "falseAlarm": "Fausse alerte",
+      "gap": "Écart"
+    },
+    "scrubber": {
+      "label": "Sélectionner une période",
+      "dragHint": "Glissez la fenêtre ou les poignées pour ajuster la période",
+      "startHandle": "Ajuster la date de début",
+      "endHandle": "Ajuster la date de fin",
+      "presets": "Raccourcis",
+      "now": "Maintenant",
+      "peakDay": "Pic de volume attendu"
+    },
     "placeholderSlot": "Emplacement prêt pour l'intégration parallèle de l'équipe"
+  },
+  "eventsData": {
+    "aadlDec17": "Campagne d'échéance AADL",
+    "aadlDec17Desc": "Fenêtre programmée de paiement des tranches AADL sur les canaux Internet et Mobile.",
+    "paydayDec": "Virement mensuel des salaires",
+    "paydayDecDesc": "Cycle mensuel des salaires publics et privés augmentant les flux Cartes, Mobile et GAB.",
+    "matchDzEg": "Match Algérie – Égypte",
+    "matchDzEgDesc": "Rencontre majeure stimulant la billetterie en ligne et les paiements e-commerce avant match.",
+    "backToSchool": "Semaine de rentrée scolaire",
+    "backToSchoolDesc": "Rentrée nationale entraînant une hausse soutenue des paiements Cartes, TPE et Internet.",
+    "mawlid": "Fête du Mawlid",
+    "mawlidDesc": "Veille et jour férié entraînant un surcroît de transactions TPE et retraits GAB.",
+    "novemberFirst": "Fête du 1er Novembre",
+    "novemberFirstDesc": "Week-end de fête nationale augmentant les flux Cartes, déplacements et retraits GAB.",
+    "history": {
+      "created": "Créé",
+      "approved": "Approuvé",
+      "rejected": "Rejeté",
+      "forecast_updated": "Prévision mise à jour",
+      "aadlCreated": "Soumis pour validation au calendrier réseau",
+      "aadlApproved": "Confirmé avec la fenêtre opérationnelle AADL",
+      "forecastRecalculated": "Hausse estimée intégrée aux horizons Internet et Mobile",
+      "recurringCalendar": "Cycle national récurrent programmé",
+      "ticketWindow": "En attente de confirmation de la fenêtre billetterie",
+      "nationalCalendar": "Calendrier national algérien préchargé"
+    }
+  },
+  "alertsData": {
+    "aadlInternetReason": "Volume 24h prévu : {volume} contre un seuil de {threshold} (+38 % estimé), associé à la campagne AADL approuvée (Banque A).",
+    "aadlInternetAction": "Vérifier la capacité 3DS/OTP avec la banque acquéreuse et geler les déploiements passerelle.",
+    "paydayMobileReason": "Volume 24h prévu : {volume} contre un seuil de {threshold} (+21 % estimé), associé au cycle mensuel des salaires.",
+    "paydayMobileAction": "Contrôler la profondeur des files passerelle Mobile avant l'ouverture matinale."
+  },
+  "eventSheet": {
+    "estimatedEffect": "Impact estimé sur le volume",
+    "rangeNote": "Fourchette +{low} % à +{high} % · estimation, non causalité prouvée",
+    "affectedChannels": "Canaux concernés",
+    "schedule": "Fenêtre",
+    "source": "Origine",
+    "historyTitle": "Historique d'audit"
   },
   "pages": {
     "overview": {
       "title": "Vue d'ensemble du réseau",
       "kpi": {
-        "forecastVolume": "Volume estimé 24h",
-        "peakRisk": "Statut de pic",
-        "pendingEvents": "Événements en attente",
-        "modelAccuracy": "MAPE test vs référence"
+        "forecastVolume": "Prévision, prochaines 24h",
+        "forecastVolumeTip": "Total estimé des transactions électroniques sur les canaux sélectionnés au cours des 24 prochaines heures.",
+        "deltaVsUsual": "+{pct} % vs habituel",
+        "peakRisk": "Pics attendus",
+        "peakRiskTip": "Dépassements de seuil actifs détectés sur les horizons surveillés.",
+        "peakBreakdown": "{high} élevé · {total} actives",
+        "noPeaks": "Dans les seuils",
+        "pendingEvents": "Validations en attente",
+        "pendingEventsTip": "Événements déclarés par les banques en attente de validation Opérateur.",
+        "pendingNone": "File vide",
+        "nextPeak": "Prochain pic attendu",
+        "nextPeakTip": "Première fenêtre de pic de volume attendu sur les canaux surveillés.",
+        "nextPeakSub": "{channel} · +{pct} % est.",
+        "nextPeakNone": "Aucun pic prévu",
+        "modelAccuracy": "Erreur modèle (MAPE)",
+        "modelAccuracyTip": "Erreur moyenne absolue en pourcentage sur le jeu de test face à une référence saisonnière 7 jours.",
+        "vsBaseline": "référence {pct} %"
       },
-      "chartTitle": "Volumes réels vs. prévus",
-      "chartNote": "Les volumes réels (trait plein), l'estimation prévue (pointillés) et la zone de pic attendu s'afficheront ici via ECharts.",
-      "replayTitle": "Parcours démo accéléré en 5 étapes",
-      "replaySteps": {
-        "step1": "J-7 · Banque A déclare la campagne AADL",
-        "step2": "J-6 · L'opérateur approuve l'événement",
-        "step3": "J-5 · La prévision intègre la hausse estimée",
-        "step4": "J-1 · Alerte « Pic de volume attendu »",
-        "step5": "Jour J · Comparaison réel vs. prévu"
-      }
+      "eventDayBanner": "Suivi Jour J — Comparaison réel vs prévu à {pct} % de précision.",
+      "insightsTitle": "Points d'attention",
+      "noAlertsTitle": "Aucun pic de volume attendu",
+      "noAlertsBody": "Tous les canaux surveillés restent sous les seuils configurés sur cette fenêtre.",
+      "upcomingTitle": "Événements à venir",
+      "upcomingWindow": "7 prochains jours",
+      "chartTitle": "Volume réel vs prévu",
+      "channelMixTitle": "Répartition par canal",
+      "channelMixSubtitle": "Part prévue · canal en pic mis en évidence",
+      "viewAllEvents": "Tous les événements",
+      "viewAllAlerts": "Toutes les alertes"
     },
     "forecasts": {
-      "title": "Prévisions de volume",
-      "chartTitle": "Séries de prévisions multi-horizons",
-      "chartNote": "Connecter GET /api/forecasts pour afficher les intervalles d'incertitude et les pics sur 1h, 24h et 7j.",
-      "benchmarkTitle": "Évaluation modèle vs. référence",
-      "benchmarkNote": "Connecter GET /api/forecasts/metrics pour afficher le MAPE, la détection de pics et le taux de fausses alertes."
+      "title": "Prévisions",
+      "tabs": {
+        "forecast": "Prévision",
+        "quality": "Qualité du modèle",
+        "impact": "Impact événements"
+      },
+      "kpi": {
+        "totalSelected": "Prévision, période choisie",
+        "totalSelectedTip": "Volume cumulé prévu sur la fenêtre sélectionnée via la barre chronologique.",
+        "peakVolume": "Pic de volume",
+        "peakVolumeTip": "Plus haut niveau prévu sur une période dans la fenêtre choisie.",
+        "peaksInRange": "Pics attendus",
+        "peaksInRangeTip": "Jours ou heures dépassant le seuil configuré dans cette fenêtre.",
+        "uncertainty": "Incertitude moyenne",
+        "uncertaintyTip": "Demi-largeur moyenne de l'intervalle de prédiction à 80 %."
+      },
+      "table": {
+        "channelFilter": "Canal",
+        "allPeriods": "Toutes les périodes ({count})",
+        "peaksOnly": "Pics uniquement ({count})",
+        "noPeaksInRange": "Aucun pic de volume attendu sur la période choisie.",
+        "time": "Période",
+        "forecast": "Prévision",
+        "range": "Intervalle 80 %",
+        "actual": "Réel",
+        "gap": "Écart",
+        "status": "Statut",
+        "peak": "Pic attendu",
+        "normal": "Normal",
+        "clickHint": "Cliquez une ligne pour la mettre en évidence sur le graphique"
+      },
+      "quality": {
+        "headline": "Notre modèle est {factor}× plus précis que la référence sur la période de test sélectionnée.",
+        "ourModel": "Notre modèle",
+        "ourModelTip": "Erreur moyenne absolue (MAPE) du modèle LightGBM enrichi d'événements.",
+        "baseline": "Référence",
+        "baselineTip": "Modèle naïf saisonnier (décalage 7 jours) sans calendrier d'événements.",
+        "peaksCaught": "Pics détectés",
+        "peaksCaughtTip": "Part des pics réels anticipés avant leur survenue.",
+        "falseAlarms": "Fausses alertes",
+        "falseAlarmsTip": "Alertes émises alors que le volume réel est resté sous le seuil.",
+        "ofTotal": "{caught} sur {total}",
+        "ratePct": "taux {pct} %",
+        "chartTitle": "Backtest : réel vs notre modèle vs référence",
+        "matrixTitle": "Erreur par horizon de prévision",
+        "horizonCol": "Horizon",
+        "modelCol": "Notre modèle (MAPE)",
+        "baselineCol": "Référence (MAPE)",
+        "peakRateCol": "Détection pics",
+        "falseAlarmCol": "Fausses alertes"
+      },
+      "impact": {
+        "listTitle": "Événements du calendrier",
+        "estimateSummary": "Hausse estimée de +{pct} % sur {channel} (fourchette +{low} % à +{high} %)",
+        "chartTitle": "Prévision avec événement vs sans événement",
+        "driversTitle": "Facteurs explicatifs de cette prévision",
+        "disclaimer": "Les impacts présentés sont des estimations assorties d'incertitude, non une causalité prouvée.",
+        "factors": {
+          "event": "Événement calendrier",
+          "payday_week": "Cycle de paie",
+          "day_of_week": "Jour de la semaine",
+          "seasonality": "Saisonnalité",
+          "trend": "Tendance de fond"
+        }
+      }
     },
     "events": {
-      "title": "Calendrier & Gouvernance",
+      "title": "Calendrier & gouvernance",
       "declareAction": "Déclarer un événement",
       "tabs": {
         "all": "Tous visibles",
         "pending": "En attente",
         "approved": "Approuvés"
       },
-      "tableNote": "Connecter GET /api/events avec @tanstack/react-table. Les événements privés des banques A et B restent strictement isolés.",
+      "tableNote": "Calendrier complet et file de validation prévus à la prochaine itération UI.",
       "governanceNoteOperator": "Mode Opérateur : validez ou rejetez les événements déclarés par les banques.",
       "governanceNoteAdmin": "Mode Admin Banque : déclarez des événements pour votre banque et suivez leur validation.",
       "governanceNoteUser": "Mode Utilisateur Banque : consultation en lecture seule du calendrier national et de votre banque."
@@ -98,16 +330,16 @@
       "sampleChannel": "Internet · Échéance logement",
       "sampleTitle": "Pic de volume attendu — hausse estimée de +38 %",
       "sampleAction": "Vérification suggérée : geler les déploiements passerelle et vérifier la capacité 3DS/OTP avec la banque acquéreuse.",
-      "listNote": "Connecter GET /api/alerts et PATCH /api/alerts/:id/ack pour l'acquittement et le réglage des seuils Opérateur."
+      "listNote": "Console complète d'alertes et de seuils prévue à la prochaine itération UI."
     },
     "bankSpace": {
-      "title": "Espace Banque Membre",
-      "operatorNotice": "Connecté en tant qu'Opérateur SATIM. Basculez vers Banque A ou Banque B dans le menu latéral pour tester l'isolation stricte par bank_id.",
+      "title": "Espace banque membre",
+      "operatorNotice": "Connecté en tant qu'Opérateur SATIM. Basculez vers Banque A ou Banque B dans le menu latéral pour consulter l'espace isolé.",
       "tenantLabel": "Isolation tenant active pour",
       "declarationsTitle": "Déclarations d'événements bancaires",
       "declarationsNote": "Seuls les événements propres à cette banque et les événements nationaux approuvés apparaissent ici.",
       "forecastsTitle": "Aperçu des prévisions de la banque",
-      "forecastsNote": "Filtré automatiquement via TenantIsolationGuard sur bank_id."
+      "forecastsNote": "Filtré strictement sur cette banque."
     }
   }
 }

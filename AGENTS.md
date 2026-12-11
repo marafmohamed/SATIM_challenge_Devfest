@@ -41,6 +41,7 @@ Read `docs/PROJECT.md`, `DESIGN.md`, and `docs/API_CONTRACT.md` before making ch
 - **Direct sentences only:** Avoid redundant `heading + explanatory subtext` pairs when a single clear line conveys the idea.
 - **Confident typography:** Use large, clear type for primary KPIs, page titles, and peak alerts so key numbers read at a glance.
 - **Actionable alerts:** Every peak alert should connect **Channel + Event Type → Suggested Verification Action**.
+- **No colored side strokes/borders:** Never use colored left/side accent borders, strokes, or accent bars (e.g., `border-l-2` / `border-l-4` in red/amber/blue or vertical edge strips) on any card, alert, label, chip, list row, or navigation item. Communicate status and emphasis through clean dots, badges, typography weight, or subtle uniform borders instead.
 
 ## 6. Demo Anchor
 Keep all core work aligned with the 5-step accelerated demo replay in `docs/PROJECT.md`:

@@ -1,0 +1,215 @@
+export type ChannelId = "cards" | "mobile" | "internet" | "pos" | "atm";
+export type ChannelFilter = "all" | ChannelId;
+export type BankFilter = "all" | "bank_a" | "bank_b";
+export type ForecastHorizon = "1h" | "24h" | "7d";
+
+export type DemoStepId =
+  | "day_m7"
+  | "day_m6"
+  | "day_m5"
+  | "day_m1"
+  | "event_day";
+
+export interface DemoStepMeta {
+  id: DemoStepId;
+  order: number;
+  nowIso: string;
+  hasPeakMarker: boolean;
+}
+
+export type EventCategory =
+  | "payday"
+  | "ramadan"
+  | "eid"
+  | "school_start"
+  | "football_match"
+  | "housing_deadline"
+  | "ticket_drop"
+  | "national_holiday"
+  | "other";
+
+export type EventImpact = "low" | "medium" | "high";
+export type EventConfidence = "confirmed" | "estimated" | "proposed";
+export type EventVisibility = "global" | "org_private";
+export type EventStatus =
+  | "pending_approval"
+  | "approved"
+  | "rejected"
+  | "org_private";
+
+export interface EventHistoryEntry {
+  id: string;
+  action: "created" | "approved" | "rejected" | "forecast_updated";
+  actorEmail: string;
+  timestamp: string;
+  commentKey?: string;
+}
+
+export interface EventItem {
+  id: string;
+  titleKey: string;
+  descriptionKey: string;
+  category: EventCategory;
+  startAt: string;
+  endAt: string;
+  channels: ChannelId[];
+  expectedImpact: EventImpact;
+  confidence: EventConfidence;
+  visibility: EventVisibility;
+  status: EventStatus;
+  bankId: "bank_a" | "bank_b" | null;
+  createdBy: string;
+  estimatedLiftPct: number;
+  liftRangeLowPct: number;
+  liftRangeHighPct: number;
+  linkedToPeak: boolean;
+  history: EventHistoryEntry[];
+}
+
+export interface ForecastPoint {
+  timestamp: string;
+  actual?: number;
+  forecast: number;
+  lowerBound: number;
+  upperBound: number;
+  baseline?: number;
+  withoutEvent?: number;
+  threshold: number;
+  isPeak: boolean;
+  eventId?: string;
+}
+
+export interface ChannelShare {
+  channel: ChannelId;
+  volume: number;
+  sharePct: number;
+  deltaPct: number;
+  hasPeak: boolean;
+}
+
+export interface ForecastSummary {
+  totalForecast: number;
+  deltaPct: number;
+  peakTimestamp: string;
+  peakVolume: number;
+  peakCount: number;
+  highPeakCount: number;
+  avgUncertaintyPct: number;
+  eventDayAccuracyPct?: number;
+  nextPeakAt?: string;
+  nextPeakChannel?: ChannelId;
+  nextPeakDeltaPct?: number;
+}
+
+export interface ForecastResponse {
+  horizon: ForecastHorizon;
+  nowIso: string;
+  thresholdValue: number;
+  series: ForecastPoint[];
+  summary: ForecastSummary;
+  channelMix: ChannelShare[];
+}
+
+export interface DailyTimelinePoint {
+  date: string; // YYYY-MM-DD
+  timestamp: string;
+  actual?: number;
+  forecast: number;
+  lowerBound: number;
+  upperBound: number;
+  baseline: number;
+  threshold: number;
+  isPeak: boolean;
+  peakDetected?: "caught" | "missed" | "false_alarm";
+  eventId?: string;
+}
+
+export interface HorizonMetricRow {
+  horizon: ForecastHorizon;
+  modelMape: number;
+  baselineMape: number;
+  peakDetectionRate: number;
+  falseAlarmRate: number;
+}
+
+export interface ModelMetricsResponse {
+  modelName: string;
+  baselineName: string;
+  mape: number;
+  baselineMape: number;
+  improvementFactor: number;
+  peaksCaught: number;
+  peaksTotal: number;
+  peakDetectionRate: number;
+  falseAlarms: number;
+  falseAlarmRate: number;
+  lastEvaluatedAt: string;
+  byHorizon: HorizonMetricRow[];
+  testSeries: DailyTimelinePoint[];
+}
+
+export interface DriverFactor {
+  id: "event" | "payday_week" | "day_of_week" | "seasonality" | "trend";
+  contributionPct: number;
+  isPrimaryEvent: boolean;
+}
+
+export interface EventImpactDetail {
+  event: EventItem;
+  primaryChannel: ChannelId;
+  series: ForecastPoint[];
+  factors: DriverFactor[];
+}
+
+export type AlertSeverity = "high" | "medium" | "low";
+export type AlertStatus = "active" | "acknowledged";
+
+export interface AlertItem {
+  id: string;
+  type: "expected_volume_peak";
+  severity: AlertSeverity;
+  horizon: ForecastHorizon;
+  channel: ChannelId;
+  bankId: "bank_a" | "bank_b" | null;
+  eventId: string;
+  eventTitleKey: string;
+  peakAt: string;
+  forecastVolume: number;
+  thresholdValue: number;
+  surgePct: number;
+  lowerBound: number;
+  upperBound: number;
+  reasonKey: string;
+  suggestedActionKey: string;
+  status: AlertStatus;
+  acknowledgedBy?: string;
+  acknowledgedAt?: string;
+}
+
+export interface DataQueryContext {
+  demoStep: DemoStepId;
+  approvedEventIds: string[];
+  acknowledgedAlertIds: string[];
+  bankId?: BankFilter;
+  channel?: ChannelFilter;
+}
+
+export interface ConsoleDataSource {
+  readonly mode: "mock" | "api";
+  getOverviewForecast(
+    ctx: DataQueryContext,
+    horizon: ForecastHorizon
+  ): ForecastResponse;
+  getTimelineSeries(ctx: DataQueryContext): DailyTimelinePoint[];
+  getModelMetrics(
+    ctx: DataQueryContext,
+    startDate?: string,
+    endDate?: string
+  ): ModelMetricsResponse;
+  getEvents(ctx: DataQueryContext): EventItem[];
+  getEventImpact(
+    ctx: DataQueryContext,
+    eventId: string
+  ): EventImpactDetail | null;
+  getAlerts(ctx: DataQueryContext): AlertItem[];
+}

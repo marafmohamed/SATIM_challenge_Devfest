@@ -3,7 +3,7 @@
 Flexible Python service for synthetic payment volume generation and forecasting.
 Designed to run either **locally** (standalone or via Docker) or **remotely on AI Grid**, behind the `ML_SERVICE_URL` boundary consumed by `apps/api`.
 
-## Contract (Section 6 of `api_contract.md`)
+## Contract (Section 6 of `docs/API_CONTRACT.md`)
 
 - `GET /health` — Service readiness check
 - `POST /predict` — Accepts `{ horizon, bankId?, channel?, events }` and returns a forecast time series with uncertainty bounds (`lowerBound`, `upperBound`), `isPeak` flags, and summary stats.

@@ -1,12 +1,12 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import { useTranslations } from "next-intl";
 import {
   BuildingLibraryIcon,
   CheckIcon,
   ChevronUpDownIcon,
-  ShieldCheckIcon,
 } from "@heroicons/react/24/outline";
 import {
   DropdownMenu,
@@ -37,14 +37,20 @@ export function TenantSwitcher() {
         >
           <span
             className={cn(
-              "flex size-8 shrink-0 items-center justify-center rounded-md",
+              "relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md",
               isOperator
-                ? "bg-brand-primary text-white"
+                ? "bg-white ring-1 ring-white/15"
                 : "bg-sidebar-accent text-sidebar-foreground"
             )}
           >
             {isOperator ? (
-              <ShieldCheckIcon className="size-4" />
+              <Image
+                src="/brand/satim-mark-light.jpg"
+                alt="SATIM Operator"
+                fill
+                sizes="32px"
+                className="object-cover"
+              />
             ) : (
               <BuildingLibraryIcon className="size-4" />
             )}

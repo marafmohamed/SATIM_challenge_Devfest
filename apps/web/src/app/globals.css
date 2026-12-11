@@ -59,13 +59,13 @@
 }
 
 :root {
-  /* SATIM Operations Console palette (DESIGN.md) */
-  --brand-primary: #C8102E;
-  --brand-dark: #9B1C1C;
-  --brand-tint: #FEF2F2;
+  /* SATIM Operations Console palette — official SATIM red #E1251B */
+  --brand-primary: #E1251B;
+  --brand-dark: #B51B13;
+  --brand-tint: #FFF1F0;
   --sidebar-bg: #0B1324;
-  --bg-canvas: #FFFFFF;
-  --bg-subtle: #F8FAFC;
+  --bg-canvas: #FBFBFB;
+  --bg-subtle: #F4F5F7;
   --border-default: #E2E8F0;
   --text-primary: #0F172A;
   --text-muted: #475569;
@@ -75,9 +75,9 @@
   /* Mapped shadcn semantic tokens */
   --background: var(--bg-canvas);
   --foreground: var(--text-primary);
-  --card: var(--bg-canvas);
+  --card: #FFFFFF;
   --card-foreground: var(--text-primary);
-  --popover: var(--bg-canvas);
+  --popover: #FFFFFF;
   --popover-foreground: var(--text-primary);
   --primary: var(--brand-primary);
   --primary-foreground: #FFFFFF;
@@ -93,7 +93,7 @@
   --ring: var(--brand-primary);
 
   --chart-1: #0F172A;
-  --chart-2: #C8102E;
+  --chart-2: #E1251B;
   --chart-3: #D97706;
   --chart-4: #16A34A;
   --chart-5: #64748B;
@@ -125,4 +125,34 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Dotted metric label underline (Mercury-inspired tooltip affordance) */
+.metric-label-dotted {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: rgba(71, 85, 105, 0.45);
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+}
+
+/* Subtle live peak pulse (respects prefers-reduced-motion) */
+@keyframes satim-peak-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(225, 37, 27, 0.42);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(225, 37, 27, 0);
+  }
+}
+
+.peak-pulse {
+  animation: satim-peak-pulse 2.2s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .peak-pulse {
+    animation: none;
+  }
 }

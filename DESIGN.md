@@ -10,11 +10,11 @@
 ## 2. Color Palette & Roles
 | Role | Token | Hex | Usage |
 | :--- | :--- | :--- | :--- |
-| Primary Brand | `--brand-primary` | `#C8102E` | Primary CTAs, active indicators, critical peak markers |
-| Brand Dark | `--brand-dark` | `#9B1C1C` | Hover states, high-emphasis headers |
-| Brand Tint | `--brand-tint` | `#FEF2F2` | Subtle alert/peak callout backgrounds |
+| Primary Brand | `--brand-primary` | `#E1251B` | Official SATIM red — primary CTAs, active indicators, critical peak markers |
+| Brand Dark | `--brand-dark` | `#B51B13` | Hover/pressed states, high-emphasis accents |
+| Brand Tint | `--brand-tint` | `#FFF1F0` | Subtle alert/peak callout backgrounds |
 | Sidebar Surface | `--sidebar-bg` | `#0B1324` | Fixed left navigation rail |
-| Canvas Background | `--bg-canvas` | `#FFFFFF` | Main workspace background |
+| Canvas Background | `--bg-canvas` | `#FBFBFB` | Main workspace background (subtle light gray; cards sit in pure `#FFFFFF`) |
 | Subtle Surface | `--bg-subtle` | `#F8FAFC` | Unified KPI strip, table header/zebra rows |
 | Border | `--border-default` | `#E2E8F0` | Crisp `1px` dividers and input borders |
 | Text Primary | `--text-primary` | `#0F172A` | Headings, KPI figures, body text |
@@ -30,9 +30,9 @@
 ## 4. Component Stylings
 - **Base primitives:** Build on `shadcn/ui` components (buttons, dialogs, drawers, tabs, selects, badges) styled with the tokens above.
 - **Icons:** Use **Heroicons** (`@heroicons/react`, outline for nav/actions, solid for status badges). Do not mix in Lucide icons.
-- **KPI Strip:** Prefer a single clean horizontal strip on `--bg-subtle` with generous spacing over noisy grids of heavy bordered cards.
+- **KPI Strip:** Prefer bare figures directly on the canvas (separated by whitespace and scale, with subtle dotted-underline labels for tooltips) over grids of bordered cards. Reserve subtle containers (`--bg-subtle` or `1px` hairline) only for discrete actionable units like pending approvals or modals.
 - **Charts:** Use Apache ECharts or ApexCharts with clean horizontal gridlines, clear solid (Actual) vs. dashed (Forecast) series, shaded peak zones, and rich floating tooltips.
-- **Alive touches (`ReactBits`):** Use selectively for KPI number counters, subtle entrance transitions, and live peak/status pulses. Keep tables, forms, and approval modals calm and distraction-free.
+- **Brand assets:** Official SATIM marks live in `assets/` (to be served from `apps/web/public/brand/`): use the square red tile (`images.jpg`) or circular `S` mark in the dark sidebar, and the transparent lockup (`logo.png`) on light surfaces or reports.
 
 ## 5. Layout Principles
 - **App Shell:** Fixed dark left sidebar (`240px`) with a top Organization/Tenant switcher (`SATIM Operator`, `Bank A`, `Bank B`) and sectioned navigation; clean white main canvas on the right.
@@ -49,6 +49,7 @@
 - **Do:** Keep SATIM crimson focused on primary actions, active states, and critical peaks so it carries real visual weight.
 - **Do:** Check `docs/design-references/` for spacing, density, and visual hierarchy cues.
 - **Don't:** Add decorative gradients, glassmorphism, neon glows, or unnecessary subtext under every heading.
+- **Don't:** Use colored left/side accent borders, strokes, or edge bars on any card, alert, label, chip, row, or nav item. Use clean dots, badges, or uniform 1px borders instead.
 - **Don't:** Reinvent tables, dropdowns, date pickers, or tooltips when `shadcn/ui` or the chart library already provides them.
 - **Don't:** Hardcode English or French text—every visible string belongs in `next-intl` translation files.
 

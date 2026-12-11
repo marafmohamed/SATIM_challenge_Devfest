@@ -39,6 +39,13 @@ export function DemoSessionProvider({
       window.localStorage.setItem(STORAGE_KEY, target.email);
     }
 
+    if (process.env.NEXT_PUBLIC_DATA_SOURCE !== "api") {
+      setToken(null);
+      setApiConnected(false);
+      setIsSwitching(false);
+      return;
+    }
+
     try {
       const res = await fetch(`${API_BASE_URL}/auth/login`, {
         method: "POST",

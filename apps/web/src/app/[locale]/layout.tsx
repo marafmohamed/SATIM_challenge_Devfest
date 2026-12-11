@@ -5,7 +5,9 @@ import { setRequestLocale } from "next-intl/server";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { AppShell } from "@/components/layout/app-shell";
 import { DemoSessionProvider } from "@/components/providers/demo-session-provider";
+import { DemoReplayProvider } from "@/components/providers/demo-replay-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { Toaster } from "@/components/ui/sonner";
 import { routing } from "@/i18n/routing";
 import "../globals.css";
 
@@ -53,9 +55,12 @@ export default async function LocaleLayout({
     >
       <body className="min-h-screen bg-background font-sans text-foreground">
         <NextIntlClientProvider>
-          <TooltipProvider>
+          <TooltipProvider delayDuration={180}>
             <DemoSessionProvider>
-              <AppShell>{children}</AppShell>
+              <DemoReplayProvider>
+                <AppShell>{children}</AppShell>
+                <Toaster position="bottom-right" />
+              </DemoReplayProvider>
             </DemoSessionProvider>
           </TooltipProvider>
         </NextIntlClientProvider>
