@@ -23,10 +23,14 @@ def weekly_slots(hours):
     return np.asarray(hours.day_of_week * 24 + hours.hour)
 
 
-def fit_log_ar(hours, counts, cutoff, lags=AR_LAGS):
+def fit_log_ar(hours, counts, cutoff, lags=AR_LAGS, holidays=None):
+    """Fit the log AR. Hours flagged in `holidays` are left out of the weekly
+    profile and are not used as targets, but remain available as lag inputs."""
     log_counts = np.log1p(counts)
     slots = weekly_slots(hours)
     profile_window = (hours >= cutoff - pd.Timedelta(days=365)) & (hours < cutoff)
+    if holidays is not None:
+        profile_window &= ~np.asarray(holidays, dtype=bool)
     profile = pd.Series(log_counts[profile_window]).groupby(slots[profile_window]).mean()
     profile = profile.reindex(range(168)).to_numpy(float)
     if not np.isfinite(profile).all():
@@ -36,6 +40,8 @@ def fit_log_ar(hours, counts, cutoff, lags=AR_LAGS):
     indexes = np.arange(lags.max(), hours.searchsorted(cutoff))
     inputs = residuals[indexes[:, None] - lags]
     targets = residuals[indexes]
+    if holidays is not None:
+        targets = np.where(np.asarray(holidays, dtype=bool)[indexes], np.nan, targets)
     complete = np.isfinite(inputs).all(axis=1) & np.isfinite(targets)
     design = np.column_stack([np.ones(complete.sum()), inputs[complete]])
     coefficients = np.linalg.lstsq(design, targets[complete], rcond=None)[0]
