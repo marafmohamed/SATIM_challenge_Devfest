@@ -2,32 +2,22 @@ import {
   CanActivate,
   ExecutionContext,
   Injectable,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import type { AuthenticatedRequest } from './auth.types';
-import { verifyDemoToken } from './token.util';
+import { readBearerToken } from './token.util';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(private readonly authService: AuthService) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const header = request.headers.authorization;
-
-    if (!header || !header.startsWith('Bearer ')) {
-      throw new UnauthorizedException('Missing Bearer token.');
-    }
-
-    const token = header.slice('Bearer '.length).trim();
-    const user = verifyDemoToken(token);
-    if (!user) {
-      throw new UnauthorizedException('Invalid or expired session token.');
-    }
-
+    const token = readBearerToken(request.headers.authorization);
+    const { user, expiresAt } = await this.authService.findSession(token);
     request.user = user;
     request.tenantScope = this.authService.resolveTenantScope(user);
+    request.sessionExpiresAt = expiresAt;
     return true;
   }
 }

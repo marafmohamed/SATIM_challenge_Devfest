@@ -5,7 +5,7 @@ Keep this file updated whenever an endpoint path, payload, or shared persistence
 Migration `0002_forecast_persistence` adds the forecast and audit tables. Migration `0003_overview_workflows` adds declaration retry keys, committed forecast refresh requests, and isolation for the synthetic replay. Existing threshold settings use 24-hour volumes, while forecast-linked peaks use hourly rules. See the [living backend guide](BACKEND_SCAFFOLD.md#database-schema).
 
 ## 1. Auth & Tenant Context
-For the hackathon prototype, keep auth lightweight (JWT or session cookie). Roles: `OPERATOR` | `BANK_ADMIN` | `BANK_USER`.
+Authentication uses an opaque Bearer token backed by a PostgreSQL session that expires after 24 hours. The API stores only the token hash and looks up the current user and tenant on protected requests. Roles are `OPERATOR`, `BANK_ADMIN`, and `BANK_USER`.
 - `BANK_ADMIN`: full bank features (declare/manage events, bank forecasts, alerts).
 - `BANK_USER`: same bank tenant, read-only / limited actions.
 
@@ -18,8 +18,13 @@ Seeded demo accounts:
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `POST` | `/api/auth/login` | Authenticate demo user; returns `{ token, user: { id, email, role, bankId, name } }` |
-| `GET` | `/api/auth/me` | Return current authenticated user & tenant scope |
+| `POST` | `/api/auth/login` | Requires `{ email, password }`. Returns `{ token, expiresAt, user, tenantScope }`. |
+| `GET` | `/api/auth/me` | Returns `{ expiresAt, user, tenantScope }` for an active token. |
+| `POST` | `/api/auth/logout` | Revokes the supplied Bearer token and returns `204`. Reusing a revoked or expired token on protected endpoints returns `401`. |
+
+The password-backed demo sign-ins are `admin@admin.com` / `admin` (SATIM operator), `bank1@bank1.com` / `bank1` (Bank A admin), and `bank2@bank2.com` / `bank2` (Bank B admin). The existing form sends these addresses to `POST /api/auth/login` and uses the returned token with the matching demo workspace. API clients can also pass the short username in the `email` field. These sign-ins reuse the seeded user IDs and bank scopes. The original demo shortcuts and mock dashboard data continue to work.
+
+The browser validates its saved token through `/api/auth/me` when restoring a session. Back and Forward preserve an active session. The sidebar sign-out action revokes the token and clears browser session storage. Sessions issued before migration `0005_auth_sessions` require a fresh sign-in.
 
 ### Overview
 

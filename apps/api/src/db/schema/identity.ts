@@ -36,3 +36,12 @@ export const users = pgTable('users', {
 ]);
 
 export type UserRecord = typeof users.$inferSelect;
+
+export const authSessions = pgTable('auth_sessions', {
+  tokenHash: varchar('token_hash', { length: 64 }).primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+}, (table) => [
+  index('auth_sessions_expiry_idx').on(table.expiresAt),
+  index('auth_sessions_user_idx').on(table.userId),
+]);

@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, gt, lte } from 'drizzle-orm';
 import { DatabaseService } from '../../db/database.service';
-import { users } from '../../db/schema';
+import { authSessions, users } from '../../db/schema';
 import type { AuthenticatedUser, TenantScope } from './auth.types';
-import { signDemoToken } from './token.util';
+import { createSessionToken, hashSessionToken, SESSION_DURATION_MS } from './token.util';
+import { DEMO_LOGINS } from './demo-logins';
 
 @Injectable()
 export class AuthService {
@@ -16,24 +17,23 @@ export class AuthService {
 
   async login(
     email: string,
-    password?: string,
-  ): Promise<{ token: string; user: AuthenticatedUser; tenantScope: TenantScope }> {
-    const normalizedEmail = email.trim().toLowerCase();
+    password: string,
+  ) {
+    const identifier = email.trim().toLowerCase();
+    const demoLogin = Object.hasOwn(DEMO_LOGINS, identifier)
+      ? DEMO_LOGINS[identifier as keyof typeof DEMO_LOGINS]
+      : Object.values(DEMO_LOGINS).find(
+        (account) => account.loginEmail === identifier || account.email === identifier,
+      );
+    const normalizedEmail = demoLogin?.email ?? identifier;
     const [record] = await this.database.db
       .select()
       .from(users)
       .where(eq(users.email, normalizedEmail))
       .limit(1);
 
-    if (!record) {
-      throw new UnauthorizedException('Unknown demo account.');
-    }
-
-    if (password !== undefined && password !== '') {
-      const expectedHash = this.hashPassword(password);
-      if (expectedHash !== record.passwordHash) {
-        throw new UnauthorizedException('Invalid credentials.');
-      }
+    if (!record || !password || this.hashPassword(password) !== record.passwordHash) {
+      throw new UnauthorizedException('Invalid credentials.');
     }
 
     const user: AuthenticatedUser = {
@@ -44,11 +44,30 @@ export class AuthService {
       bankId: record.bankId ?? null,
     };
 
-    return {
-      token: signDemoToken(user),
-      user,
-      tenantScope: this.resolveTenantScope(user),
-    };
+    const token = createSessionToken();
+    const now = new Date();
+    const expiresAt = new Date(+now + SESSION_DURATION_MS);
+    await this.database.db.transaction(async (db) => {
+      await db.delete(authSessions).where(lte(authSessions.expiresAt, now));
+      await db.insert(authSessions).values({ tokenHash: hashSessionToken(token), userId: user.id, expiresAt });
+    });
+    return { token, expiresAt, user, tenantScope: this.resolveTenantScope(user) };
+  }
+
+  async findSession(token: string) {
+    const [session] = await this.database.db.select({
+      user: { id: users.id, email: users.email, name: users.name, role: users.role, bankId: users.bankId },
+      expiresAt: authSessions.expiresAt,
+    }).from(authSessions)
+      .innerJoin(users, eq(users.id, authSessions.userId))
+      .where(and(eq(authSessions.tokenHash, hashSessionToken(token)), gt(authSessions.expiresAt, new Date())))
+      .limit(1);
+    if (!session) throw new UnauthorizedException('Invalid or expired session.');
+    return session;
+  }
+
+  async logout(token: string): Promise<void> {
+    await this.database.db.delete(authSessions).where(eq(authSessions.tokenHash, hashSessionToken(token)));
   }
 
   async listDemoAccounts(): Promise<AuthenticatedUser[]> {

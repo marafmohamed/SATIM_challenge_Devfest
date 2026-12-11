@@ -4,6 +4,7 @@ import * as React from "react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
 import {
+  ArrowRightOnRectangleIcon,
   Bars3Icon,
   BellAlertIcon,
   CalendarDaysIcon,
@@ -71,11 +72,17 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+const NAV_ACTION_CLASS =
+  "sidebar-nav-link relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring";
+
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  const router = useRouter();
   const tNav = useTranslations("nav");
   const tBrand = useTranslations("brand");
-  const { account } = useDemoSession();
+  const { account, signOut } = useDemoSession();
+  const [isSigningOut, setIsSigningOut] = React.useState(false);
+  const [signOutFailed, setSignOutFailed] = React.useState(false);
   const { pendingApprovalsCount, activeAlertsCount, hasHighAlert } =
     useDemoReplay();
 
@@ -83,6 +90,20 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const visibleItems = NAV_ITEMS.filter(
     (item) => !item.operatorOnly || isOperator
   );
+
+  async function handleSignOut() {
+    if (isSigningOut) return;
+    setIsSigningOut(true);
+    setSignOutFailed(false);
+    try {
+      await signOut();
+      onNavigate?.();
+      router.replace("/login");
+    } catch {
+      setSignOutFailed(true);
+      setIsSigningOut(false);
+    }
+  }
 
   function renderBadge(item: NavItem) {
     if (item.href === "/events" && isOperator && pendingApprovalsCount > 0) {
@@ -136,7 +157,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               onClick={onNavigate}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "sidebar-nav-link relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring",
+                NAV_ACTION_CLASS,
                 isActive
                   ? "bg-sidebar-accent text-white"
                   : "text-slate-300"
@@ -199,8 +220,23 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
 
       {/* Quiet presenter demo timeline switcher */}
-      <div className="border-t border-sidebar-border p-3">
+      <div className="flex shrink-0 flex-col gap-2 border-t border-sidebar-border p-3">
         <DemoTimelineSwitcher />
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={isSigningOut}
+          onClick={handleSignOut}
+          className={cn(NAV_ACTION_CLASS, "h-auto w-full justify-start text-slate-300 hover:bg-transparent hover:text-sidebar-foreground")}
+        >
+          <ArrowRightOnRectangleIcon aria-hidden="true" className="text-slate-400" />
+          {tNav(isSigningOut ? "signingOut" : "signOut")}
+        </Button>
+        {signOutFailed && (
+          <p role="alert" className="px-2.5 text-xs text-sidebar-foreground">
+            {tNav("signOutError")}
+          </p>
+        )}
       </div>
     </div>
   );

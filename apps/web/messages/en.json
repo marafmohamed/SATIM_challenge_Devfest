@@ -64,7 +64,10 @@
     "alerts": "Alerts",
     "audit": "Audit log",
     "bankSpace": "Bank space",
-    "openMenu": "Open navigation menu"
+    "openMenu": "Open navigation menu",
+    "signOut": "Sign out",
+    "signingOut": "Signing out…",
+    "signOutError": "Couldn’t sign out. Try again."
   },
   "tenant": {
     "switcherLabel": "Active workspace",
