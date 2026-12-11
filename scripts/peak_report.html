@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transaction Forecast — Peak-label exploration</title>
+<style>
+  :root { color-scheme: light; font: 15px/1.55 system-ui, sans-serif; color: #172c40; background: #f4f6f8; }
+  * { box-sizing: border-box; } body { margin: 0; } main { max-width: 1320px; margin: auto; padding: 30px 24px 60px; }
+  h1 { margin: 4px 0 8px; font-size: 30px; letter-spacing: -.6px; } h2 { margin: 0 0 12px; font-size: 20px; }
+  p { margin: 8px 0; } .muted { color: #596b7a; } .eyebrow { font: 12px ui-monospace, monospace; letter-spacing: 1px; color: #526b7d; }
+  .panel { background: white; border: 1px solid #dce3e9; border-radius: 8px; padding: 22px; margin-top: 20px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 20px; }
+  .stat { background: white; border: 1px solid #dce3e9; padding: 16px; border-radius: 7px; }
+  .stat strong { display: block; font-size: 25px; } .stat span { color: #596b7a; font-size: 13px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; } label { display: block; font-weight: 600; }
+  select { max-width: 100%; padding: 9px; border: 1px solid #9bacba; border-radius: 4px; background: white; color: inherit; font: inherit; }
+  .label-control { flex: 1; min-width: 230px; } #label-select { width: 100%; } .notice { background: #fff7e6; border-left: 3px solid #b87511; padding: 10px 14px; }
+  .chart-scroll { overflow-x: auto; } #chart { width: 100%; min-width: 760px; height: auto; display: block; } .legend { display: flex; flex-wrap: wrap; gap: 18px; margin: 12px 0; font-size: 13px; }
+  .legend span::before { content: ''; display: inline-block; width: 20px; height: 3px; margin-right: 7px; vertical-align: middle; background: var(--c); }
+  #hover { min-height: 48px; font: 12px/1.6 ui-monospace, monospace; padding: 10px; background: #f4f6f8; border-radius: 4px; }
+  .table-scroll { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; background: #edf2f6; } td, th { padding: 10px; border-bottom: 1px solid #e5ebef; vertical-align: top; }
+  .flag { color: #965009; font-weight: 700; } code { background: #edf2f6; padding: 1px 4px; } summary { cursor: pointer; font-weight: 650; }
+  .check { color: #256b50; } .grid-two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; } li { margin: 7px 0; }
+  @media(max-width: 700px) { main { padding: 20px 12px; } .panel { padding: 14px; } .stats { grid-template-columns: repeat(2,1fr); } .grid-two { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body><main>
+<div class="eyebrow">SATIM / SYNTHETIC DATA / LOCAL EXPLORATION</div>
+<h1>What happens around a labeled period?</h1>
+<p class="muted">Hourly authorization volumes, known unusual windows, and the preparation needed before forecasting. All times are Africa/Algiers (UTC+01:00).</p>
+<div id="top-stats" class="stats"></div>
+<section class="panel">
+  <div class="controls">
+    <div><label for="type-select">Label type</label><select id="type-select"><option value="">All types</option></select></div>
+    <div class="label-control"><label for="label-select">Known historical window</label><select id="label-select"></select></div>
+  </div>
+  <h2 id="chart-title" style="margin-top:20px"></h2>
+  <p id="label-meta" class="muted"></p><p id="event-meta"></p>
+  <div class="legend"><span style="--c:#15688d">Observed volume</span><span style="--c:#8a5aa8">Same hour, 7 days earlier</span><span style="--c:#e9c56c">Labeled interval</span><span style="--c:#bf493e">Missing / incomplete</span></div>
+  <div class="chart-scroll"><svg id="chart" viewBox="0 0 1160 340" role="img" aria-label="Hourly transaction volumes around the selected label"></svg></div>
+  <div id="hover" aria-live="polite">Move over the chart to inspect an hour.</div>
+  <div id="window-stats" class="stats"></div>
+  <p id="window-note" class="notice"></p>
+  <details style="margin-top:16px"><summary>Inspect the hourly values</summary><div class="table-scroll"><table><thead><tr><th>Hour (+01:00)</th><th>Observed</th><th>Previous week</th><th>Data status</th><th>Label overlap</th></tr></thead><tbody id="hourly-rows"></tbody></table></div></details>
+</section>
+<section class="panel">
+  <h2>What needs cleaning or review?</h2>
+  <p>Derived charts remove exact duplicates only. Missing, invalid, or conflicting counts stay unknown. A bank/channel/hour is drawn only when every expected transaction type has a usable count; national totals require every active bank.</p>
+  <div class="table-scroll"><table><thead><tr><th>Check</th><th>Count</th><th>Meaning</th><th>Suggested treatment</th></tr></thead><tbody id="quality-rows"></tbody></table></div>
+  <details style="margin-top:16px"><summary>Checks that passed</summary><ul id="passed-checks"></ul></details>
+  <details style="margin-top:16px"><summary>Channel coverage and launch dates</summary><div class="table-scroll"><table><thead><tr><th>Bank</th><th>Channel</th><th>Launch (+01:00)</th><th>Expected type/hour rows</th><th>Missing rows</th><th>Incomplete hours</th></tr></thead><tbody id="coverage-rows"></tbody></table></div></details>
+</section>
+<section class="panel">
+  <h2>What can add meaning to training?</h2>
+  <div class="grid-two"><div>
+    <p><strong>Candidate inputs</strong></p><ul>
+      <li><strong>Calendar patterns:</strong> hour, day of week, month, Friday/Saturday indicators, and authorized holiday/Ramadan information.</li>
+      <li><strong>Past volumes:</strong> lagged counts (for example 1h, 24h, 168h) and rolling means calculated from past observations only.</li>
+      <li><strong>Known events:</strong> category, concerned channels, time until start, duration, and declared impact. High impact describes strength, not a fixed increase.</li>
+      <li><strong>Channel context:</strong> availability, time since launch, and bank context. National comparisons need consistent active-bank coverage.</li>
+      <li><strong>Data-quality flags:</strong> missing observations, imputation flags, and the completeness of historical inputs.</li>
+    </ul>
+  </div><div>
+    <p><strong>Keep the evaluation honest</strong></p><ul>
+      <li>Predict hourly <code>tx_count</code> totals at your chosen bank/channel level. Peak labels are retrospective evaluation annotations, not future input features.</li>
+      <li>A declaration can be used only after it became known, with its then-current validation and visibility rules. Use audit history to reconstruct changes where possible.</li>
+      <li>Keep <code>organisation_uniquement</code> events restricted to their bank and authorized central use. This report is for local central exploration, not a bank portal.</li>
+      <li>For +24h or +168h forecasts, do not use actual intermediate future volumes to calculate lags. Freeze information at the forecast origin or use a documented recursive prediction strategy.</li>
+      <li>Keep maintenance, incidents, and real peaks for evaluation. Unlabeled hours are not necessarily normal. Separate chronological training and validation periods.</li>
+    </ul>
+  </div></div>
+</section>
+<section class="panel"><h2>How to read the comparison</h2>
+  <p>The previous-week line is a descriptive reference. It may also contain events or incidents; a difference is not a causal estimate. Percentage change uses only paired complete hours with the same active-bank roster.</p>
+  <p>Shading marks <code>[start, end)</code>: an explicit half-open analysis convention because the files do not specify endpoint inclusion. Partial boundary hours are included by overlap, using the full hourly count; counts are not prorated.</p>
+  <p>The maximum is the highest complete observed hour in the labeled window. It does not imply every labeled hour is a peak, or that maintenance/decrease labels should rise. No automatic peak threshold is inferred from these annotations.</p>
+  <ul id="notes"></ul><p id="generated" class="muted"></p>
+</section>
+</main>
+<script id="report-data" type="application/json">__REPORT_DATA__</script>
+<script>
+'use strict';
+const report = JSON.parse(document.getElementById('report-data').textContent);
+const $ = id => document.getElementById(id);
+const fmt = v => v == null ? 'Unknown' : new Intl.NumberFormat('en', {maximumFractionDigits:1}).format(v);
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cell = value => `<td>${escapeHtml(value)}</td>`;
+const stat = (value, label) => `<div class="stat"><strong>${escapeHtml(value)}</strong><span>${escapeHtml(label)}</span></div>`;
+const checkCount = name => report.quality.checks.find(c => c.name === name)?.count ?? 0;
+$('top-stats').innerHTML = stat(fmt(report.quality.file_rows.transactions_hourly_train), 'raw transaction rows') + stat(fmt(report.views.length), 'label windows charted') + stat(fmt(checkCount('Exact duplicate transaction exports')), 'exact duplicate exports removed') + stat(fmt(checkCount('Incomplete bank/channel/hour totals')), 'incomplete hourly totals');
+const findings = report.quality.checks.filter(c => c.count > 0);
+$('quality-rows').innerHTML = findings.length ? findings.map(c => `<tr>${cell(c.name)}<td class="${c.severity === 'info' ? '' : 'flag'}">${fmt(c.count)}</td>${cell(c.meaning)}${cell(c.action)}</tr>`).join('') : '<tr><td colspan="4">No findings in the implemented checks.</td></tr>';
+$('passed-checks').innerHTML = report.quality.checks.filter(c => c.count === 0).map(c => `<li class="check">${escapeHtml(c.name)}: 0</li>`).join('');
+$('coverage-rows').innerHTML = report.quality.coverage.map(c => '<tr>' + [c.bank_id,c.channel,c.launch,fmt(c.expected_rows),fmt(c.missing_rows),fmt(c.incomplete_hours)].map(cell).join('') + '</tr>').join('');
+$('notes').innerHTML = report.quality.notes.map(n => `<li>${escapeHtml(n)}</li>`).join('') + report.quality.skipped_labels.map(l => `<li>Skipped ${escapeHtml(l.label_id)}: ${escapeHtml(l.reason)}</li>`).join('');
+$('generated').textContent = `Generated ${report.quality.generated_at}. No source CSV was modified.`;
+for (const type of [...new Set(report.views.map(v => v.summary.label_type))].sort()) $('type-select').add(new Option(type, type));
+let selectedView;
+function populateLabels(preferred) {
+  const views = report.views.filter(v => !$('type-select').value || v.summary.label_type === $('type-select').value);
+  $('label-select').replaceChildren(...views.map(v => new Option(`${v.summary.label_id} / ${v.summary.bank_id || 'NATIONAL'} / ${v.summary.channel} / ${v.summary.start_datetime.slice(0,10)}`, v.summary.label_id)));
+  if (views.some(v => v.summary.label_id === preferred)) $('label-select').value = preferred;
+  render();
+}
+function render() {
+  selectedView = report.views.find(v => v.summary.label_id === $('label-select').value);
+  if (!selectedView) return;
+  const {summary:s, event, points} = selectedView;
+  $('chart-title').textContent = `${s.label_type} / ${s.bank_id || 'National aggregate'} / ${s.channel}`;
+  $('label-meta').textContent = `${s.label_id} · ${s.start_datetime} → ${s.end_datetime} · transaction types summed per hour`;
+  $('event-meta').textContent = event.title ? `${s.linked_event_id}: ${event.title} (${event.validation_status}${event.visibility ? ', ' + event.visibility : ''}). Event window: ${event.start_datetime} → ${event.end_datetime}.` : 'No linked event provided. The historical annotation is still useful.';
+  $('window-stats').innerHTML = stat(fmt(s.maximum_hourly_volume), 'highest complete hourly volume') + stat(fmt(s.minimum_hourly_volume), 'lowest complete hourly volume') + stat(`${s.complete_hours} / ${s.overlapping_hours}`, 'complete hours in labeled window') + stat(s.paired_change_percent == null ? 'Unavailable' : `${fmt(s.paired_change_percent)}%`, `change vs previous week (${s.paired_comparison_hours} paired hours)`);
+  const notes = [`Highest hour starts at ${s.maximum_hour_start || 'unknown'}.`, `${s.partial_boundary_hours} partial boundary hour(s); full bucket counts are used.`, `${s.incomplete_or_unavailable_hours} hour(s) have no complete observed volume.`];
+  if (!s.bank_id) notes.push('National scope: this does not mean every bank individually peaked.');
+  if (s.comparison_roster_mismatch_hours) notes.push(`${s.comparison_roster_mismatch_hours} hour(s) have a different active-bank roster from last week; comparison is suppressed.`);
+  if (report.quality.details.labels_extending_beyond_event.includes(s.label_id)) notes.push('This label extends beyond the linked event window; possible delayed effects need review.');
+  $('window-note').textContent = notes.join(' ');
+  $('hourly-rows').innerHTML = points.map(p => '<tr>' + [p[0],fmt(p[1]),fmt(p[2]),p[3],`${Math.round(p[4]*100)}%`].map(cell).join('') + '</tr>').join('');
+  drawChart(selectedView);
+  $('hover').textContent = 'Move over the chart to inspect an hour. Gaps indicate unknown volume, not zero.';
+}
+function drawChart(view) {
+  const svg = $('chart'), points = view.points, s = view.summary;
+  const W=1160,H=340,L=80,R=22,T=24,B=55, width=W-L-R, height=H-T-B;
+  const first=Date.parse(points[0][0]), last=Date.parse(points[points.length-1][0])+3600000;
+  const max=Math.max(1,...points.flatMap(p => [p[1] ?? 0,p[2] ?? 0])) * 1.12;
+  const x=t => L+(t-first)/(last-first)*width, y=v => T+height-v/max*height;
+  const start=Math.max(first,Date.parse(s.start_datetime)), end=Math.min(last,Date.parse(s.end_datetime));
+  let markup=`<title>${escapeHtml(s.label_id)} hourly volume</title><rect x="${L}" y="${T}" width="${width}" height="${height}" fill="#fafcfd"/>`;
+  if(end>start) markup+=`<rect x="${x(start)}" y="${T}" width="${x(end)-x(start)}" height="${height}" fill="#f4d78d" opacity=".45"/>`;
+  for(let i=0;i<=4;i++) {const value=max*i/4; markup+=`<line x1="${L}" x2="${W-R}" y1="${y(value)}" y2="${y(value)}" stroke="#dce5eb"/><text x="${L-10}" y="${y(value)+4}" text-anchor="end" fill="#536877" font-size="12">${fmt(value)}</text>`;}
+  for(let i=0;i<5;i++) {const index=Math.round((points.length-1)*i/4),p=points[index]; markup+=`<text x="${x(Date.parse(p[0]))}" y="${H-27}" text-anchor="${i===0?'start':i===4?'end':'middle'}" fill="#536877" font-size="12">${p[0].slice(5,10)} ${p[0].slice(11,16)}</text>`;}
+  for(const [column,color,dash] of [[2,'#8a5aa8','6 4'],[1,'#15688d','']]) {
+    let path='', pen=false;
+    for(const p of points) { if(p[column]==null) {pen=false;continue;} path+=`${pen?'L':'M'}${x(Date.parse(p[0])).toFixed(2)},${y(p[column]).toFixed(2)} `;pen=true; }
+    markup+=`<path data-series="${column===1?'observed':'previous-week'}" d="${path}" fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="${dash}"/>`;
+    // Dots preserve isolated complete hours between gaps.
+    markup+=points.filter(p=>p[column]!=null).map(p=>`<circle cx="${x(Date.parse(p[0]))}" cy="${y(p[column])}" r="1.4" fill="${color}"/>`).join('');
+  }
+  markup+=points.filter(p=>p[3]==='incomplete measurement').map(p=>`<line x1="${x(Date.parse(p[0]))}" x2="${x(Date.parse(p[0]))}" y1="${T+height-9}" y2="${T+height}" stroke="#bf493e" stroke-width="3"/>`).join('');
+  markup+=`<text x="${L}" y="14" fill="#536877" font-size="12">Authorization requests / hour</text><text x="${W-R}" y="${H-4}" text-anchor="end" fill="#536877" font-size="12">Hourly bucket start · UTC+01:00</text>`;
+  markup+=`<line id="cursor" x1="0" x2="0" y1="${T}" y2="${T+height}" stroke="#566c7d" stroke-dasharray="3 3" visibility="hidden"/><rect id="plot-area" x="${L}" y="${T}" width="${width}" height="${height}" fill="transparent"/>`;
+  svg.innerHTML=markup;
+  $('plot-area').onpointermove=e=>{
+    const box=svg.getBoundingClientRect(), coordinate=(e.clientX-box.left)/box.width*W;
+    const time=first+Math.max(0,Math.min(1,(coordinate-L)/width))*(last-first);
+    const index=Math.max(0,Math.min(points.length-1,Math.round((time-first)/3600000))),p=points[index];
+    $('cursor').setAttribute('x1',x(Date.parse(p[0])));$('cursor').setAttribute('x2',x(Date.parse(p[0])));$('cursor').setAttribute('visibility','visible');
+    $('hover').textContent=`${p[0]} | observed: ${fmt(p[1])} | previous week: ${fmt(p[2])} | ${p[3]} | label overlap: ${Math.round(p[4]*100)}% | active banks: ${p[5] || 'none / outside history'}`;
+  };
+  $('plot-area').onpointerleave=()=> $('cursor').setAttribute('visibility','hidden');
+}
+$('type-select').onchange=()=>populateLabels($('label-select').value);
+$('label-select').onchange=render;
+populateLabels('LBL_TR_0003');
+</script>
+</body></html>
