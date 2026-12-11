@@ -1,0 +1,560 @@
+{
+  "runtime": "local CPU",
+  "versions": {
+    "lightgbm": "4.7.0"
+  },
+  "train_rows": 3390321,
+  "selection": "pooled September WAPE over the +1h, +24h, +168h forecasts; October read once at the end",
+  "config": {
+    "features": "all",
+    "params": {
+      "learning_rate": 0.05,
+      "objective": "tweedie",
+      "tweedie_variance_power": 1.2
+    },
+    "weight": 3,
+    "rounds": 8000,
+    "early_stopping": 200,
+    "target": null,
+    "offset": false
+  },
+  "final_learning_rate": 0.05,
+  "seeds": [
+    42
+  ],
+  "best_iterations": [
+    911
+  ],
+  "fit_seconds": [
+    435.2
+  ],
+  "feature_columns": [
+    "lead_hours",
+    "hour_of_day",
+    "day_of_week",
+    "day_of_month",
+    "month",
+    "hour_of_week",
+    "days_to_month_end",
+    "tx_count_last_completed_hour",
+    "usual_tx_count",
+    "tx_count_mean_last_24h",
+    "observed_hours_last_24h",
+    "tx_count_mean_last_168h",
+    "observed_hours_last_168h",
+    "tx_count_target_lag_168h",
+    "tx_count_target_lag_336h",
+    "tx_count_target_lag_504h",
+    "tx_count_target_lag_672h",
+    "event_calendar_confirmed_count",
+    "event_calendar_confirmed_payday_impact",
+    "event_calendar_confirmed_religious_holiday_impact",
+    "event_calendar_confirmed_national_holiday_impact",
+    "event_calendar_confirmed_tourism_impact",
+    "event_calendar_confirmed_sport_impact",
+    "event_calendar_confirmed_deadline_impact",
+    "event_calendar_confirmed_sales_campaign_impact",
+    "event_calendar_confirmed_school_start_impact",
+    "event_calendar_confirmed_ramadan_impact",
+    "event_calendar_confirmed_other_impact",
+    "event_calendar_estimated_count",
+    "event_calendar_estimated_payday_impact",
+    "event_calendar_estimated_religious_holiday_impact",
+    "event_calendar_estimated_national_holiday_impact",
+    "event_calendar_estimated_tourism_impact",
+    "event_calendar_estimated_sport_impact",
+    "event_calendar_estimated_deadline_impact",
+    "event_calendar_estimated_sales_campaign_impact",
+    "event_calendar_estimated_school_start_impact",
+    "event_calendar_estimated_ramadan_impact",
+    "event_calendar_estimated_other_impact",
+    "event_declared_count",
+    "event_declared_merchant_promotion_impact",
+    "event_declared_subscription_campaign_impact",
+    "event_declared_bill_campaign_impact",
+    "event_declared_aadl_installment_impact",
+    "event_declared_digital_service_launch_impact",
+    "event_declared_planned_maintenance_impact",
+    "event_declared_online_ticketing_impact",
+    "event_declared_other_impact",
+    "same_hour_median_4w",
+    "same_hour_mean_4w",
+    "same_hour_std_4w",
+    "same_hour_min_4w",
+    "same_hour_max_4w",
+    "same_hour_median_8w",
+    "same_hour_mean_8w",
+    "same_hour_std_8w",
+    "same_hour_min_8w",
+    "same_hour_max_8w",
+    "same_hour_median_12w",
+    "same_hour_mean_12w",
+    "same_hour_std_12w",
+    "same_hour_min_12w",
+    "same_hour_max_12w",
+    "same_hour_cv_12w",
+    "same_hour_trend_4v12",
+    "same_hour_latest_day",
+    "same_hour_mean_last3_days",
+    "last_year_same_hour",
+    "last_year_same_hour_mean3w",
+    "last_year_lift",
+    "last_year_growth_168h",
+    "last_hour_usual",
+    "last_hour_ratio",
+    "last_3h_ratio",
+    "ratio_24h_vs_prior4w",
+    "ratio_24h_vs_last_week",
+    "ratio_168h_vs_prior4w",
+    "ratio_168h_vs_4w_ago",
+    "median_12w_x_trend168",
+    "median_4w_x_trend24",
+    "median_4w_x_last3h",
+    "channel_age_days",
+    "event_active_n",
+    "event_max_impact",
+    "event_hours_since_start",
+    "event_hours_to_end",
+    "event_duration_hours",
+    "event_frac_elapsed",
+    "payday_hours_since_start",
+    "payday_frac_elapsed",
+    "holiday_hours_since_start",
+    "event_hours_to_next_start",
+    "event_next_impact",
+    "holiday_hours_to_next_start",
+    "event_hours_since_last_end",
+    "event_last_impact",
+    "event_impact_at_lag168",
+    "maintenance_impact_at_lag168",
+    "event_impact_at_lag336",
+    "maintenance_impact_at_lag336",
+    "event_impact_at_last_year",
+    "maintenance_impact_at_last_year",
+    "event_impact_at_last_hour",
+    "maintenance_impact_at_last_hour",
+    "bank_id",
+    "channel"
+  ],
+  "top_features_by_gain": [
+    {
+      "feature": "same_hour_mean_last3_days",
+      "gain_share": 0.46705092653660363
+    },
+    {
+      "feature": "same_hour_mean_4w",
+      "gain_share": 0.29785588850138434
+    },
+    {
+      "feature": "same_hour_median_12w",
+      "gain_share": 0.08467849622195404
+    },
+    {
+      "feature": "same_hour_mean_12w",
+      "gain_share": 0.05670201653011318
+    },
+    {
+      "feature": "median_4w_x_trend24",
+      "gain_share": 0.031653671694545624
+    },
+    {
+      "feature": "median_12w_x_trend168",
+      "gain_share": 0.01132717553422925
+    },
+    {
+      "feature": "same_hour_max_8w",
+      "gain_share": 0.004657158751906351
+    },
+    {
+      "feature": "tx_count_target_lag_168h",
+      "gain_share": 0.004360629077651297
+    },
+    {
+      "feature": "event_duration_hours",
+      "gain_share": 0.004216395355482174
+    },
+    {
+      "feature": "same_hour_latest_day",
+      "gain_share": 0.003388805465089641
+    },
+    {
+      "feature": "same_hour_mean_8w",
+      "gain_share": 0.002960298383827416
+    },
+    {
+      "feature": "same_hour_max_4w",
+      "gain_share": 0.0025972584512791623
+    },
+    {
+      "feature": "median_4w_x_last3h",
+      "gain_share": 0.002412062276970304
+    },
+    {
+      "feature": "event_max_impact",
+      "gain_share": 0.0023181173363077297
+    },
+    {
+      "feature": "event_active_n",
+      "gain_share": 0.0020883507944920365
+    },
+    {
+      "feature": "hour_of_day",
+      "gain_share": 0.0019294603337739306
+    },
+    {
+      "feature": "event_hours_to_end",
+      "gain_share": 0.0015165587334989923
+    },
+    {
+      "feature": "holiday_hours_since_start",
+      "gain_share": 0.0012767034549606838
+    },
+    {
+      "feature": "usual_tx_count",
+      "gain_share": 0.0011616762386115276
+    },
+    {
+      "feature": "event_calendar_confirmed_sales_campaign_impact",
+      "gain_share": 0.0010854231105831217
+    },
+    {
+      "feature": "channel",
+      "gain_share": 0.0010579650444974462
+    },
+    {
+      "feature": "last_year_same_hour_mean3w",
+      "gain_share": 0.0009285581369702806
+    },
+    {
+      "feature": "event_declared_count",
+      "gain_share": 0.0009054286333087963
+    },
+    {
+      "feature": "event_calendar_confirmed_ramadan_impact",
+      "gain_share": 0.0008309509923597737
+    },
+    {
+      "feature": "month",
+      "gain_share": 0.0007144277435099671
+    }
+  ],
+  "validation_wape": 0.09545499345492357,
+  "intervals": {
+    "nominal_coverage": 0.8,
+    "method": "LightGBM quantile models (alpha 0.1 / 0.9), split-conformal widening in log1p space per lead on September",
+    "quantile_train_stride": 2,
+    "quantile_rounds": 600,
+    "conformal_log_shift_by_lead": {
+      "1": 0.0022611429643504266,
+      "24": 0.005264579790857149,
+      "168": 0.009333176174175506
+    },
+    "residual_quantiles_by_lead_channel": {
+      "1|ECOMMERCE": [
+        -0.15442360928310775,
+        0.15926470641414311
+      ],
+      "1|GAB": [
+        -0.15661342363450537,
+        0.13580266683387876
+      ],
+      "1|GUICHET": [
+        -0.0396274187394674,
+        0.02337975526518843
+      ],
+      "1|MOBILE": [
+        -0.14425225979340528,
+        0.16355962485483833
+      ],
+      "1|TPE": [
+        -0.2874146102869828,
+        0.19090737594902585
+      ],
+      "24|ECOMMERCE": [
+        -0.16433990943662913,
+        0.15675594230565348
+      ],
+      "24|GAB": [
+        -0.16564507893342525,
+        0.13486177549527148
+      ],
+      "24|GUICHET": [
+        -0.03560144489290575,
+        0.02502092036332856
+      ],
+      "24|MOBILE": [
+        -0.15122871477327296,
+        0.16280810035273188
+      ],
+      "24|TPE": [
+        -0.3003983401400287,
+        0.18422424108696786
+      ],
+      "168|ECOMMERCE": [
+        -0.18535649827427408,
+        0.14103960145725336
+      ],
+      "168|GAB": [
+        -0.17298125518303706,
+        0.1230191814394685
+      ],
+      "168|GUICHET": [
+        -0.03823074811536669,
+        0.033002602286747354
+      ],
+      "168|MOBILE": [
+        -0.16430235726479953,
+        0.15001097613801223
+      ],
+      "168|TPE": [
+        -0.33682114883068975,
+        0.15415720340483352
+      ]
+    },
+    "scores": {
+      "conformalised_quantile": {
+        "test": {
+          "coverage": 0.8013329915406306,
+          "relative_width": 0.28000347823035737,
+          "coverage_+1h": 0.799956712299118,
+          "relative_width_+1h": 0.2725223046429478,
+          "coverage_+24h": 0.7985041303862469,
+          "relative_width_+24h": 0.27984161540458946,
+          "coverage_+168h": 0.8066499022073205,
+          "relative_width_+168h": 0.289870772547417
+        },
+        "validation": {
+          "coverage": 0.8001140343732183,
+          "relative_width": 0.2817170126519428,
+          "coverage_+1h": 0.8001226241569589,
+          "relative_width_+1h": 0.27537233837185965,
+          "coverage_+24h": 0.800126574995685,
+          "relative_width_+24h": 0.2815888761913812,
+          "coverage_+168h": 0.8000870448280865,
+          "relative_width_+168h": 0.2902686245902232
+        }
+      },
+      "residual_quantile_by_lead_channel": {
+        "test": {
+          "coverage": 0.7989075779385957,
+          "relative_width": 0.3105045286003447,
+          "coverage_+1h": 0.7997943834208106,
+          "relative_width_+1h": 0.30626276599944785,
+          "coverage_+24h": 0.7980017861129717,
+          "relative_width_+24h": 0.31339429768939364,
+          "coverage_+168h": 0.7988963397597094,
+          "relative_width_+168h": 0.3123758651347491
+        },
+        "validation": {
+          "coverage": 0.7998289484401727,
+          "relative_width": 0.30839205096673483,
+          "coverage_+1h": 0.79978819463798,
+          "relative_width_+1h": 0.3038819477296624,
+          "coverage_+24h": 0.7998964386398941,
+          "relative_width_+24h": 0.3115307996266934,
+          "coverage_+168h": 0.7997968954011316,
+          "relative_width_+168h": 0.31035374291846596
+        }
+      }
+    }
+  },
+  "ablation_stride": 4,
+  "ablation": [
+    {
+      "name": "00_v1_replica",
+      "validation_wape": 0.10378389918180199,
+      "+1h": 0.10257454429720622,
+      "+24h": 0.10352919025239649,
+      "+168h": 0.10570747141254885,
+      "best_iteration": 0,
+      "seconds": 15.3,
+      "config": {
+        "features": "v1",
+        "params": {},
+        "weight": 3,
+        "rounds": 300
+      },
+      "n_features": 50
+    },
+    {
+      "name": "01_v1_early_stop",
+      "validation_wape": 0.09837016865779874,
+      "+1h": 0.09709578211570602,
+      "+24h": 0.09812375655279984,
+      "+168h": 0.10036914268459181,
+      "best_iteration": 1357,
+      "seconds": 74.8,
+      "config": {
+        "features": "v1",
+        "params": {
+          "learning_rate": 0.08
+        },
+        "weight": 3,
+        "rounds": 4000,
+        "early_stopping": 100
+      },
+      "n_features": 50
+    },
+    {
+      "name": "02_all_features",
+      "validation_wape": 0.09745302947617504,
+      "+1h": 0.09495356481851583,
+      "+24h": 0.09872571477895778,
+      "+168h": 0.09913521542525197,
+      "best_iteration": 1720,
+      "seconds": 210.6,
+      "config": {
+        "features": "all",
+        "params": {
+          "learning_rate": 0.08
+        },
+        "weight": 3,
+        "rounds": 4000,
+        "early_stopping": 100
+      },
+      "n_features": 106
+    },
+    {
+      "name": "03_no_peak_weight",
+      "validation_wape": 0.09823300643430684,
+      "+1h": 0.09493406596306843,
+      "+24h": 0.09893008682138235,
+      "+168h": 0.10170592502562863,
+      "best_iteration": 631,
+      "seconds": 115.8,
+      "config": {
+        "features": "all",
+        "params": {
+          "learning_rate": 0.08
+        },
+        "weight": null,
+        "rounds": 4000,
+        "early_stopping": 100
+      },
+      "n_features": 106
+    },
+    {
+      "name": "05_tweedie_1.2",
+      "validation_wape": 0.09706295518151792,
+      "+1h": 0.09383766524520408,
+      "+24h": 0.09800122383228348,
+      "+168h": 0.10013104751884382,
+      "best_iteration": 486,
+      "seconds": 73.4,
+      "config": {
+        "features": "all",
+        "params": {
+          "learning_rate": 0.08,
+          "objective": "tweedie",
+          "tweedie_variance_power": 1.2
+        },
+        "weight": 3,
+        "rounds": 4000,
+        "early_stopping": 100,
+        "target": null,
+        "offset": false
+      },
+      "n_features": 106
+    },
+    {
+      "name": "05_tweedie_1.5",
+      "validation_wape": 0.09820459913976713,
+      "+1h": 0.09477974829687623,
+      "+24h": 0.09884573698576217,
+      "+168h": 0.1019152957617616,
+      "best_iteration": 412,
+      "seconds": 76.8,
+      "config": {
+        "features": "all",
+        "params": {
+          "learning_rate": 0.08,
+          "objective": "tweedie",
+          "tweedie_variance_power": 1.5
+        },
+        "weight": 3,
+        "rounds": 4000,
+        "early_stopping": 100,
+        "target": null,
+        "offset": false
+      },
+      "n_features": 106
+    },
+    {
+      "name": "06_leaves127",
+      "validation_wape": 0.098670191419034,
+      "+1h": 0.09594154110444922,
+      "+24h": 0.09917864793356528,
+      "+168h": 0.10162957850289459,
+      "best_iteration": 517,
+      "seconds": 101.7,
+      "config": {
+        "features": "all",
+        "params": {
+          "learning_rate": 0.08,
+          "objective": "tweedie",
+          "tweedie_variance_power": 1.2,
+          "num_leaves": 127
+        },
+        "weight": 3,
+        "rounds": 4000,
+        "early_stopping": 100,
+        "target": null,
+        "offset": false
+      },
+      "n_features": 106
+    },
+    {
+      "name": "08_feature_frac0.7",
+      "validation_wape": 0.0976594049330817,
+      "+1h": 0.09581816350121787,
+      "+24h": 0.09826730719337123,
+      "+168h": 0.09931878414620243,
+      "best_iteration": 403,
+      "seconds": 70.3,
+      "config": {
+        "features": "all",
+        "params": {
+          "learning_rate": 0.08,
+          "objective": "tweedie",
+          "tweedie_variance_power": 1.2,
+          "feature_fraction": 0.7
+        },
+        "weight": 3,
+        "rounds": 4000,
+        "early_stopping": 100,
+        "target": null,
+        "offset": false
+      },
+      "n_features": 106
+    }
+  ],
+  "explore_summary": {
+    "selected_config": {
+      "features": "all",
+      "params": {
+        "learning_rate": 0.08,
+        "objective": "tweedie",
+        "tweedie_variance_power": 1.2
+      },
+      "weight": 3,
+      "rounds": 4000,
+      "early_stopping": 100,
+      "target": null,
+      "offset": false
+    },
+    "selected_validation_wape": 0.09706295518151792,
+    "seed_ensemble": null,
+    "objective_blend": null,
+    "lr_check": null,
+    "origin_stride": 4,
+    "explore_lr": 0.08,
+    "quick": [
+      "03_no_peak_weight",
+      "05_tweedie_1.2",
+      "05_tweedie_1.5",
+      "06_leaves127",
+      "08_feature_frac0.7"
+    ]
+  },
+  "elapsed_seconds": 718.3659139579977
+}

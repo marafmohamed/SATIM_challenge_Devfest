@@ -1,0 +1,434 @@
+{
+  "model": "lightgbm",
+  "bundle": "retraining_results/peaks_v2/peak_models_eval_test.joblib",
+  "split": "test",
+  "method": "Grouped TreeSHAP (LightGBM pred_contrib), score percentage points",
+  "interpretation": "Contributions describe the fitted model's score relative to its average score and are associative, not causal. Labels are the original partial labels.",
+  "explanations": [
+    {
+      "bank_id": "BNK_04",
+      "channel": "MOBILE",
+      "issued_at": "2026-10-28T12:00:00+01:00",
+      "timestamp_hour": "2026-10-29T11:00:00+01:00",
+      "lead_hours": 24,
+      "peak_score": 0.999987,
+      "reference_peak_score": 0.002524,
+      "peak_threshold": 0.3,
+      "alert": true,
+      "drivers": [
+        {
+          "name": "Past label rate of the active event type",
+          "score_contribution_pp": 69.177,
+          "strongest_feature": "ev_best_rate",
+          "strongest_feature_value": 0.8545730113983154
+        },
+        {
+          "name": "Active event type, impact and overlap",
+          "score_contribution_pp": 23.188,
+          "strongest_feature": "ev_best_rate_pattern",
+          "strongest_feature_value": 0.8006066679954529
+        },
+        {
+          "name": "Position inside the event window",
+          "score_contribution_pp": 6.363,
+          "strongest_feature": "ev_best_duration_h",
+          "strongest_feature_value": 230.0
+        },
+        {
+          "name": "Recent transaction history",
+          "score_contribution_pp": 1.898,
+          "strongest_feature": "tx_count_last_completed_hour",
+          "strongest_feature_value": 1102.0
+        },
+        {
+          "name": "Payday and pension events",
+          "score_contribution_pp": 0.892,
+          "strongest_feature": "event_calendar_confirmed_payday_impact",
+          "strongest_feature_value": 3.0
+        },
+        {
+          "name": "Bank and payment channel",
+          "score_contribution_pp": -0.724,
+          "strongest_feature": "channel",
+          "strongest_feature_value": "MOBILE"
+        }
+      ],
+      "top_features": [
+        {
+          "feature": "ev_best_rate",
+          "value": 0.8545730113983154,
+          "score_contribution_pp": 66.234
+        },
+        {
+          "feature": "ev_best_rate_pattern",
+          "value": 0.8006066679954529,
+          "score_contribution_pp": 17.687
+        },
+        {
+          "feature": "ev_active_max_impact",
+          "value": 3.0,
+          "score_contribution_pp": 3.327
+        },
+        {
+          "feature": "ev_best_duration_h",
+          "value": 230.0,
+          "score_contribution_pp": 2.907
+        },
+        {
+          "feature": "ev_best_frac_elapsed",
+          "value": 0.95652174949646,
+          "score_contribution_pp": 2.373
+        },
+        {
+          "feature": "ev_best_rate_coarse",
+          "value": 0.4184989333152771,
+          "score_contribution_pp": 1.972
+        }
+      ],
+      "labelled_peak": true,
+      "label_completed_diag": true,
+      "case": "correct alert (labelled peak, alert raised)",
+      "outcome": "true alert"
+    },
+    {
+      "bank_id": "BNK_02",
+      "channel": "ECOMMERCE",
+      "issued_at": "2026-10-07T01:00:00+01:00",
+      "timestamp_hour": "2026-10-07T01:00:00+01:00",
+      "lead_hours": 1,
+      "peak_score": 0.971806,
+      "reference_peak_score": 0.002524,
+      "peak_threshold": 0.3,
+      "alert": true,
+      "drivers": [
+        {
+          "name": "Past label rate of the active event type",
+          "score_contribution_pp": 32.498,
+          "strongest_feature": "ev_best_rate",
+          "strongest_feature_value": 0.4713178277015686
+        },
+        {
+          "name": "Bank and payment channel",
+          "score_contribution_pp": 15.482,
+          "strongest_feature": "channel",
+          "strongest_feature_value": "ECOMMERCE"
+        },
+        {
+          "name": "Bank-declared events",
+          "score_contribution_pp": 14.83,
+          "strongest_feature": "event_declared_count",
+          "strongest_feature_value": 1.0
+        },
+        {
+          "name": "Active event type, impact and overlap",
+          "score_contribution_pp": 12.63,
+          "strongest_feature": "ev_active_max_impact",
+          "strongest_feature_value": 3.0
+        },
+        {
+          "name": "Monthly calendar patterns",
+          "score_contribution_pp": 9.2,
+          "strongest_feature": "days_to_month_end",
+          "strongest_feature_value": 24.0
+        },
+        {
+          "name": "Recent transaction history",
+          "score_contribution_pp": 7.075,
+          "strongest_feature": "tx_count_mean_last_168h",
+          "strongest_feature_value": 790.1011962890625
+        }
+      ],
+      "top_features": [
+        {
+          "feature": "ev_best_rate",
+          "value": 0.4713178277015686,
+          "score_contribution_pp": 26.329
+        },
+        {
+          "feature": "channel",
+          "value": "ECOMMERCE",
+          "score_contribution_pp": 15.967
+        },
+        {
+          "feature": "event_declared_count",
+          "value": 1.0,
+          "score_contribution_pp": 15.115
+        },
+        {
+          "feature": "ev_active_max_impact",
+          "value": 3.0,
+          "score_contribution_pp": 9.618
+        },
+        {
+          "feature": "days_to_month_end",
+          "value": 24.0,
+          "score_contribution_pp": 9.2
+        },
+        {
+          "feature": "ev_best_rate_coarse",
+          "value": 0.35348838567733765,
+          "score_contribution_pp": 4.963
+        }
+      ],
+      "labelled_peak": false,
+      "label_completed_diag": false,
+      "case": "false alert (alert raised, no label)",
+      "outcome": "false alert"
+    },
+    {
+      "bank_id": "BNK_03",
+      "channel": "MOBILE",
+      "issued_at": "2026-10-03T20:00:00+01:00",
+      "timestamp_hour": "2026-10-10T19:00:00+01:00",
+      "lead_hours": 168,
+      "peak_score": 0.000317,
+      "reference_peak_score": 0.002524,
+      "peak_threshold": 0.3,
+      "alert": false,
+      "drivers": [
+        {
+          "name": "Past label rate of the active event type",
+          "score_contribution_pp": -0.209,
+          "strongest_feature": "ev_best_rate",
+          "strongest_feature_value": 0.0689922496676445
+        },
+        {
+          "name": "Active event type, impact and overlap",
+          "score_contribution_pp": -0.112,
+          "strongest_feature": "ev_active_max_impact",
+          "strongest_feature_value": 1.0
+        },
+        {
+          "name": "Forecast lead time",
+          "score_contribution_pp": 0.09,
+          "strongest_feature": "lead_hours",
+          "strongest_feature_value": 168.0
+        },
+        {
+          "name": "Bank and payment channel",
+          "score_contribution_pp": -0.07,
+          "strongest_feature": "bank_id",
+          "strongest_feature_value": "BNK_03"
+        },
+        {
+          "name": "Position inside the event window",
+          "score_contribution_pp": 0.069,
+          "strongest_feature": "ev_best_hours_to_end",
+          "strongest_feature_value": 25.0
+        },
+        {
+          "name": "Recent transaction history",
+          "score_contribution_pp": 0.046,
+          "strongest_feature": "tx_count_mean_last_24h",
+          "strongest_feature_value": 4699.45849609375
+        }
+      ],
+      "top_features": [
+        {
+          "feature": "ev_best_rate",
+          "value": 0.0689922496676445,
+          "score_contribution_pp": -0.206
+        },
+        {
+          "feature": "lead_hours",
+          "value": 168.0,
+          "score_contribution_pp": 0.09
+        },
+        {
+          "feature": "bank_id",
+          "value": "BNK_03",
+          "score_contribution_pp": -0.073
+        },
+        {
+          "feature": "ev_active_max_impact",
+          "value": 1.0,
+          "score_contribution_pp": -0.058
+        },
+        {
+          "feature": "tx_count_mean_last_24h",
+          "value": 4699.45849609375,
+          "score_contribution_pp": 0.054
+        },
+        {
+          "feature": "ev_best_impact",
+          "value": 1.0,
+          "score_contribution_pp": -0.037
+        }
+      ],
+      "labelled_peak": true,
+      "label_completed_diag": true,
+      "case": "missed peak (labelled, no alert)",
+      "outcome": "missed peak"
+    },
+    {
+      "bank_id": "BNK_02",
+      "channel": "TPE",
+      "issued_at": "2026-10-04T20:00:00+01:00",
+      "timestamp_hour": "2026-10-05T19:00:00+01:00",
+      "lead_hours": 24,
+      "peak_score": 0.243719,
+      "reference_peak_score": 0.002524,
+      "peak_threshold": 0.3,
+      "alert": false,
+      "drivers": [
+        {
+          "name": "Active event type, impact and overlap",
+          "score_contribution_pp": 8.076,
+          "strongest_feature": "ev_active_max_impact",
+          "strongest_feature_value": 3.0
+        },
+        {
+          "name": "Bank-declared events",
+          "score_contribution_pp": 6.716,
+          "strongest_feature": "event_declared_count",
+          "strongest_feature_value": 1.0
+        },
+        {
+          "name": "Monthly calendar patterns",
+          "score_contribution_pp": 3.857,
+          "strongest_feature": "days_to_month_end",
+          "strongest_feature_value": 26.0
+        },
+        {
+          "name": "Past label rate of the active event type",
+          "score_contribution_pp": 3.525,
+          "strongest_feature": "ev_best_rate",
+          "strongest_feature_value": 0.2069767415523529
+        },
+        {
+          "name": "Recent transaction history",
+          "score_contribution_pp": 1.195,
+          "strongest_feature": "tx_count_last_completed_hour",
+          "strongest_feature_value": 585.0
+        },
+        {
+          "name": "Weekday and time of day",
+          "score_contribution_pp": 1.061,
+          "strongest_feature": "hour_of_week",
+          "strongest_feature_value": 19.0
+        }
+      ],
+      "top_features": [
+        {
+          "feature": "event_declared_count",
+          "value": 1.0,
+          "score_contribution_pp": 6.972
+        },
+        {
+          "feature": "ev_active_max_impact",
+          "value": 3.0,
+          "score_contribution_pp": 3.993
+        },
+        {
+          "feature": "days_to_month_end",
+          "value": 26.0,
+          "score_contribution_pp": 3.857
+        },
+        {
+          "feature": "event_calendar_confirmed_school_start_impact",
+          "value": 0.0,
+          "score_contribution_pp": -2.273
+        },
+        {
+          "feature": "ev_best_duration_h",
+          "value": 108.5,
+          "score_contribution_pp": -2.078
+        },
+        {
+          "feature": "ev_best_rate",
+          "value": 0.2069767415523529,
+          "score_contribution_pp": 2.044
+        }
+      ],
+      "labelled_peak": false,
+      "label_completed_diag": false,
+      "case": "correct quiet hour inside an announced event (no alert, no label)",
+      "outcome": "correct quiet hour"
+    },
+    {
+      "bank_id": "BNK_01",
+      "channel": "MOBILE",
+      "issued_at": "2026-10-15T10:00:00+01:00",
+      "timestamp_hour": "2026-10-22T09:00:00+01:00",
+      "lead_hours": 168,
+      "peak_score": 0.999989,
+      "reference_peak_score": 0.002524,
+      "peak_threshold": 0.3,
+      "alert": true,
+      "drivers": [
+        {
+          "name": "Past label rate of the active event type",
+          "score_contribution_pp": 67.226,
+          "strongest_feature": "ev_best_rate",
+          "strongest_feature_value": 0.8545730113983154
+        },
+        {
+          "name": "Active event type, impact and overlap",
+          "score_contribution_pp": 22.306,
+          "strongest_feature": "ev_best_rate_pattern",
+          "strongest_feature_value": 0.8006066679954529
+        },
+        {
+          "name": "Forecast lead time",
+          "score_contribution_pp": 3.614,
+          "strongest_feature": "lead_hours",
+          "strongest_feature_value": 168.0
+        },
+        {
+          "name": "Recent transaction history",
+          "score_contribution_pp": 3.032,
+          "strongest_feature": "tx_count_mean_last_24h",
+          "strongest_feature_value": 911.0416870117188
+        },
+        {
+          "name": "Position inside the event window",
+          "score_contribution_pp": 2.284,
+          "strongest_feature": "ev_best_duration_h",
+          "strongest_feature_value": 230.0
+        },
+        {
+          "name": "Weekday and time of day",
+          "score_contribution_pp": -0.894,
+          "strongest_feature": "hour_of_week",
+          "strongest_feature_value": 81.0
+        }
+      ],
+      "top_features": [
+        {
+          "feature": "ev_best_rate",
+          "value": 0.8545730113983154,
+          "score_contribution_pp": 63.221
+        },
+        {
+          "feature": "ev_best_rate_pattern",
+          "value": 0.8006066679954529,
+          "score_contribution_pp": 16.806
+        },
+        {
+          "feature": "lead_hours",
+          "value": 168.0,
+          "score_contribution_pp": 3.614
+        },
+        {
+          "feature": "ev_active_max_impact",
+          "value": 3.0,
+          "score_contribution_pp": 3.115
+        },
+        {
+          "feature": "ev_best_duration_h",
+          "value": 230.0,
+          "score_contribution_pp": 2.549
+        },
+        {
+          "feature": "ev_best_rate_n",
+          "value": 21.0,
+          "score_contribution_pp": 2.179
+        }
+      ],
+      "labelled_peak": true,
+      "label_completed_diag": true,
+      "case": "7-days-ahead alert (+168h, labelled peak)",
+      "outcome": "true alert"
+    }
+  ]
+}

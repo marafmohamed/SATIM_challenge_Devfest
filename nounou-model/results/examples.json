@@ -1,0 +1,92 @@
+[
+  {
+    "bank_id": "BNK_03",
+    "channel": "GAB",
+    "context": "inside CAL_0070 October payday window (GAB)",
+    "lead_hours": 1,
+    "issued_at": "2026-10-21T11:00:00+01:00",
+    "target_hour": "2026-10-21T11:00:00+01:00",
+    "predicted_tx_count": 19162.6,
+    "uncertainty_80": [
+      16230.1,
+      22792.1
+    ],
+    "actual_tx_count": 21836,
+    "error": -2673.4,
+    "abs_pct_error": 0.1224,
+    "same_hour_last_week_baseline": 13118,
+    "v1_prediction": 18861.2
+  },
+  {
+    "bank_id": "BNK_03",
+    "channel": "GAB",
+    "context": "inside CAL_0070 October payday window (GAB)",
+    "lead_hours": 24,
+    "issued_at": "2026-10-20T12:00:00+01:00",
+    "target_hour": "2026-10-21T11:00:00+01:00",
+    "predicted_tx_count": 18973.0,
+    "uncertainty_80": [
+      16241.7,
+      22813.4
+    ],
+    "actual_tx_count": 21836,
+    "error": -2863.0,
+    "abs_pct_error": 0.1311,
+    "same_hour_last_week_baseline": 13118,
+    "v1_prediction": 18857.7
+  },
+  {
+    "bank_id": "BNK_03",
+    "channel": "GAB",
+    "context": "inside CAL_0070 October payday window (GAB)",
+    "lead_hours": 168,
+    "issued_at": "2026-10-14T12:00:00+01:00",
+    "target_hour": "2026-10-21T11:00:00+01:00",
+    "predicted_tx_count": 19654.3,
+    "uncertainty_80": [
+      15744.4,
+      22512.4
+    ],
+    "actual_tx_count": 21836,
+    "error": -2181.7,
+    "abs_pct_error": 0.0999,
+    "same_hour_last_week_baseline": 13118,
+    "v1_prediction": 18826.7
+  },
+  {
+    "bank_id": "BNK_01",
+    "channel": "MOBILE",
+    "context": "ordinary weekday hour",
+    "lead_hours": 1,
+    "issued_at": "2026-10-07T15:00:00+01:00",
+    "target_hour": "2026-10-07T15:00:00+01:00",
+    "predicted_tx_count": 1429.0,
+    "uncertainty_80": [
+      1310.5,
+      1669.4
+    ],
+    "actual_tx_count": 1333,
+    "error": 96.0,
+    "abs_pct_error": 0.072,
+    "same_hour_last_week_baseline": 2332,
+    "v1_prediction": 1506.5
+  },
+  {
+    "bank_id": "BNK_01",
+    "channel": "MOBILE",
+    "context": "ordinary weekday hour",
+    "lead_hours": 24,
+    "issued_at": "2026-10-06T16:00:00+01:00",
+    "target_hour": "2026-10-07T15:00:00+01:00",
+    "predicted_tx_count": 1479.9,
+    "uncertainty_80": [
+      1317.3,
+      1684.1
+    ],
+    "actual_tx_count": 1333,
+    "error": 146.9,
+    "abs_pct_error": 0.1102,
+    "same_hour_last_week_baseline": 2332,
+    "v1_prediction": 1520.3
+  }
+]
