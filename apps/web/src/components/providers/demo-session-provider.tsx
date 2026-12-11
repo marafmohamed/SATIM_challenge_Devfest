@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import {
-  API_BASE_URL,
   DEMO_ACCOUNTS,
+  requestDemoToken,
   type DemoAccount,
 } from "@/lib/demo-accounts";
 
@@ -36,33 +36,21 @@ export function DemoSessionProvider({
   const authenticate = React.useCallback(async (target: DemoAccount) => {
     setIsSwitching(true);
     setAccount(target);
+    setToken(null);
+    setApiConnected(false);
 
     if (typeof window !== "undefined") {
       window.localStorage.setItem(STORAGE_KEY, target.email);
     }
 
     if (process.env.NEXT_PUBLIC_DATA_SOURCE !== "api") {
-      setToken(null);
-      setApiConnected(false);
       setIsSwitching(false);
       return;
     }
 
     try {
-      const res = await fetch(`${API_BASE_URL}/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: target.email }),
-      });
-
-      if (res.ok) {
-        const data = (await res.json()) as { token?: string };
-        setToken(data.token ?? null);
-        setApiConnected(true);
-      } else {
-        setToken(null);
-        setApiConnected(false);
-      }
+      setToken(await requestDemoToken(target.email));
+      setApiConnected(true);
     } catch {
       // Graceful fallback so the frontend shell remains usable even if API is stopped.
       setToken(null);

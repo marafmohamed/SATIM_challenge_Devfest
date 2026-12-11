@@ -30,22 +30,27 @@ import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
-import { dataSource } from "@/lib/data";
+import { BANK_PAGE_ROUTES } from "@/lib/bank-routes";
+import { dataSource, isActiveAlert } from "@/lib/data";
+import { PAYMENT_TIME_ZONE } from "@/lib/payment-time";
 import { cn } from "@/lib/utils";
 
 const DAY_MS = 86_400_000;
 const PRIORITY = { high: 0, medium: 1, low: 2 };
+const KPI_LABEL_CLASS = "flex items-center gap-1.5 text-xs leading-tight max-sm:min-h-8 sm:text-sm";
+const KPI_LINK_CLASS = "min-w-0 font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground after:absolute after:inset-0 after:rounded-sm focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring";
 const PEAK_TIME = {
   day: "numeric",
   month: "short",
   hour: "2-digit",
   minute: "2-digit",
   hour12: false,
-  timeZone: "Africa/Algiers",
+  timeZone: PAYMENT_TIME_ZONE,
 } as const;
 
 export function OverviewView() {
   const t = useTranslations("pages.overview");
+  const tBank = useTranslations("pages.bankSpace");
   const common = useTranslations("common");
   const format = useFormatter();
   const { account } = useDemoSession();
@@ -61,6 +66,9 @@ export function OverviewView() {
 
   const isOperator = account.role === "OPERATOR";
   const canCreate = account.role !== "BANK_USER";
+  const forecastsHref = isOperator ? "/forecasts" : BANK_PAGE_ROUTES["/forecasts"];
+  const alertsHref = isOperator ? "/alerts" : BANK_PAGE_ROUTES["/alerts"];
+  const eventsHref = isOperator ? "/events" : BANK_PAGE_ROUTES["/events"];
 
   const forecast1h = React.useMemo(
     () => dataSource.getOverviewForecast(queryContext, "1h"),
@@ -104,13 +112,13 @@ export function OverviewView() {
     () =>
       dataSource
         .getAlerts(queryContext)
-        .filter((alert) => alert.status === "active")
+        .filter((alert) => isActiveAlert(alert, isOperator ? undefined : forecast.nowIso))
         .sort(
           (a, b) =>
             PRIORITY[a.severity] - PRIORITY[b.severity] ||
             a.peakAt.localeCompare(b.peakAt)
         ),
-    [queryContext]
+    [queryContext, isOperator, forecast.nowIso]
   );
 
   const featured = activeAlerts[0];
@@ -118,7 +126,7 @@ export function OverviewView() {
     (a) => a.severity === "high"
   ).length;
   const pendingEvents = events.filter(
-    (event) => event.status === "pending_approval"
+    (event) => event.status === "pending_approval" && (isOperator || event.bankId === account.bankId)
   );
   const pendingCount = pendingEvents.length;
   const pendingBanksLabel = React.useMemo(() => {
@@ -140,15 +148,19 @@ export function OverviewView() {
         Date.parse(event.startAt) <= now + 7 * DAY_MS
     )
     .sort((a, b) => a.startAt.localeCompare(b.startAt))[0];
-  const defaultEvent = relatedEvent ?? pendingEvents[0] ?? nextEvent;
+  const latestDeclaration = !isOperator && !relatedEvent && pendingEvents.length === 0 ? events
+    .filter((event) => event.bankId === account.bankId)
+    .flatMap((event) => event.history.map(({ timestamp }) => ({ event, timestamp })))
+    .sort((a, b) => b.timestamp.localeCompare(a.timestamp))[0] : undefined;
+  const defaultEvent = relatedEvent ?? pendingEvents[0] ?? latestDeclaration?.event ?? nextEvent;
   const selectedEvent =
     events.find((event) => event.id === selectedEventId) ?? null;
   const number = (value: number) =>
     format.number(value, { notation: "compact", maximumFractionDigits: 1 });
 
   const peakHref = featured
-    ? `/forecasts?channel=${featured.channel}&horizon=${featured.horizon}&focus=${encodeURIComponent(featured.peakAt)}`
-    : "/forecasts";
+    ? `${forecastsHref}?channel=${featured.channel}&horizon=${featured.horizon}&focus=${encodeURIComponent(featured.peakAt)}`
+    : forecastsHref;
 
   return (
     <div className="flex flex-col gap-6">
@@ -156,7 +168,7 @@ export function OverviewView() {
       <dl className="grid grid-cols-2 gap-x-5 gap-y-6 border-b border-border pb-6 lg:grid-cols-4 lg:gap-x-8">
         {/* 1. Expected peak */}
         <div className="relative min-w-0 rounded-sm">
-          <dt className="flex items-center gap-1.5 text-xs leading-tight sm:text-sm">
+          <dt className={KPI_LABEL_CLASS}>
             {featured ? (
               <ChannelIcon
                 channel={featured.channel}
@@ -171,7 +183,7 @@ export function OverviewView() {
             )}
             <Link
               href={peakHref}
-              className="truncate font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground after:absolute after:inset-0 after:rounded-sm focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+              className={KPI_LINK_CLASS}
             >
               {t("expectedPeak")}
               <ChevronRightIcon
@@ -203,14 +215,14 @@ export function OverviewView() {
 
         {/* 2. Forecast, next 24h */}
         <div className="relative min-w-0 rounded-sm">
-          <dt className="flex items-center gap-1.5 text-xs leading-tight sm:text-sm">
+          <dt className={KPI_LABEL_CLASS}>
             <ArrowTrendingUpIcon
               aria-hidden="true"
               className="size-4 shrink-0 text-accent-blue"
             />
             <Link
-              href="/forecasts?horizon=24h"
-              className="truncate font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground after:absolute after:inset-0 after:rounded-sm focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+              href={`${forecastsHref}?horizon=24h`}
+              className={KPI_LINK_CLASS}
             >
               {t("kpi.forecastVolume")}
               <ChevronRightIcon
@@ -246,7 +258,7 @@ export function OverviewView() {
 
         {/* 3. Pending approvals (bank names only) */}
         <div className="relative min-w-0 rounded-sm">
-          <dt className="flex items-center gap-1.5 text-xs leading-tight sm:text-sm">
+          <dt className={KPI_LABEL_CLASS}>
             <ClockIcon
               aria-hidden="true"
               className={cn(
@@ -255,10 +267,10 @@ export function OverviewView() {
               )}
             />
             <Link
-              href={isOperator ? "/events?status=pending" : "/events"}
-              className="truncate font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground after:absolute after:inset-0 after:rounded-sm focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+              href={`${eventsHref}?status=pending`}
+              className={KPI_LINK_CLASS}
             >
-              {t("kpi.pendingEvents")}
+              {isOperator ? t("kpi.pendingEvents") : tBank("pendingReview")}
               <ChevronRightIcon
                 aria-hidden="true"
                 className="ml-0.5 inline size-3 align-text-bottom text-muted-foreground"
@@ -280,7 +292,7 @@ export function OverviewView() {
 
         {/* 4. Active alerts */}
         <div className="relative min-w-0 rounded-sm">
-          <dt className="flex items-center gap-1.5 text-xs leading-tight sm:text-sm">
+          <dt className={KPI_LABEL_CLASS}>
             <BellAlertIcon
               aria-hidden="true"
               className={cn(
@@ -291,8 +303,8 @@ export function OverviewView() {
               )}
             />
             <Link
-              href="/alerts"
-              className="truncate font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground after:absolute after:inset-0 after:rounded-sm focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+              href={alertsHref}
+              className={KPI_LINK_CLASS}
             >
               {t("activeAlerts")}
               <ChevronRightIcon
@@ -341,7 +353,7 @@ export function OverviewView() {
                 size="sm"
                 className="h-7 gap-1.5 bg-card px-2.5 text-xs shadow-2xs"
               >
-                <Link href="/forecasts?horizon=24h">
+                <Link href={`${forecastsHref}?horizon=24h`}>
                   {t("viewForecast")}
                   <ArrowRightIcon aria-hidden="true" className="size-3.5" />
                 </Link>
@@ -381,7 +393,7 @@ export function OverviewView() {
                   {horizonGlances.map((item) => (
                     <Link
                       key={item.horizon}
-                      href={`/forecasts?horizon=${item.horizon}`}
+                      href={`${forecastsHref}?horizon=${item.horizon}`}
                       className="group inline-flex items-center gap-2 rounded-lg border border-border/80 bg-surface-subtle/60 px-2.5 py-1 text-xs transition-colors hover:border-accent-blue/40 hover:bg-accent-blue-tint/50"
                     >
                       <span className="font-mono font-semibold text-muted-foreground group-hover:text-foreground">
@@ -461,17 +473,22 @@ export function OverviewView() {
           <AiRecommendedCheck
             connected
             featuredAlert={featured}
+            relatedEvent={relatedEvent}
             activeAlertsCount={activeAlerts.length}
             topPendingEvent={pendingEvents[0]}
             pendingCount={pendingCount}
             isOperator={isOperator}
+            alertsHref={alertsHref}
+            pendingEventsHref={`${eventsHref}?status=pending`}
           />
           <MiniEventsCalendar
             connected
             events={events}
             nowIso={forecast.nowIso}
             defaultEvent={defaultEvent}
+            defaultEventUpdate={latestDeclaration?.timestamp}
             associatedEventId={relatedEvent?.id}
+            eventsHref={eventsHref}
             canCreate={canCreate}
             onSelectEvent={setSelectedEventId}
             onCreateEvent={() => setNewEventOpen(true)}
@@ -479,11 +496,13 @@ export function OverviewView() {
         </div>
       </div>
 
-      <NewEventSheet
-        open={newEventOpen}
-        onOpenChange={setNewEventOpen}
-        onCreated={(id) => setSelectedEventId(id)}
-      />
+      {canCreate && (
+        <NewEventSheet
+          open={newEventOpen}
+          onOpenChange={setNewEventOpen}
+          onCreated={(id) => setSelectedEventId(id)}
+        />
+      )}
 
       <EventSheet
         event={selectedEvent}

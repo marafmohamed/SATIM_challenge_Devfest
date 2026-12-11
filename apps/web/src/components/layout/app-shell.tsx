@@ -212,6 +212,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const bankPath = pathname === BANK_OVERVIEW || pathname.startsWith(`${BANK_OVERVIEW}/`);
   const pagePath = bankPath ? pathname.slice(BANK_OVERVIEW.length) || "/" : pathname;
+  const bankOverview = bankPath && pagePath === "/";
   const bankAccount = account.bankId !== null;
   const needsRedirect = isReady && bankPath !== bankAccount;
   const previousAccount = React.useRef<string | null>(null);
@@ -236,8 +237,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (pagePath.startsWith("/events")) return tPages("events.title");
     if (pagePath.startsWith("/alerts")) return bankPath ? tNav("alerts") : tPages("alerts.title");
     if (pagePath.startsWith("/audit")) return tPages("audit.title");
-    return tPages(bankPath ? "bankSpace.overviewTitle" : "overview.title");
-  }, [bankPath, pagePath, tNav, tPages]);
+    return bankOverview && account.bankId ? tBanks(account.bankId) : tPages("overview.title");
+  }, [account.bankId, bankOverview, bankPath, pagePath, tBanks, tNav, tPages]);
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
@@ -275,14 +276,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </SheetContent>
             </Sheet>
 
-            <h1 className="truncate text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-              {pageTitle}
-            </h1>
-            {account.bankId && (
-              <span className="shrink-0 border-l border-border pl-3 text-xs font-medium text-muted-foreground sm:text-sm">
-                {tBanks(account.bankId)}
-              </span>
-            )}
+            <div className="flex min-w-0 items-center gap-3">
+              <h1 className="min-w-0 truncate text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                {pageTitle}
+              </h1>
+              {account.bankId && !bankOverview && (
+                <span className="shrink-0 border-l border-border pl-3 text-xs font-medium text-muted-foreground sm:text-sm">
+                  {tBanks(account.bankId)}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Right: Language selector */}

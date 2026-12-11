@@ -17,10 +17,13 @@ import { cn } from "@/lib/utils";
 
 interface AiRecommendedCheckProps {
   featuredAlert?: AlertItem;
+  relatedEvent?: EventItem;
   activeAlertsCount: number;
   topPendingEvent?: EventItem;
   pendingCount: number;
   isOperator: boolean;
+  alertsHref: string;
+  pendingEventsHref: string;
   /** When true, renders as a flush top section inside a shared parent card */
   connected?: boolean;
 }
@@ -31,13 +34,17 @@ interface AiRecommendedCheckProps {
  */
 export function AiRecommendedCheck({
   featuredAlert,
+  relatedEvent,
   activeAlertsCount,
   topPendingEvent,
   pendingCount,
   isOperator,
+  alertsHref,
+  pendingEventsHref,
   connected = false,
 }: AiRecommendedCheckProps) {
   const t = useTranslations("pages.overview");
+  const tBank = useTranslations("pages.bankSpace");
   const common = useTranslations("common");
   const alertsCopy = useTranslations("alertsData");
   const eventsCopy = useTranslations("eventsData");
@@ -76,18 +83,18 @@ export function AiRecommendedCheck({
 
         {featuredAlert ? (
           <Link
-            href="/alerts"
+            href={alertsHref}
             className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-primary transition-colors hover:text-brand-dark"
           >
             {t("allAlertsCount", { count: activeAlertsCount })}
             <ArrowRightIcon aria-hidden="true" className="size-3.5" />
           </Link>
-        ) : isOperator && topPendingEvent ? (
+        ) : topPendingEvent ? (
           <Link
-            href="/events?status=pending"
+            href={pendingEventsHref}
             className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-status-warn transition-colors hover:text-amber-700"
           >
-            {common("actions.reviewApprovals")}
+            {isOperator ? common("actions.reviewApprovals") : tBank("viewDeclarations")}
             <ArrowRightIcon aria-hidden="true" className="size-3.5" />
           </Link>
         ) : null}
@@ -98,12 +105,14 @@ export function AiRecommendedCheck({
         <p className="text-sm leading-relaxed text-foreground">
           {featuredAlert
             ? alertsCopy(featuredAlert.suggestedActionKey)
-            : isOperator && topPendingEvent
-              ? t("pendingHeroBody", {
-                  bank: common(`banks.${topPendingEvent.bankId ?? "global"}`),
-                  event: resolveEventTitle(topPendingEvent, eventsCopy),
-                  pct: topPendingEvent.estimatedLiftPct,
-                })
+            : topPendingEvent
+              ? isOperator
+                ? t("pendingHeroBody", {
+                    bank: common(`banks.${topPendingEvent.bankId ?? "global"}`),
+                    event: resolveEventTitle(topPendingEvent, eventsCopy),
+                    pct: topPendingEvent.estimatedLiftPct,
+                  })
+                : tBank("pendingReviewCheck", { event: resolveEventTitle(topPendingEvent, eventsCopy) })
               : t("allClearDesc")}
         </p>
 
@@ -140,17 +149,21 @@ export function AiRecommendedCheck({
                     {common(`channels.${featuredAlert.channel}`)} ·{" "}
                     {compact(featuredAlert.forecastVolume)} /{" "}
                     {compact(featuredAlert.thresholdValue)}{" "}
-                    <span className="text-brand-primary">(+{overPct}%)</span>
+                    {overPct > 0 && (
+                      <span className="text-brand-primary">
+                        ({format.number(overPct / 100, { style: "percent", signDisplay: "always" })})
+                      </span>
+                    )}
                   </dd>
                 </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <dt className="text-muted-foreground">
-                    {t("aiEvidenceDriver")}
-                  </dt>
-                  <dd className="truncate font-semibold text-foreground">
-                    {eventsCopy(featuredAlert.eventTitleKey)}
-                  </dd>
-                </div>
+                {relatedEvent && (
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-muted-foreground">{t("aiEvidenceDriver")}</dt>
+                    <dd className="min-w-0 text-right font-semibold text-foreground">
+                      {resolveEventTitle(relatedEvent, eventsCopy)}
+                    </dd>
+                  </div>
+                )}
                 <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-muted-foreground">
                     {t("aiEvidenceRange")}

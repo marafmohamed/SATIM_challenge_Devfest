@@ -84,9 +84,11 @@ Controlled by `AI_ASSISTANT_ENABLED=true|false`. Returns `503` or clean fallback
 
 | Method | Endpoint | Body | Response |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/ai/draft-event` | `{ text: string, locale: "en" \| "fr" }` | Structured `Partial<EventDto>` draft for user review before submitting to `POST /api/events` |
+| `POST` | `/api/ai/draft-event` | `{ text: string, locale: "en" \| "fr" }` | `{ draft: Partial<EventDto>, requiresHumanApproval: true, provider: string, model?: string, note?: string }` |
 | `POST` | `/api/ai/summarize-alert` | `{ alertId: string, locale: "en" \| "fr" }` | `{ summary: string, keyFactors: string[] }` |
 | `POST` | `/api/ai/ask` | `{ question: string, locale: "en" \| "fr" }` | `{ answer: string, groundedIn: string[] }` |
+
+Event drafts can include a title, description, category, channels, expected impact, confidence, and complete ISO 8601 timestamps with offsets. The caller reviews the suggested fields and chooses event visibility before submitting separately. With the assistant enabled and the model unconfigured, the draft copies the prompt to the description and returns a localized note.
 
 ## 6. ML Service Boundary (`services/ml` — Flexible for AI Grid)
 Keep the NestJS ↔ ML boundary minimal so `services/ml` can run locally in Docker or remotely on AI Grid via `ML_SERVICE_URL`:

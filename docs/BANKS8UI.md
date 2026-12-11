@@ -22,15 +22,15 @@ Use a dedicated bank route group in the existing app shell. This gives the bank 
 | Alerts | `/bank-space/alerts` | Which expected peaks need a verification check? |
 
 ```text
- SATIM                           Bank A  /  Overview                 FR ▾
+ SATIM                           Bank overview / Bank A               FR ▾
  ┌─────────────────┐
- │ Bank A          │   Expected volume peak
- │ Bank admin      │   Internet · Thu 17 Dec · 10:00–11:00
- │                 │   620 payment requests forecast · threshold 600
- │ Overview        │   Check internet payment activity during this window.
- │ Forecasts       │   View alert
- │ Events          │
- │ Alerts       2  │   24h forecast       Active alerts       Pending review
+ │ Bank A          │   Expected peak     Next 24h      Pending     Alerts
+ │ Bank admin      │   Internet          3.5M          0           2
+ │                 │
+ │ Overview        │   Actual vs forecast volume       Recommended check
+ │ Forecasts       │   [Hourly chart]                  Check internet activity.
+ │ Events          │                                   Events calendar
+ │ Alerts       2  │                                   [Month and linked event]
  └─────────────────┘
 ```
 
@@ -74,11 +74,11 @@ In the demo, use named Bank Admin and Bank User accounts for each simulated bank
 
 ### 4.1 Overview
 
-Lead with the highest-priority relevant active alert. Show the channel, local time window, expected volume, threshold, and a short suggested check. Provide **View alert** as the direct route to evidence. When the alert query succeeds and returns an empty list, show **No active volume alerts**.
+Share the SATIM Operator’s Overview layout. The top strip shows **Expected peak**, **Forecast, next 24h**, **Pending review**, and **Active alerts** for the signed-in bank. Each KPI links into the corresponding bank view. The expected peak opens the affected forecast hour.
 
-Follow with a flat strip of three figures covering **Next 24h forecast**, **Active alerts**, and **Events pending review**. Under that, show a compact forecast preview with **View forecasts** and up to three upcoming events or recent declaration updates with **View events**. Keep the alert and figures in the first desktop viewport. On mobile, show the alert first, then the figures and updates.
+Place the actual-versus-forecast chart beside the recommended check and mini calendar. The check shows the scoped verification action and expands to show the expected value, threshold, and linked event when available. If the bank has declarations awaiting review and no active peak, direct users to their declarations. On mobile, stack the chart and right rail below the two-column KPI strip.
 
-Use concrete updates such as **AADL installment campaign approved** and **Billing deadline needs changes**. Each opens the relevant event. A Bank Admin can start a declaration from the Events page or from its empty state on Overview.
+Show the linked event or pending declaration below the mini calendar, with the bank’s latest declaration update or an upcoming event as fallbacks. Each opens the event details. Bank Admins can add an event from the calendar header.
 
 ### 4.2 Forecasts
 
@@ -120,7 +120,7 @@ Use concrete updates such as **AADL installment campaign approved** and **Billin
 
 - **Calendar** is the default workspace. Reuse the operator’s compact month grid, one-line event labels, and overflow popover. Clearly label the bank’s declarations and shared calendar entries. Keep the month grid within the initial content viewport at `1280 × 720` when the browser is at default zoom. On phones, use an agenda-style list for the selected month.
 - **Declarations** lists the bank’s own submissions, including past and private ones. Reuse the operator’s table rhythm with Event, Dates, Channel, Validation, and Last update. Default to newest update first and offer period, category, channel, and status filters. Keep the status visible when the row wraps on phones.
-- **Declare event** opens a Bank Admin sheet with title, category, local start and end, affected channels, expected impact, confidence, and optional description. Set the bank from the session. Default to **Submit for review**, with **Keep private** as the alternative. Show the selected visibility and next step before the user confirms. Keep input on failure and preserve the submitted state on success.
+- **Declare event** opens a Bank Admin sheet with title, category, separate start and end date and time controls in Algiers time, affected channels, expected impact, confidence, and optional description. **Draft with AI** fills available details for review when the assistant is enabled. The bank comes from the session, and the author chooses whether to submit for SATIM review or save a bank-only event.
 - **Event details** puts status, dates, channels, visibility, and review feedback first. Use labels such as **Pending review**, **Approved**, **Rejected**, and **Private**. A published shared entry displays its permitted details. Expand longer descriptions and an initially collapsed **History** section for dated creation, revision, and review entries. Show review comments and permitted estimated impact where available. Display status updates in the bank’s declaration view and recent updates on Overview.
 - **Revision** belongs in the same sheet once the API supports edits and revision history. A rejected declaration can then be corrected and resubmitted for review. An already published event follows the operator’s validation policy before an edited version becomes shared.
 
@@ -172,7 +172,7 @@ The supplied *Transaction Forecast — DevFest Alger 2026* PDF calls for a disti
 | Expected peaks with human verification | Reuse scoped alerts and threshold comparisons. Add exact forecast links and keep the operator’s acknowledgement rules. |
 | Roles, audit, and confidential data separation | The role switcher and synthetic data support UI walkthroughs. Live verification requires server-scoped records, history, and named accounts plus cross-tenant access tests. The bank’s audit view is event history in context. |
 
-Central administration and the operations wallboard belong to the operator workspace. The PDF’s optional assistant can draft an event or explain a peak later, with explicit user review before submission. Bank declaration and monitoring flows work independently of the assistant. [Operator UI plan](OPERATOR_UI.md)
+Central administration and the operations wallboard belong to the operator workspace. Both admins can prepare declarations with the optional assistant in the shared event sheet. The author reviews the draft and submits it separately. [Operator UI plan](OPERATOR_UI.md)
 
 ## 8. Proposed build order
 

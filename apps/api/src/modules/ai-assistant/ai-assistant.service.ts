@@ -1,4 +1,6 @@
 import {
+  BadGatewayException,
+  BadRequestException,
   Inject,
   Injectable,
   ServiceUnavailableException,
@@ -9,6 +11,43 @@ import {
 } from './llm-provider.interface';
 
 export type SupportedLocale = 'en' | 'fr';
+
+const EVENT_DRAFT_FIELDS = [
+  'title',
+  'category',
+  'startAt',
+  'endAt',
+  'channels',
+  'expectedImpact',
+  'confidence',
+  'description',
+] as const;
+
+function parseDraft(content: string) {
+  try {
+    const value: unknown = JSON.parse(
+      content.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1'),
+    );
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      const fields = value as Record<string, unknown>;
+      const draft: Partial<Record<(typeof EVENT_DRAFT_FIELDS)[number], string | string[]>> = {};
+      for (const key of EVENT_DRAFT_FIELDS) {
+        const field = fields[key];
+        if (key === 'channels') {
+          if (Array.isArray(field)) {
+            draft.channels = field.filter((channel) => typeof channel === 'string');
+          }
+        } else if (typeof field === 'string' && field.trim()) {
+          draft[key] = field.trim();
+        }
+      }
+      return draft;
+    }
+  } catch {
+    // A provider may respond with prose instead of the requested JSON.
+  }
+  throw new BadGatewayException('The assistant did not return an event draft.');
+}
 
 /**
  * Strictly decoupled, read-only AI assistant service.
@@ -47,24 +86,21 @@ export class AiAssistantService {
 
   async draftEvent(text: string, locale: SupportedLocale = 'en') {
     this.assertEnabled();
+    if (typeof text !== 'string' || !text.trim() || text.length > 1200) {
+      throw new BadRequestException('Describe the event in 1 to 1200 characters.');
+    }
 
     if (!this.llmProvider.isConfigured()) {
       return {
         draft: {
-          title: text.slice(0, 80) || 'Upcoming Payment Event Draft',
-          category: 'bank_campaign',
-          channels: ['internet', 'mobile'],
-          expectedImpact: 'medium',
-          confidence: 'proposed',
-          visibility: 'global',
           description: text,
         },
         requiresHumanApproval: true,
         provider: this.llmProvider.providerName,
         note:
           locale === 'fr'
-            ? 'Brouillon généré en mode secours (clé Featherless non configurée). Vérifiez avant soumission.'
-            : 'Fallback draft generated (Featherless API key not set). Review before submitting.',
+            ? 'Le modèle est indisponible. Votre description a été copiée dans les notes.'
+            : 'The model is unavailable. Your description was copied to the notes.',
       };
     }
 
@@ -72,20 +108,21 @@ export class AiAssistantService {
       messages: [
         {
           role: 'system',
-          content:
-            'Extract a structured payment event draft in concise JSON with title, category, channels, expectedImpact, and description. Never auto-publish.',
+          content: [
+            'Extract a payment event draft. Return only a JSON object, with only fields supported by the input. Write title and description in the requested locale.',
+            'Allowed fields: title, description, startAt, endAt, category, channels, expectedImpact, confidence.',
+            'Use complete ISO 8601 timestamps with offsets for startAt and endAt. Times supplied without a zone use Africa/Algiers (+01:00). Omit any boundary with an unknown date or time.',
+            'Allowed categories: housing_deadline, payday, ramadan, eid, school_start, football_match, ticket_drop, national_holiday, other.',
+            'Channels is an array of internet, mobile, cards, pos, or atm. Impact is low, medium, or high. Confidence is proposed, estimated, or confirmed. Use confirmed only if the description explicitly says it is confirmed.',
+            'Omit uncertain fields. Return no visibility, bank, approval status, or action fields.',
+          ].join(' '),
         },
         { role: 'user', content: `Locale: ${locale}\nInput: ${text}` },
       ],
     });
 
     return {
-      draft: {
-        title: text.slice(0, 80),
-        description: completion.content || text,
-        confidence: 'proposed',
-        visibility: 'global',
-      },
+      draft: parseDraft(completion.content),
       requiresHumanApproval: true,
       provider: completion.provider,
       model: completion.model,

@@ -13,13 +13,16 @@ import { EventRow } from "@/components/console/event-row";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { resolveEventTitle, type EventItem } from "@/lib/data";
+import { paymentDate } from "@/lib/payment-time";
 import { cn } from "@/lib/utils";
 
 interface MiniEventsCalendarProps {
   events: EventItem[];
   nowIso: string;
   defaultEvent: EventItem | undefined;
+  defaultEventUpdate?: string;
   associatedEventId?: string;
+  eventsHref: string;
   canCreate: boolean;
   connected?: boolean;
   onSelectEvent: (eventId: string) => void;
@@ -38,7 +41,9 @@ export function MiniEventsCalendar({
   events,
   nowIso,
   defaultEvent,
+  defaultEventUpdate,
   associatedEventId,
+  eventsHref,
   canCreate,
   connected = false,
   onSelectEvent,
@@ -47,11 +52,12 @@ export function MiniEventsCalendar({
   const locale = useLocale();
   const format = useFormatter();
   const t = useTranslations("pages.overview");
+  const tBank = useTranslations("pages.bankSpace");
   const tCal = useTranslations("pages.events.calendar");
   const tEvents = useTranslations("eventsData");
 
-  const nowDateKey = nowIso.slice(0, 10);
-  const initialDate = new Date(nowIso);
+  const nowDateKey = paymentDate(nowIso);
+  const initialDate = new Date(`${nowDateKey}T00:00:00Z`);
   const [viewYear, setViewYear] = React.useState(initialDate.getUTCFullYear());
   const [viewMonth, setViewMonth] = React.useState(initialDate.getUTCMonth());
   const [collapsed, setCollapsed] = React.useState(false);
@@ -61,11 +67,11 @@ export function MiniEventsCalendar({
 
   // Sync displayed month when demo step changes year/month
   React.useEffect(() => {
-    const d = new Date(nowIso);
+    const d = new Date(`${nowDateKey}T00:00:00Z`);
     setViewYear(d.getUTCFullYear());
     setViewMonth(d.getUTCMonth());
     setSelectedDayKey(null);
-  }, [nowIso]);
+  }, [nowDateKey]);
 
   const weekStartsMonday = locale === "fr";
 
@@ -84,14 +90,9 @@ export function MiniEventsCalendar({
     const active = events.filter((e) => e.status !== "rejected");
 
     for (const evt of active) {
-      const start = new Date(evt.startAt);
-      const end = new Date(evt.endAt);
-      const cursor = new Date(
-        Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate())
-      );
-      const endDay = new Date(
-        Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate())
-      );
+      const cursor = new Date(`${paymentDate(evt.startAt)}T00:00:00Z`);
+      const lastInstant = new Date(Date.parse(evt.endAt) - 1);
+      const endDay = new Date(`${paymentDate(lastInstant)}T00:00:00Z`);
 
       while (cursor <= endDay) {
         const key = cursor.toISOString().slice(0, 10);
@@ -163,12 +164,13 @@ export function MiniEventsCalendar({
     return defaultEvent;
   }, [selectedDayKey, dayEventsMap, defaultEvent]);
 
+  const showingDeclarationUpdate = defaultEventUpdate && !selectedDayKey;
   const eventSectionLabel =
     selectedDayKey && dayEventsMap.get(selectedDayKey)?.items.length
       ? t("selectedEvent")
       : associatedEventId && focusedEvent?.id === associatedEventId
         ? t("associatedEvent")
-        : t("upcomingTitle");
+        : showingDeclarationUpdate ? tBank("recentDeclarations") : t("upcomingTitle");
 
   return (
     <section
@@ -216,7 +218,7 @@ export function MiniEventsCalendar({
         </div>
 
         <Link
-          href="/events"
+          href={eventsHref}
           className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-primary transition-colors hover:text-brand-dark"
         >
           {t("viewAllEvents")}
@@ -291,6 +293,7 @@ export function MiniEventsCalendar({
                     <button
                       type="button"
                       disabled={!hasEvents}
+                      aria-pressed={hasEvents ? isSelected : undefined}
                       title={titleHint}
                       onClick={() =>
                         setSelectedDayKey((prev) =>
@@ -328,6 +331,7 @@ export function MiniEventsCalendar({
           {focusedEvent ? (
             <EventRow
               event={focusedEvent}
+              timestamp={showingDeclarationUpdate ? defaultEventUpdate : undefined}
               onSelect={() => onSelectEvent(focusedEvent.id)}
             />
           ) : (
