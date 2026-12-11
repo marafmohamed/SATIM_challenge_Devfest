@@ -86,7 +86,7 @@ export function BankCombobox({
         </button>
       </PopoverTrigger>
 
-      <PopoverContent align="start" className="w-60 p-1.5">
+      <PopoverContent align="start" className="w-60">
         <div className="relative mb-1.5">
           <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input

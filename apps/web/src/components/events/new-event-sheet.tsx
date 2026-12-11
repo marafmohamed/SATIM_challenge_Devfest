@@ -136,7 +136,7 @@ export function NewEventSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-[480px]"
+        className="sm:max-w-[496px]"
       >
         <SheetHeader className="border-b border-border px-6 py-5">
           <SheetTitle className="text-lg font-semibold tracking-tight text-foreground">

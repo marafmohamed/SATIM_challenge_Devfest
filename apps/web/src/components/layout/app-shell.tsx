@@ -241,6 +241,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </SheetTrigger>
               <SheetContent
                 side="left"
+                frameless
                 aria-describedby={undefined}
                 className="w-60 border-r-0 p-0"
               >

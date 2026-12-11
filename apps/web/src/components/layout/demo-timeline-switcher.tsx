@@ -71,6 +71,7 @@ export function DemoTimelineSwitcher() {
         side="top"
         align="start"
         sideOffset={8}
+        bezel={false}
         className="w-64 border-sidebar-border bg-sidebar p-2 text-sidebar-foreground shadow-xl"
       >
         <div className="mb-1.5 px-2 pt-1">

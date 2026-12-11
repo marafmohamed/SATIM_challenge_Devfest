@@ -332,10 +332,10 @@ export function ForecastChart({
     return tChart(focusedSeriesKey);
   }, [focusedSeriesKey, tChart]);
 
-  const eventTitleById = React.useMemo(() => {
-    const map = new Map<string, string>();
+  const eventById = React.useMemo(() => {
+    const map = new Map<string, { title: string; event: EventItem }>();
     for (const evt of events) {
-      map.set(evt.id, resolveEventTitle(evt, tEvents));
+      map.set(evt.id, { title: resolveEventTitle(evt, tEvents), event: evt });
     }
     return map;
   }, [events, tEvents]);
@@ -369,25 +369,35 @@ export function ForecastChart({
     const baselineData = series.map((p) => p.baseline ?? null);
     const withoutEventData = series.map((p) => p.withoutEvent ?? null);
 
-    // Build contiguous peak markArea intervals
+    // Build contiguous peak markArea intervals (plus soft vertical bands for 1-point peaks)
     const peakAreas: Array<[{ xAxis: number }, { xAxis: number }]> = [];
+    const singlePointPeakLines: Array<Record<string, unknown>> = [];
     let peakStart: number | null = null;
+    const flushPeakRange = (startIdx: number, endIdx: number) => {
+      if (endIdx > startIdx) {
+        peakAreas.push([{ xAxis: startIdx }, { xAxis: endIdx }]);
+      } else {
+        singlePointPeakLines.push({
+          xAxis: startIdx,
+          lineStyle: {
+            color: "rgba(225, 37, 27, 0.11)",
+            type: "solid",
+            width: 22,
+          },
+          label: { show: false },
+        });
+      }
+    };
     series.forEach((p, idx) => {
       if (p.isPeak && peakStart === null) {
         peakStart = idx;
       } else if (!p.isPeak && peakStart !== null) {
-        peakAreas.push([
-          { xAxis: Math.max(0, peakStart - 0.35) },
-          { xAxis: idx - 0.65 },
-        ]);
+        flushPeakRange(peakStart, idx - 1);
         peakStart = null;
       }
     });
     if (peakStart !== null) {
-      peakAreas.push([
-        { xAxis: Math.max(0, peakStart - 0.35) },
-        { xAxis: series.length - 1 },
-      ]);
+      flushPeakRange(peakStart, series.length - 1);
     }
 
     // Find "Now" index closest to nowIso
@@ -410,46 +420,95 @@ export function ForecastChart({
       }
     }
 
-    // Event flag pins along the forecast series
-    const eventMarkPoints: Array<Record<string, unknown>> = [];
+    // Event flag pins along the forecast series with smart anti-collision positioning & status contrast
+    const rawEventPoints: Array<{
+      idx: number;
+      point: ForecastPoint;
+      info: { title: string; event: EventItem };
+    }> = [];
     series.forEach((p, idx) => {
-      if (p.eventId && eventTitleById.has(p.eventId)) {
-        eventMarkPoints.push({
-          name: eventTitleById.get(p.eventId),
+      if (p.eventId) {
+        const info = eventById.get(p.eventId);
+        if (info) rawEventPoints.push({ idx, point: p, info });
+      }
+    });
+
+    const eventMarkPoints: Array<Record<string, unknown>> = rawEventPoints.map(
+      ({ idx, point: p, info }, pos) => {
+        const prev = pos > 0 ? rawEventPoints[pos - 1] : null;
+        const next =
+          pos < rawEventPoints.length - 1 ? rawEventPoints[pos + 1] : null;
+        const closeLeft = prev !== null && idx - prev.idx <= 5;
+        const closeRight = next !== null && next.idx - idx <= 5;
+
+        let labelPosition: string = "top";
+        if (idx >= series.length - 3) {
+          labelPosition = "left";
+        } else if (idx <= 2) {
+          labelPosition = "right";
+        } else if (closeRight && !closeLeft) {
+          labelPosition = "left";
+        } else if (closeLeft && !closeRight) {
+          labelPosition = "right";
+        } else {
+          labelPosition = "top";
+        }
+
+        const isPending = info.event.status === "pending_approval";
+        const isPeakEvent = p.isPeak && !isPending;
+
+        const dotColor = isPending
+          ? WARN_AMBER
+          : isPeakEvent
+            ? SATIM_RED
+            : FORECAST_BLUE;
+        const labelColor = isPending
+          ? "#92400E"
+          : isPeakEvent
+            ? "#B51B13"
+            : "#1E40AF";
+        const labelBg = isPending
+          ? "rgba(255, 251, 235, 0.96)"
+          : isPeakEvent
+            ? "rgba(255, 241, 240, 0.96)"
+            : "rgba(239, 246, 255, 0.96)";
+        const labelBorder = isPending
+          ? "rgba(217, 119, 6, 0.45)"
+          : isPeakEvent
+            ? "rgba(225, 37, 27, 0.35)"
+            : "rgba(37, 99, 235, 0.32)";
+
+        return {
+          name: info.title,
           coord: [idx, p.forecast],
-          value: eventTitleById.get(p.eventId),
+          value: info.title,
           eventId: p.eventId,
           symbol: "circle",
-          symbolSize: compact ? 12 : 8,
+          symbolSize: compact ? 11 : 9,
           itemStyle: {
-            color: p.isPeak ? SATIM_RED : FORECAST_BLUE,
+            color: dotColor,
             borderColor: "#FFFFFF",
             borderWidth: 2,
           },
           label: {
             show: !compact,
-            position:
-              idx >= series.length - 4
-                ? "insideTopRight"
-                : idx <= 2
-                  ? "insideTopLeft"
-                  : "top",
-            distance: 8,
-            formatter: eventTitleById.get(p.eventId),
-            color: p.isPeak ? SATIM_RED : FORECAST_BLUE,
-            backgroundColor: "rgba(255,255,255,0.94)",
-            borderColor: p.isPeak
-              ? "rgba(225,37,27,0.35)"
-              : "rgba(37,99,235,0.28)",
+            position: labelPosition,
+            distance: 9,
+            formatter: info.title,
+            width: 148,
+            overflow: "truncate",
+            color: labelColor,
+            backgroundColor: labelBg,
+            borderColor: labelBorder,
             borderWidth: 1,
-            borderRadius: 4,
-            padding: [3, 6],
+            borderRadius: 5,
+            padding: [3, 7],
             fontSize: 11,
             fontWeight: 500,
           },
-        });
+        };
       }
-    });
+    );
 
     // Optional backtest caught-peak / false-alarm markers
     const qualityMarkPoints: Array<Record<string, unknown>> = [];
@@ -487,6 +546,9 @@ export function ForecastChart({
       : -1;
 
     const markLines: Array<Record<string, unknown>> = [];
+    if (!showBaseline && singlePointPeakLines.length > 0) {
+      markLines.push(...singlePointPeakLines);
+    }
     if (thresholdValue && !showBaseline) {
       markLines.push({
         yAxis: thresholdValue,
@@ -499,9 +561,13 @@ export function ForecastChart({
         },
         label: {
           show: true,
-          position: "insideEndTop",
+          position: "insideEndBottom",
+          distance: 4,
           formatter: `${tChart("threshold")} · ${format.number(thresholdValue, { notation: "compact" })}`,
           color: SATIM_RED,
+          backgroundColor: "rgba(255,255,255,0.9)",
+          borderRadius: 3,
+          padding: [1, 5],
           fontSize: 11,
           fontWeight: 500,
         },
@@ -640,6 +706,7 @@ export function ForecastChart({
               markPoint:
                 eventMarkPoints.length > 0
                   ? {
+                      labelLayout: { hideOverlap: true },
                       data: eventMarkPoints,
                     }
                   : undefined,
@@ -729,10 +796,10 @@ export function ForecastChart({
           }
         : {}),
       grid: {
-        top: compact ? 24 : 34,
+        top: compact ? 24 : 38,
         right: compact ? 12 : 24,
         bottom: 42,
-        left: 10,
+        left: compact ? 10 : 28,
         containLabel: true,
       },
       tooltip: {
@@ -790,9 +857,16 @@ export function ForecastChart({
           rows.push(
             `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;font-size:11px;color:#64748B;"><span>${tChart("uncertainty")}</span><span style="font-variant-numeric:tabular-nums;">${format.number(pt.lowerBound, { notation: "compact" })} – ${format.number(pt.upperBound, { notation: "compact" })}</span></div>`
           );
-          if (pt.eventId && eventTitleById.has(pt.eventId)) {
+          if (pt.eventId && eventById.has(pt.eventId)) {
+            const info = eventById.get(pt.eventId)!;
+            const evColor =
+              info.event.status === "pending_approval"
+                ? WARN_AMBER
+                : pt.isPeak
+                  ? SATIM_RED
+                  : FORECAST_BLUE;
             rows.push(
-              `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;font-size:11px;font-weight:600;color:${SATIM_RED};">${eventTitleById.get(pt.eventId)}</div>`
+              `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;font-size:11px;font-weight:600;color:${evColor};">${info.title}</div>`
             );
           }
 
@@ -830,6 +904,17 @@ export function ForecastChart({
       yAxis: {
         type: "value",
         scale: true,
+        name: compact
+          ? undefined
+          : tChart(granularity === "hourly" ? "yAxisHourly" : "yAxisDaily"),
+        nameLocation: "middle",
+        nameRotate: 90,
+        nameGap: 48,
+        nameTextStyle: {
+          color: "#64748B",
+          fontSize: 11,
+          fontWeight: 500,
+        },
         axisLine: { show: false },
         axisTick: {
           show: true,
@@ -867,7 +952,7 @@ export function ForecastChart({
     hiddenSeriesKeys,
     enableZoom,
     peakAnnotations,
-    eventTitleById,
+    eventById,
     tChart,
     format,
     compact,

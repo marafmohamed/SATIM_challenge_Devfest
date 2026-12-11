@@ -60,7 +60,7 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
       <SheetContent
         side="right"
         aria-describedby={undefined}
-        className="flex flex-col gap-0 overflow-y-auto p-0 data-[side=right]:w-full sm:max-w-[480px]"
+        className="sm:max-w-[496px]"
       >
         <SheetHeader className="border-b border-border px-6 py-5">
           <div className="flex items-center gap-2 pr-7">

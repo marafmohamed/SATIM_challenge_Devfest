@@ -190,7 +190,9 @@
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
       "fullView": "Full view",
-      "timeAxis": "Time (GMT+1)"
+      "timeAxis": "Time (GMT+1)",
+      "yAxisHourly": "Transactions / hour",
+      "yAxisDaily": "Transactions / day"
     },
     "scrubber": {
       "label": "Select date range",
