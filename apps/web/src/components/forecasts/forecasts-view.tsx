@@ -76,6 +76,7 @@ import {
   StatusBadge,
 } from "@/components/console/status-badges";
 import { cn } from "@/lib/utils";
+import { PAYMENT_TIME_ZONE, paymentDate } from "@/lib/payment-time";
 
 type ForecastTab = "forecast" | "quality" | "impact";
 type HorizonMode = "1h" | "24h" | "7d" | "custom";
@@ -87,6 +88,7 @@ export function ForecastsView() {
   const t = useTranslations("pages.forecasts");
   const tCommon = useTranslations("common");
   const tEvents = useTranslations("eventsData");
+  const tBank = useTranslations("pages.bankSpace");
   const format = useFormatter();
   const formatPercent = React.useCallback(
     (value: number, signDisplay?: "always") =>
@@ -98,6 +100,7 @@ export function ForecastsView() {
   const searchParams = useSearchParams();
 
   const { account } = useDemoSession();
+  const isBank = account.bankId !== null;
   const { queryContext, approveEvent } = useDemoReplay();
 
   const initialTab = ((): ForecastTab => {
@@ -123,7 +126,7 @@ export function ForecastsView() {
   const initialHorizon = ((): HorizonMode => {
     const raw = searchParams.get("horizon");
     if (raw === "1h" || raw === "24h" || raw === "7d") return raw;
-    return "custom";
+    return isBank ? "24h" : "custom";
   })();
 
   const focusParam = searchParams.get("focus");
@@ -138,6 +141,10 @@ export function ForecastsView() {
   const [highlightedTs, setHighlightedTs] = React.useState<string | null>(
     focusParam
   );
+  React.useEffect(() => {
+    setChannel(initialChannel);
+    setHorizonMode(initialHorizon);
+  }, [initialChannel, initialHorizon]);
   const [sorting, setSorting] = React.useState<SortingState>([
     { id: "timestamp", desc: true },
   ]);
@@ -154,7 +161,7 @@ export function ForecastsView() {
   const effectiveBank: BankFilter =
     account.role === "OPERATOR"
       ? bank
-      : ((account.bankId as BankFilter) ?? "bank_a");
+      : queryContext.bankId ?? "all";
 
   const scopedCtx = React.useMemo(
     () => ({
@@ -170,7 +177,7 @@ export function ForecastsView() {
     () => dataSource.getTimelineSeries(scopedCtx),
     [scopedCtx]
   );
-  const nowDate = getDemoStepMeta(queryContext.demoStep).nowIso.slice(0, 10);
+  const nowDate = paymentDate(getDemoStepMeta(queryContext.demoStep).nowIso);
 
   const defaultDailyRange = React.useMemo(() => {
     const nowIdx = fullTimeline.findIndex((p) => p.date >= nowDate);
@@ -219,7 +226,8 @@ export function ForecastsView() {
 
   const [selectedImpactEventId, setSelectedImpactEventId] =
     React.useState<string>("evt-aadl-dec17");
-  const impactEventId = events.find((event) => event.id === selectedImpactEventId)?.id ?? events[0]?.id;
+  const impactEvents = events.filter((event) => !event.sharedOnly);
+  const impactEventId = impactEvents.find((event) => event.id === selectedImpactEventId)?.id ?? impactEvents[0]?.id;
 
   const activeImpact = React.useMemo(
     () => impactEventId ? dataSource.getEventImpact(scopedCtx, impactEventId) : null,
@@ -252,16 +260,16 @@ export function ForecastsView() {
     }
   }
 
-  const isHourly = horizonMode === "1h" || horizonMode === "24h";
+  const isHourly = horizonMode === "1h" || horizonMode === "24h" || (isBank && horizonMode === "7d");
 
   // Hourly response for 1h / 24h modes + ChannelMix source
   const hourlyForecast = React.useMemo(
     () =>
       dataSource.getOverviewForecast(
         scopedCtx,
-        horizonMode === "1h" ? "1h" : "24h"
+        horizonMode === "1h" ? "1h" : isBank && horizonMode === "7d" ? "7d" : "24h"
       ),
-    [scopedCtx, horizonMode]
+    [scopedCtx, horizonMode, isBank]
   );
 
   // Daily slice for 7d / Custom modes
@@ -285,8 +293,17 @@ export function ForecastsView() {
     }));
   }, [isHourly, hourlyForecast.series, slicedDaily]);
 
+  const focusedAlertTime = isBank && channel === initialChannel && horizonMode === initialHorizon
+    && focusParam && Number.isFinite(Date.parse(focusParam)) ? focusParam : null;
+
   // Resolve `?focus=` peak timestamp to the closest point in the active series
   React.useEffect(() => {
+    if (isBank) {
+      if (!focusedAlertTime) return;
+      const target = activeSeries.find((point) => Date.parse(point.timestamp) === Date.parse(focusedAlertTime));
+      setHighlightedTs(target?.timestamp ?? null);
+      return;
+    }
     if (!focusParam || activeSeries.length === 0) return;
     const targetMs = Date.parse(focusParam);
     if (Number.isNaN(targetMs)) return;
@@ -300,27 +317,32 @@ export function ForecastsView() {
       }
     }
     setHighlightedTs(bestTs);
-  }, [focusParam, activeSeries]);
+  }, [focusParam, focusedAlertTime, activeSeries, isBank]);
+
+  const showMix = channel === "all" && (!isBank || isHourly);
+  const highlightedPoint = activeSeries.find((row) => row.timestamp === highlightedTs);
+  const chartThreshold = isBank && channel !== "all" && isHourly ? undefined : activeSeries[0]?.threshold;
 
   // Live metrics for active horizon / scrubbed range
   const forecastMetrics: BareMetricItem[] = React.useMemo(() => {
-    const total = activeSeries.reduce((acc, p) => acc + p.forecast, 0);
-    const peakPt = activeSeries.reduce(
+    const metricSeries = isBank && isHourly ? activeSeries.filter((point) => point.actual === undefined) : activeSeries;
+    const total = metricSeries.reduce((acc, p) => acc + p.forecast, 0);
+    const peakPt = metricSeries.reduce(
       (best, p) => (p.forecast > best.forecast ? p : best),
-      activeSeries[0]
+      metricSeries[0]
     );
-    const peaksInRange = activeSeries.filter((p) => p.isPeak).length;
+    const peaksInRange = metricSeries.filter((p) => p.isPeak).length;
     const avgUnc =
-      activeSeries.length > 0
+      metricSeries.length > 0
         ? Number(
             (
-              (activeSeries.reduce(
+              (metricSeries.reduce(
                 (acc, p) =>
                   acc +
                   (p.upperBound - p.lowerBound) / (2 * Math.max(1, p.forecast)),
                 0
               ) /
-                activeSeries.length) *
+              metricSeries.length) *
               100
             ).toFixed(1)
           )
@@ -350,9 +372,9 @@ export function ForecastsView() {
                     month: "short",
                     hour: "2-digit",
                     minute: "2-digit",
-                    timeZone: "UTC",
+                    timeZone: PAYMENT_TIME_ZONE,
                   }
-                : { day: "2-digit", month: "short", timeZone: "UTC" }
+                : { day: "2-digit", month: "short", timeZone: PAYMENT_TIME_ZONE }
             )
           : undefined,
       },
@@ -370,7 +392,7 @@ export function ForecastsView() {
         displayValue: `±${formatPercent(avgUnc)}`,
       },
     ];
-  }, [activeSeries, isHourly, t, format, formatPercent]);
+  }, [activeSeries, isBank, isHourly, t, format, formatPercent]);
 
   const categoryEvents = React.useMemo(
     () => events.filter((event) => event.status !== "rejected" && (
@@ -425,13 +447,13 @@ export function ForecastsView() {
                     month: "short",
                     hour: "2-digit",
                     minute: "2-digit",
-                    timeZone: "UTC",
+                    timeZone: PAYMENT_TIME_ZONE,
                   }
                 : {
                     weekday: "short",
                     day: "2-digit",
                     month: "short",
-                    timeZone: "UTC",
+                    timeZone: PAYMENT_TIME_ZONE,
                   }
             )}
           </span>
@@ -636,9 +658,9 @@ export function ForecastsView() {
       >
         <div className="-mx-4 -mt-5 border-b border-border px-4 py-2.5 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
           <TabsList className="w-full sm:w-fit">
-            <TabsTrigger value="forecast">{t("tabs.forecast")}</TabsTrigger>
-            <TabsTrigger value="quality">{t("tabs.quality")}</TabsTrigger>
-            <TabsTrigger value="impact">{t("tabs.impact")}</TabsTrigger>
+            <TabsTrigger value="forecast" className="max-sm:px-2 max-sm:text-xs">{t("tabs.forecast")}</TabsTrigger>
+            <TabsTrigger value="quality" className="max-sm:px-2 max-sm:text-xs">{t("tabs.quality")}</TabsTrigger>
+            <TabsTrigger value="impact" className="max-sm:px-2 max-sm:text-xs">{t("tabs.impact")}</TabsTrigger>
           </TabsList>
         </div>
 
@@ -648,7 +670,10 @@ export function ForecastsView() {
         <TabsContent value="forecast" className="mt-0 flex flex-col gap-6">
           <FilterBar
             channel={channel}
-            onChannelChange={setChannel}
+            onChannelChange={(next) => {
+              setChannel(next);
+              setHighlightedTs(null);
+            }}
             bank={effectiveBank}
             onBankChange={setBank}
             showBankFilter={account.role === "OPERATOR"}
@@ -676,6 +701,18 @@ export function ForecastsView() {
             }
           />
 
+          {focusedAlertTime && (
+            <p className="rounded-lg border border-border bg-card px-3 py-2.5 text-sm font-medium text-foreground">
+              {highlightedPoint ? tBank("focusedPeak", {
+                time: format.dateTime(new Date(highlightedPoint.timestamp), {
+                  day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: PAYMENT_TIME_ZONE,
+                }),
+                forecast: format.number(highlightedPoint.forecast),
+                threshold: format.number(highlightedPoint.threshold),
+              }) : tBank("timeNotInRange")}
+            </p>
+          )}
+
           {/* Timeline range scrubber shown for daily multi-day/custom horizons (bare on canvas) */}
           {!isHourly && (
             <TimelineRangeScrubber
@@ -698,7 +735,7 @@ export function ForecastsView() {
           <div
             className={cn(
               "grid grid-cols-1 gap-5",
-              channel === "all" && "lg:grid-cols-12"
+              showMix && "xl:grid-cols-12"
             )}
           >
             <ChartCard
@@ -706,7 +743,7 @@ export function ForecastsView() {
               titleMeta={`${tCommon(`horizon.${horizonMode}`)} · ${tCommon(`channels.${channel}`)}`}
               infoTooltip={t("chartInfo")}
               fullViewZoomable
-              className={cn(channel === "all" && "lg:col-span-8")}
+              className={cn("min-w-0", showMix && "xl:col-span-8")}
               headerActions={<ChartZoomButtons zoom={forecastZoom} />}
               legend={
                 <ForecastChartLegend
@@ -722,7 +759,7 @@ export function ForecastsView() {
                   series={activeSeries}
                   granularity={isHourly ? "hourly" : "daily"}
                   nowIso={getDemoStepMeta(queryContext.demoStep).nowIso}
-                  thresholdValue={activeSeries[0]?.threshold}
+                  thresholdValue={chartThreshold}
                   events={events}
                   highlightedTimestamp={
                     activeSeries.some((row) => row.timestamp === highlightedTs)
@@ -741,7 +778,7 @@ export function ForecastsView() {
                 series={activeSeries}
                 granularity={isHourly ? "hourly" : "daily"}
                 nowIso={getDemoStepMeta(queryContext.demoStep).nowIso}
-                thresholdValue={activeSeries[0]?.threshold}
+                thresholdValue={chartThreshold}
                 events={events}
                 highlightedTimestamp={
                   activeSeries.some((row) => row.timestamp === highlightedTs)
@@ -756,12 +793,12 @@ export function ForecastsView() {
               />
             </ChartCard>
 
-            {channel === "all" && (
+            {showMix && (
               <ChartCard
                 title={t("channelMix.title")}
                 titleMeta={tCommon(`horizon.${horizonMode}`)}
                 infoTooltip={t("channelMix.info")}
-                className="lg:col-span-4"
+                className="min-w-0 xl:col-span-4"
                 renderFullView={() => (
                   <ChannelMixChart
                     items={hourlyForecast.channelMix}
@@ -1143,7 +1180,7 @@ export function ForecastsView() {
                 </h2>
               </div>
               <ul className="divide-y divide-border/70">
-                {events.map((evt) => {
+                {impactEvents.map((evt) => {
                   const selected = evt.id === impactEventId;
                   return (
                     <li key={evt.id}>

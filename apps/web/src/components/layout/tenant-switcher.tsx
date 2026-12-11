@@ -19,7 +19,7 @@ import { useDemoSession } from "@/components/providers/demo-session-provider";
 
 const WORKSPACES = [null, "bank_a", "bank_b"] as const;
 
-export function TenantSwitcher() {
+export function TenantSwitcher({ onNavigate }: { onNavigate?: () => void }) {
   const t = useTranslations("tenant");
   const tBanks = useTranslations("common.banks");
   const { account, switchAccount, isSwitching } = useDemoSession();
@@ -73,7 +73,10 @@ export function TenantSwitcher() {
         <DropdownMenuRadioGroup
           value={account.email}
           onValueChange={(email) => {
-            if (email !== account.email) void switchAccount(email);
+            const target = DEMO_ACCOUNTS.find((item) => item.email === email);
+            if (!target || target.email === account.email) return;
+            void switchAccount(email);
+            onNavigate?.();
           }}
         >
           {WORKSPACES.map((bankId) => {

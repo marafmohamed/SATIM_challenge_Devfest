@@ -25,6 +25,7 @@ import { CategoryIcon } from "./icons";
 import { ChannelPill, ConfidenceMark, StatusBadge } from "./status-badges";
 import { EventComparisonLegend, ForecastChart } from "./forecast-chart";
 import { ExpandableText } from "./expandable-text";
+import { PAYMENT_TIME_ZONE, paymentDate } from "@/lib/payment-time";
 
 interface EventSheetProps {
   event: EventItem | null;
@@ -36,24 +37,29 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
   const tEvents = useTranslations("eventsData");
   const tCommon = useTranslations("common");
   const tSheet = useTranslations("eventSheet");
+  const tBank = useTranslations("pages.bankSpace");
   const format = useFormatter();
   const router = useRouter();
   const { queryContext, approveEvent } = useDemoReplay();
   const { account } = useDemoSession();
+  const showImpact = !event?.sharedOnly && (account.role === "OPERATOR" || event?.status === "approved");
 
   const impact = React.useMemo(() => {
-    if (!event) return null;
+    if (!event || !showImpact) return null;
     return dataSource.getEventImpact(queryContext, event.id);
-  }, [event, queryContext]);
+  }, [event, queryContext, showImpact]);
 
   if (!event) return null;
 
   const start = new Date(event.startAt);
   const end = new Date(event.endAt);
-  const spansDays = start.toISOString().slice(0, 10) !== end.toISOString().slice(0, 10);
+  const spansDays = paymentDate(start) !== paymentDate(end);
   const history = [...event.history].sort(
     (a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)
   );
+  const review = account.bankId && event.bankId === account.bankId
+    ? history.find((item) => item.action === "rejected" || item.action === "approved")
+    : undefined;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -94,14 +100,14 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
                   month: "short",
                   hour: "2-digit",
                   minute: "2-digit",
-                  timeZone: "UTC",
+                  timeZone: PAYMENT_TIME_ZONE,
                 })}
                 {" – "}
                 {format.dateTime(end, {
                   ...(spansDays ? { day: "2-digit", month: "short" } : {}),
                   hour: "2-digit",
                   minute: "2-digit",
-                  timeZone: "UTC",
+                  timeZone: PAYMENT_TIME_ZONE,
                   timeZoneName: "short",
                 })}
               </dd>
@@ -139,10 +145,19 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
             </div>
           </dl>
 
-          <Separator />
+          {review && (review.customComment || review.commentKey) && (
+            <div className="rounded-lg border border-border bg-surface-subtle p-3">
+              <p className="mb-1 text-xs font-semibold">{tBank("reviewFeedback")}</p>
+              <ExpandableText
+                text={review.customComment ?? tEvents(`history.${review.commentKey}`)}
+                className="text-sm text-muted-foreground"
+              />
+            </div>
+          )}
 
-          {/* Estimated impact + mini with/without preview */}
-          <div className="flex flex-col gap-2">
+          {showImpact && <>
+            <Separator />
+            <div className="flex flex-col gap-2">
             <span className="text-xs font-medium text-muted-foreground">
               {tSheet("estimatedEffect")}
             </span>
@@ -169,11 +184,12 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
                 />
               </div>
             )}
-          </div>
+            </div>
+          </>}
 
-          <Separator />
-
-          <details key={event.id} className="group/audit">
+          {!event.sharedOnly && <>
+            <Separator />
+            <details key={event.id} className="group/audit">
             <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-md px-2 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
               {tSheet("historyTitle")}
               <ChevronDownIcon
@@ -196,7 +212,7 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
                           year: "numeric",
                           hour: "2-digit",
                           minute: "2-digit",
-                          timeZone: "UTC",
+                          timeZone: PAYMENT_TIME_ZONE,
                           timeZoneName: "short",
                         })}
                       </time>
@@ -219,7 +235,8 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
             ) : (
               <p className="mt-2 px-2 text-sm text-muted-foreground">{tSheet("historyEmpty")}</p>
             )}
-          </details>
+            </details>
+          </>}
         </div>
 
         {event.status === "pending_approval" && account.role === "OPERATOR" && (

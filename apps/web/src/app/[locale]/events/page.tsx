@@ -6,10 +6,17 @@ export default async function EventsPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ status?: string | string[] }>;
+  searchParams: Promise<{ status?: string | string[]; event?: string | string[] }>;
 }) {
-  const [{ locale }, { status }] = await Promise.all([params, searchParams]);
+  const [{ locale }, { status, event }] = await Promise.all([params, searchParams]);
   setRequestLocale(locale);
 
-  return <EventsView showPending={status === "pending"} />;
+  const selectedEventId = typeof event === "string" ? event : undefined;
+  return (
+    <EventsView
+      key={`${status ?? ""}:${selectedEventId ?? ""}`}
+      showPending={status === "pending"}
+      selectedEventId={selectedEventId}
+    />
+  );
 }

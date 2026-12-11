@@ -7,7 +7,11 @@ import { resolveEventTitle, type EventItem } from "@/lib/data";
 import { CategoryIcon } from "./icons";
 import { StatusBadge } from "./status-badges";
 
-export function EventRow({ event, onSelect }: { event: EventItem; onSelect: () => void }) {
+export function EventRow({ event, onSelect, timestamp }: {
+  event: EventItem;
+  onSelect: () => void;
+  timestamp?: string;
+}) {
   const format = useFormatter();
   const tEvents = useTranslations("eventsData");
   const t = useTranslations("common");
@@ -28,11 +32,11 @@ export function EventRow({ event, onSelect }: { event: EventItem; onSelect: () =
           {resolveEventTitle(event, tEvents)}
         </span>
         <span className="block text-xs font-normal tabular-nums text-muted-foreground">
-          <time dateTime={event.startAt}>
-            {format.dateTime(new Date(event.startAt), {
+          <time dateTime={timestamp ?? event.startAt}>
+            {format.dateTime(new Date(timestamp ?? event.startAt), {
               day: "numeric",
               month: "short",
-              timeZone: "UTC",
+              timeZone: "Africa/Algiers",
             })}
           </time>
           {" · "}

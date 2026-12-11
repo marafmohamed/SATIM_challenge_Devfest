@@ -61,6 +61,7 @@ export function NewEventSheet({
 }: NewEventSheetProps) {
   const t = useTranslations("pages.events.form");
   const tCommon = useTranslations("common");
+  const tBank = useTranslations("pages.bankSpace");
   const { account } = useDemoSession();
   const { createEvent } = useDemoReplay();
 
@@ -97,6 +98,7 @@ export function NewEventSheet({
   function resetForm() {
     setTitle("");
     setDescription("");
+    setVisibility("global");
     setError(null);
   }
 
@@ -107,29 +109,40 @@ export function NewEventSheet({
       return;
     }
 
-    const startIso = new Date(`${startAt}:00Z`).toISOString();
-    const endIso = new Date(`${endAt}:00Z`).toISOString();
+    const offset = isOperator ? "Z" : "+01:00";
+    const start = Date.parse(`${startAt}${offset}`);
+    const end = Date.parse(`${endAt}${offset}`);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+      setError(tBank("invalidEventDates"));
+      return;
+    }
 
-    const created = createEvent({
-      title,
-      description,
-      category,
-      startAt: startIso,
-      endAt: endIso,
-      channels,
-      expectedImpact,
-      confidence,
-      visibility: isOperator ? "global" : visibility,
-    });
+    let eventId: string;
+    try {
+      eventId = createEvent({
+        title,
+        description,
+        category,
+        startAt: new Date(start).toISOString(),
+        endAt: new Date(end).toISOString(),
+        channels,
+        expectedImpact,
+        confidence,
+        visibility: isOperator ? "global" : visibility,
+      }).id;
+    } catch {
+      setError(tBank("eventSaveFailed"));
+      return;
+    }
 
     toast.success(
       isOperator
         ? tCommon("toasts.eventPublished")
-        : tCommon("toasts.eventSubmitted")
+        : visibility === "org_private" ? tBank("privateSaved") : tCommon("toasts.eventSubmitted")
     );
     resetForm();
     onOpenChange(false);
-    onCreated?.(created.id);
+    onCreated?.(eventId);
   }
 
   return (
@@ -153,7 +166,7 @@ export function NewEventSheet({
         >
           <div className="flex flex-col gap-5 px-6 py-5">
             {error && (
-              <p className="rounded-md border border-brand-primary/30 bg-brand-tint px-3 py-2 text-xs font-medium text-brand-primary">
+              <p role="alert" className="rounded-md border border-brand-primary/30 bg-brand-tint px-3 py-2 text-xs font-medium text-brand-primary">
                 {error}
               </p>
             )}
@@ -228,6 +241,8 @@ export function NewEventSheet({
                 />
               </div>
             </div>
+
+            {!isOperator && <p className="-mt-3 text-xs text-muted-foreground">{tBank("algiersTime")}</p>}
 
             <div className="flex flex-col gap-2">
               <Label className="text-xs font-medium">{t("channels")}</Label>
@@ -326,7 +341,7 @@ export function NewEventSheet({
                     value="global"
                     className="flex-1 bg-card text-xs data-[state=on]:bg-foreground data-[state=on]:text-background"
                   >
-                    {t("visibilityGlobal")}
+                    {tBank("reviewVisibility")}
                   </ToggleGroupItem>
                   <ToggleGroupItem
                     value="org_private"
@@ -365,7 +380,7 @@ export function NewEventSheet({
               type="submit"
               className="star-action bg-brand-primary text-white hover:bg-brand-dark"
             >
-              {isOperator ? t("submitOperator") : t("submitBank")}
+              {isOperator ? t("submitOperator") : visibility === "org_private" ? tBank("savePrivate") : tBank("submitForReview")}
             </Button>
           </div>
         </form>

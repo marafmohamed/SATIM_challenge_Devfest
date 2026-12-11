@@ -11,7 +11,7 @@ import {
   ClipboardDocumentListIcon,
   Squares2X2Icon,
 } from "@heroicons/react/24/outline";
-import { Link, usePathname } from "@/i18n/navigation";
+import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -26,6 +26,8 @@ import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { LocaleSwitcher } from "@/components/layout/locale-switcher";
 import { TenantSwitcher } from "@/components/layout/tenant-switcher";
 import { DemoTimelineSwitcher } from "@/components/layout/demo-timeline-switcher";
+import { Skeleton } from "@/components/ui/skeleton";
+import { BANK_OVERVIEW, getBankRoute } from "@/lib/bank-routes";
 import { cn } from "@/lib/utils";
 
 type NavItem = {
@@ -119,15 +121,13 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         </p>
         {items.map((item) => {
           const Icon = item.icon;
-          const isActive =
-            item.href === "/"
-              ? pathname === "/"
-              : pathname.startsWith(item.href);
+          const href = isOperator ? item.href : getBankRoute(item.href) ?? BANK_OVERVIEW;
+          const isActive = pathname === href;
 
           return (
             <Link
               key={item.href}
-              href={item.href}
+              href={href}
               onClick={onNavigate}
               aria-current={isActive ? "page" : undefined}
               className={cn(
@@ -180,7 +180,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
       {/* Tenant / Role switcher */}
       <div className="p-3">
-        <TenantSwitcher />
+        <TenantSwitcher onNavigate={onNavigate} />
       </div>
 
       <Separator className="bg-sidebar-border" />
@@ -204,17 +204,40 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const pathname = usePathname();
+  const router = useRouter();
+  const { account, isReady } = useDemoSession();
   const tNav = useTranslations("nav");
   const tPages = useTranslations("pages");
+  const tBanks = useTranslations("common.banks");
+
+  const bankPath = pathname === BANK_OVERVIEW || pathname.startsWith(`${BANK_OVERVIEW}/`);
+  const pagePath = bankPath ? pathname.slice(BANK_OVERVIEW.length) || "/" : pathname;
+  const bankAccount = account.bankId !== null;
+  const needsRedirect = isReady && bankPath !== bankAccount;
+  const previousAccount = React.useRef<string | null>(null);
+
+  React.useEffect(() => {
+    if (!isReady) return;
+    const accountChanged = previousAccount.current !== null && previousAccount.current !== account.id;
+    previousAccount.current = account.id;
+    if (accountChanged) {
+      router.replace(bankAccount ? BANK_OVERVIEW : "/");
+      return;
+    }
+    if (!needsRedirect) return;
+    const correspondingBankRoute = getBankRoute(pathname);
+    router.replace(bankAccount
+      ? `${correspondingBankRoute ?? BANK_OVERVIEW}${correspondingBankRoute ? window.location.search : ""}`
+      : "/");
+  }, [account.id, bankAccount, isReady, needsRedirect, pathname, router]);
 
   const pageTitle = React.useMemo(() => {
-    if (pathname.startsWith("/forecasts")) return tPages("forecasts.title");
-    if (pathname.startsWith("/events")) return tPages("events.title");
-    if (pathname.startsWith("/alerts")) return tPages("alerts.title");
-    if (pathname.startsWith("/audit")) return tPages("audit.title");
-    if (pathname.startsWith("/bank-space")) return tPages("bankSpace.title");
-    return tPages("overview.title");
-  }, [pathname, tPages]);
+    if (pagePath.startsWith("/forecasts")) return tPages("forecasts.title");
+    if (pagePath.startsWith("/events")) return tPages("events.title");
+    if (pagePath.startsWith("/alerts")) return bankPath ? tNav("alerts") : tPages("alerts.title");
+    if (pagePath.startsWith("/audit")) return tPages("audit.title");
+    return tPages(bankPath ? "bankSpace.overviewTitle" : "overview.title");
+  }, [bankPath, pagePath, tNav, tPages]);
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
@@ -255,6 +278,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <h1 className="truncate text-xl font-bold tracking-tight text-foreground sm:text-2xl">
               {pageTitle}
             </h1>
+            {account.bankId && (
+              <span className="shrink-0 border-l border-border pl-3 text-xs font-medium text-muted-foreground sm:text-sm">
+                {tBanks(account.bankId)}
+              </span>
+            )}
           </div>
 
           {/* Right: Language selector */}
@@ -264,7 +292,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="w-full flex-1 px-4 py-5 sm:px-6 lg:px-10">
-          {children}
+          {isReady && !needsRedirect ? (
+            <React.Fragment key={account.id}>{children}</React.Fragment>
+          ) : (
+            <Skeleton className="h-36 w-full" />
+          )}
         </main>
       </div>
     </div>

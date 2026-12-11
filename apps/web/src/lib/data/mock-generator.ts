@@ -145,6 +145,10 @@ function thresholdFor(
   return Math.round(395_000 * scale);
 }
 
+function scopedBank(ctx: DataQueryContext): BankFilter {
+  return ctx.viewerBankId ?? ctx.bankId ?? "all";
+}
+
 function buildEvents(ctx: DataQueryContext): EventItem[] {
   const aadlApproved = isAadlApproved(ctx);
 
@@ -419,6 +423,8 @@ function buildEvents(ctx: DataQueryContext): EventItem[] {
       ctx.approvedEventIds.includes(evt.id) &&
       evt.status === "pending_approval"
     ) {
+      const decision = ctx.customAuditLogs?.find((entry) =>
+        entry.action === "event_approved" && entry.targetEventId === evt.id);
       return {
         ...evt,
         status: "approved" as const,
@@ -428,16 +434,9 @@ function buildEvents(ctx: DataQueryContext): EventItem[] {
           {
             id: `app-${evt.id}`,
             action: "approved" as const,
-            actorEmail: "operator@satim.demo",
-            timestamp: getDemoStepMeta(ctx.demoStep).nowIso,
-            commentKey: "aadlApproved",
-          },
-          {
-            id: `fcu-${evt.id}`,
-            action: "forecast_updated" as const,
-            actorEmail: "system@satim.demo",
-            timestamp: getDemoStepMeta(ctx.demoStep).nowIso,
-            commentKey: "forecastRecalculated",
+            actorEmail: decision?.actorEmail ?? "operator@satim.demo",
+            timestamp: decision?.timestamp ?? getDemoStepMeta(ctx.demoStep).nowIso,
+            commentKey: "declarationApproved",
           },
         ],
       };
@@ -445,26 +444,37 @@ function buildEvents(ctx: DataQueryContext): EventItem[] {
     return evt;
   });
 
-  const bank = ctx.bankId ?? "all";
+  const bank = scopedBank(ctx);
   const channel = ctx.channel ?? "all";
 
-  return combined.filter((evt) => {
-    if (bank !== "all" && evt.bankId !== null && evt.bankId !== bank) {
-      return false;
-    }
-    if (channel !== "all" && !evt.channels.includes(channel)) {
-      return false;
-    }
-    return true;
+  return combined.flatMap((evt) => {
+    if (channel !== "all" && !evt.channels.includes(channel)) return [];
+    if (evt.visibility === "org_private" && (!evt.bankId || evt.bankId !== ctx.viewerBankId)) return [];
+    if (evt.bankId === null || bank === "all" || evt.bankId === bank) return [evt];
+    if (ctx.viewerBankId !== bank || evt.status !== "approved" || evt.visibility !== "global") return [];
+
+    // Peer banks receive the published calendar entry without internal notes or model estimates.
+    return [{
+      ...evt,
+      customDescription: "",
+      bankId: null,
+      createdBy: "",
+      history: [],
+      estimatedLiftPct: 0,
+      liftRangeLowPct: 0,
+      liftRangeHighPct: 0,
+      linkedToPeak: false,
+      sharedOnly: true,
+    }];
   });
 }
 
 function buildDailyTimeline(ctx: DataQueryContext): DailyTimelinePoint[] {
   const channel = ctx.channel ?? "all";
-  const bank = ctx.bankId ?? "all";
+  const bank = scopedBank(ctx);
   const scale = scaleFactor(channel, bank);
   const nowDate = new Date(getDemoStepMeta(ctx.demoStep).nowIso);
-  const aadlOn = isAadlApproved(ctx);
+  const aadlOn = bank !== "bank_b" && isAadlApproved(ctx);
 
   const start = new Date("2026-07-01T00:00:00Z");
   const end = new Date("2027-01-10T00:00:00Z");
@@ -511,7 +521,7 @@ function buildDailyTimeline(ctx: DataQueryContext): DailyTimelinePoint[] {
       eventId = "evt-nov1";
       eventMultiplier = 1.22;
     } else if (isoDate === "2026-12-17") {
-      eventId = "evt-aadl-dec17";
+      eventId = bank === "bank_b" ? undefined : "evt-aadl-dec17";
       if (aadlOn) {
         const channelBoost =
           channel === "internet"
@@ -521,8 +531,7 @@ function buildDailyTimeline(ctx: DataQueryContext): DailyTimelinePoint[] {
               : channel === "all"
                 ? 1.38
                 : 1.14;
-        const bankBoost = bank === "bank_b" ? 1.1 : channelBoost;
-        eventMultiplier = bankBoost;
+        eventMultiplier = channelBoost;
       }
     } else if (isoDate === "2026-12-20") {
       eventId = "evt-payday-dec20";
@@ -595,20 +604,81 @@ function buildDailyTimeline(ctx: DataQueryContext): DailyTimelinePoint[] {
   return points;
 }
 
+function buildHourlyPoints(
+  ctx: DataQueryContext,
+  horizon: ForecastHorizon
+): ForecastPoint[] {
+  const channel = ctx.channel ?? "all";
+  const bank = scopedBank(ctx);
+  const now = Date.parse(getDemoStepMeta(ctx.demoStep).nowIso);
+  const aadlOn = bank !== "bank_b" && isAadlApproved(ctx);
+  const scale = scaleFactor(channel, bank);
+  const pastHours = horizon === "1h" ? 12 : 24;
+  const futureHours = horizon === "7d" ? 168 : horizon === "24h" ? 24 : bank === "all" ? 3 : 1;
+  const hourlyThreshold = thresholdFor(channel, bank, "hourly");
+  const series: ForecastPoint[] = [];
+
+  for (let offset = -pastHours; offset <= futureHours; offset++) {
+    const ts = new Date(now + offset * 3_600_000);
+    const hour = ts.getUTCHours();
+    const isoDate = ts.toISOString().slice(0, 10);
+    const diurnal = 0.38
+      + 0.54 * Math.exp(-Math.pow((hour - 13) / 4.2, 2))
+      + 0.26 * Math.exp(-Math.pow((hour - 20) / 2.6, 2));
+    const base = 395_000 * diurnal * scale;
+    let eventId: string | undefined;
+    let eventMult = 1;
+
+    if (bank !== "bank_b" && isoDate === "2026-12-17" && hour >= 8 && hour <= 20) {
+      eventId = hour === 14 ? "evt-aadl-dec17" : undefined;
+      if (aadlOn) {
+        const bell = Math.exp(-Math.pow((hour - 14) / 3.4, 2));
+        const maxLift = channel === "internet" ? 0.62 : channel === "mobile" ? 0.42 : channel === "all" ? 0.46 : 0.16;
+        eventMult = 1 + maxLift * bell;
+      }
+    } else if (isoDate === "2026-12-20" && hour >= 9 && hour <= 18) {
+      eventId = hour === 12 ? "evt-payday-dec20" : undefined;
+      eventMult = 1.24;
+    }
+
+    const n = noise(offset * 19 + hour * 7 + scale * 100);
+    const forecast = Math.round(base * eventMult * (1 + n * 0.025));
+    const actual = offset <= 0
+      ? Math.round(forecast * (1 + noise(offset * 31 + 3) * 0.038))
+      : undefined;
+    const spread = bank === "all" && horizon === "1h" ? 0.06 : 0.095;
+    const baseline = Math.round(base * (1 + n * 0.05));
+    let threshold = hourlyThreshold;
+    if (bank !== "all" && channel !== "all") {
+      const rule = ctx.thresholdOverrides?.[channel] ?? DEFAULT_THRESHOLDS[channel];
+      // Convert the demo's operator daily limit to the existing hourly calibration.
+      const absoluteCutoff = hourlyThreshold * (rule.absoluteVolume / DEFAULT_THRESHOLDS[channel].absoluteVolume);
+      threshold = Math.round(Math.min(absoluteCutoff, baseline * (1 + rule.surgePct / 100)));
+    }
+
+    series.push({
+      timestamp: ts.toISOString(), actual, forecast,
+      lowerBound: Math.round(forecast * (1 - spread)),
+      upperBound: Math.round(forecast * (1 + spread)),
+      baseline, threshold, eventId,
+      isPeak: bank === "all" ? forecast >= threshold : forecast > threshold,
+    });
+  }
+  return series;
+}
+
 function buildOverviewForecast(
   ctx: DataQueryContext,
   horizon: ForecastHorizon
 ): ForecastResponse {
   const channel = ctx.channel ?? "all";
-  const bank = ctx.bankId ?? "all";
+  const bank = scopedBank(ctx);
   const stepMeta = getDemoStepMeta(ctx.demoStep);
-  const now = new Date(stepMeta.nowIso);
-  const aadlOn = isAadlApproved(ctx);
-  const scale = scaleFactor(channel, bank);
+  const aadlOn = bank !== "bank_b" && isAadlApproved(ctx);
 
-  const series: ForecastPoint[] = [];
+  let series: ForecastPoint[] = [];
 
-  if (horizon === "7d") {
+  if (horizon === "7d" && bank === "all") {
     // 10 days history + 7 days ahead (daily)
     const daily = buildDailyTimeline(ctx);
     const nowDayStr = stepMeta.nowIso.slice(0, 10);
@@ -629,68 +699,7 @@ function buildOverviewForecast(
       });
     }
   } else {
-    // Hourly series: 1h = 12h past + 2h ahead; 24h = 24h past + 24h ahead
-    const pastHours = horizon === "1h" ? 12 : 24;
-    const futureHours = horizon === "1h" ? 3 : 24;
-    const hourlyThreshold = thresholdFor(channel, bank, "hourly");
-
-    for (let offset = -pastHours; offset <= futureHours; offset++) {
-      const ts = new Date(now.getTime() + offset * 3_600_000);
-      const hour = ts.getUTCHours();
-      const isoDate = ts.toISOString().slice(0, 10);
-
-      // Diurnal payment curve calibrated so 24h sum ≈ 6.1M network-wide (≈ 7.1M on AADL surge day)
-      const diurnal =
-        0.38 +
-        0.54 * Math.exp(-Math.pow((hour - 13) / 4.2, 2)) +
-        0.26 * Math.exp(-Math.pow((hour - 20) / 2.6, 2));
-
-      const base = 395_000 * diurnal * scale;
-      let eventId: string | undefined;
-      let eventMult = 1;
-
-      if (isoDate === "2026-12-17" && hour >= 8 && hour <= 20) {
-        eventId = hour === 14 ? "evt-aadl-dec17" : undefined;
-        if (aadlOn) {
-          const bell = Math.exp(-Math.pow((hour - 14) / 3.4, 2));
-          const maxLift =
-            channel === "internet"
-              ? 0.62
-              : channel === "mobile"
-                ? 0.42
-                : channel === "all"
-                  ? 0.46
-                  : 0.16;
-          eventMult = 1 + (bank === "bank_b" ? 0.12 : maxLift) * bell;
-        }
-      } else if (isoDate === "2026-12-20" && hour >= 9 && hour <= 18) {
-        eventId = hour === 12 ? "evt-payday-dec20" : undefined;
-        eventMult = 1.24;
-      }
-
-      const n = noise(offset * 19 + hour * 7 + scale * 100);
-      const forecast = Math.round(base * eventMult * (1 + n * 0.025));
-      const actual =
-        offset <= 0
-          ? Math.round(forecast * (1 + noise(offset * 31 + 3) * 0.038))
-          : undefined;
-      const spread = horizon === "1h" ? 0.06 : 0.095;
-      const lowerBound = Math.round(forecast * (1 - spread));
-      const upperBound = Math.round(forecast * (1 + spread));
-      const isPeak = forecast >= hourlyThreshold;
-
-      series.push({
-        timestamp: ts.toISOString(),
-        actual,
-        forecast,
-        lowerBound,
-        upperBound,
-        baseline: Math.round(base * (1 + n * 0.05)),
-        threshold: hourlyThreshold,
-        isPeak,
-        eventId,
-      });
-    }
+    series = buildHourlyPoints(ctx, horizon);
   }
 
   const futurePoints = series.filter((p) => p.actual === undefined);
@@ -709,9 +718,7 @@ function buildOverviewForecast(
     aadlOn && (ctx.demoStep === "day_m5" || ctx.demoStep === "day_m1" || ctx.demoStep === "event_day")
       ? channel === "internet"
         ? 42.4
-        : bank === "bank_b"
-          ? 11.2
-          : 38.0
+        : 38.0
       : 8.4;
 
   const avgUncertaintyPct = Number(
@@ -793,7 +800,7 @@ function buildAlerts(ctx: DataQueryContext): AlertItem[] {
   const stepOrder = getDemoStepMeta(ctx.demoStep).order;
   const aadlOn = isAadlApproved(ctx);
   const channel = ctx.channel ?? "all";
-  const bank = ctx.bankId ?? "all";
+  const bank = scopedBank(ctx);
 
   const alerts: AlertItem[] = [];
 
@@ -811,7 +818,7 @@ function buildAlerts(ctx: DataQueryContext): AlertItem[] {
     const acked = ctx.acknowledgedAlertIds.includes(id);
     const vol = Math.round(2_240_000 * bankScale);
     const thr = Math.round(internetThrBase * bankScale);
-    if (vol >= thr || 38 >= (ctx.thresholdOverrides?.internet?.surgePct ?? DEFAULT_THRESHOLDS.internet.surgePct)) {
+    if (bank !== "all" || vol >= thr || 38 >= (ctx.thresholdOverrides?.internet?.surgePct ?? DEFAULT_THRESHOLDS.internet.surgePct)) {
       alerts.push({
         id,
         type: "expected_volume_peak",
@@ -841,7 +848,7 @@ function buildAlerts(ctx: DataQueryContext): AlertItem[] {
   const paydayAcked = ctx.acknowledgedAlertIds.includes(paydayId);
   const mobileVol = Math.round(1_420_000 * bankScale);
   const mobileThr = Math.round(mobileThrBase * bankScale);
-  if (mobileVol >= mobileThr || 21 >= (ctx.thresholdOverrides?.mobile?.surgePct ?? DEFAULT_THRESHOLDS.mobile.surgePct)) {
+  if (bank !== "all" || mobileVol >= mobileThr || 21 >= (ctx.thresholdOverrides?.mobile?.surgePct ?? DEFAULT_THRESHOLDS.mobile.surgePct)) {
     alerts.push({
       id: paydayId,
       type: "expected_volume_peak",
@@ -851,7 +858,7 @@ function buildAlerts(ctx: DataQueryContext): AlertItem[] {
       bankId: null,
       eventId: "evt-payday-dec20",
       eventTitleKey: "paydayDec",
-      peakAt: "2026-12-20T11:00:00Z",
+      peakAt: bank === "all" ? "2026-12-20T11:00:00Z" : "2026-12-20T12:00:00Z",
       forecastVolume: mobileVol,
       thresholdValue: mobileThr,
       surgePct: 21,
@@ -867,10 +874,27 @@ function buildAlerts(ctx: DataQueryContext): AlertItem[] {
     });
   }
 
-  return alerts.filter((a) => {
+  const scoped = alerts.filter((a) => {
     if (channel !== "all" && a.channel !== channel) return false;
     if (bank !== "all" && a.bankId !== null && a.bankId !== bank) return false;
     return true;
+  });
+  if (bank === "all") return scoped;
+
+  return scoped.flatMap((alert) => {
+    const peakMs = Date.parse(alert.peakAt);
+    const point = buildHourlyPoints({ ...ctx, channel: alert.channel }, alert.horizon)
+      .find((item) => Date.parse(item.timestamp) === peakMs);
+    if (!point?.isPeak) return [];
+    return [{
+      ...alert,
+      bankId: bank,
+      forecastVolume: point.forecast,
+      thresholdValue: point.threshold,
+      lowerBound: point.lowerBound,
+      upperBound: point.upperBound,
+      surgePct: point.baseline ? Math.round((point.forecast / point.baseline - 1) * 100) : 0,
+    }];
   });
 }
 
@@ -969,12 +993,12 @@ function buildEventImpact(
 ): EventImpactDetail | null {
   const events = buildEvents({ ...ctx, channel: "all" });
   const event = events.find((e) => e.id === eventId);
-  if (!event) return null;
+  if (!event || event.sharedOnly) return null;
 
   const primaryChannel = event.channels[0] ?? "internet";
   const startMs = new Date(event.startAt).getTime();
   const series: ForecastPoint[] = [];
-  const threshold = thresholdFor(primaryChannel, ctx.bankId ?? "all", "hourly");
+  const threshold = thresholdFor(primaryChannel, scopedBank(ctx), "hourly");
 
   // 36-hour window centered around event start (+6h to +18h)
   for (let h = -8; h <= 24; h++) {
@@ -986,7 +1010,7 @@ function buildEventImpact(
       0.22 * Math.exp(-Math.pow((hour - 20) / 2.5, 2));
 
     const baseWithout = Math.round(
-      275_000 * diurnal * CHANNEL_WEIGHTS[primaryChannel] * 2.2
+      275_000 * diurnal * scaleFactor(primaryChannel, scopedBank(ctx)) * 2.2
     );
 
     const inWindow = h >= 0 && h <= 14;
@@ -1136,9 +1160,10 @@ function buildAuditLogs(ctx: DataQueryContext): AuditLogEntry[] {
   ];
 
   const merged = [...(ctx.customAuditLogs ?? []), ...seeded];
-  const bank = ctx.bankId ?? "all";
+  const bank = scopedBank(ctx);
   return merged
     .filter((entry) => {
+      if (entry.afterValue === "org_private" && entry.bankId !== ctx.viewerBankId) return false;
       if (bank !== "all" && entry.bankId !== null && entry.bankId !== bank) {
         return false;
       }

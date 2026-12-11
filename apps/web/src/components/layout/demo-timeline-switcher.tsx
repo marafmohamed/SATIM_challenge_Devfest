@@ -11,6 +11,7 @@ import {
 } from "@heroicons/react/20/solid";
 import { DEMO_STEPS } from "@/lib/data";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
+import { useDemoSession } from "@/components/providers/demo-session-provider";
 import {
   Popover,
   PopoverContent,
@@ -27,6 +28,7 @@ import { cn } from "@/lib/utils";
 export function DemoTimelineSwitcher() {
   const t = useTranslations("demo");
   const tToasts = useTranslations("common.toasts");
+  const { account } = useDemoSession();
   const { demoStep, setDemoStep, stepBack, stepForward, resetDemo } =
     useDemoReplay();
   const [open, setOpen] = React.useState(false);
@@ -129,7 +131,7 @@ export function DemoTimelineSwitcher() {
           })}
         </div>
 
-        <div className="mt-2 border-t border-sidebar-border pt-2">
+        {account.role === "OPERATOR" && <div className="mt-2 border-t border-sidebar-border pt-2">
           <Button
             type="button"
             variant="ghost"
@@ -144,7 +146,7 @@ export function DemoTimelineSwitcher() {
             <ArrowPathIcon className="size-3.5" />
             {t("reset")}
           </Button>
-        </div>
+        </div>}
       </PopoverContent>
     </Popover>
   );

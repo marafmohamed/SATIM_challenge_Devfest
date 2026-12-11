@@ -668,7 +668,7 @@ export function ForecastChart({
               smooth: 0.22,
               showSymbol: false,
               symbolSize: 6,
-              triggerLineEvent: true,
+              triggerEvent: true,
               ...focusBlur,
               lineStyle: {
                 color: compareWithoutEvent ? SATIM_RED : FORECAST_BLUE,
@@ -722,7 +722,7 @@ export function ForecastChart({
         data: withoutEventData,
         smooth: 0.22,
         showSymbol: false,
-        triggerLineEvent: true,
+        triggerEvent: true,
         ...focusBlur,
         lineStyle: {
           color: FORECAST_BLUE,
@@ -740,7 +740,7 @@ export function ForecastChart({
         smooth: 0.22,
         showSymbol: false,
         symbolSize: 6,
-        triggerLineEvent: true,
+        triggerEvent: true,
         ...focusBlur,
         lineStyle: {
           color: INK,
@@ -765,7 +765,7 @@ export function ForecastChart({
         data: baselineData,
         smooth: 0.22,
         showSymbol: false,
-        triggerLineEvent: true,
+        triggerEvent: true,
         ...focusBlur,
         lineStyle: {
           color: WARN_AMBER,

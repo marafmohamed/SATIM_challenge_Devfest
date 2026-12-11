@@ -24,6 +24,8 @@ import { CategoryIcon } from "@/components/console/icons";
 import { ConfidenceMark } from "@/components/console/status-badges";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { paymentDate } from "@/lib/payment-time";
+import { EventRow } from "@/components/console/event-row";
 
 interface EventsCalendarProps {
   events: EventItem[];
@@ -32,12 +34,15 @@ interface EventsCalendarProps {
   onSelectEvent: (eventId: string) => void;
   toolbarFilters?: React.ReactNode;
   className?: string;
+  mobileAgenda?: boolean;
 }
 
 const DAY_MS = 86_400_000;
 
 function exclusiveCalendarEnd(endAt: string) {
-  return new Date(Math.ceil(Date.parse(endAt) / DAY_MS) * DAY_MS)
+  const localMidnight = Date.parse(`${paymentDate(endAt)}T00:00:00+01:00`);
+  if (Date.parse(endAt) === localMidnight) return paymentDate(endAt);
+  return new Date(localMidnight + DAY_MS + 3_600_000)
     .toISOString()
     .slice(0, 10);
 }
@@ -49,14 +54,17 @@ export function EventsCalendar({
   onSelectEvent,
   toolbarFilters,
   className,
+  mobileAgenda = false,
 }: EventsCalendarProps) {
   const locale = useLocale();
   const format = useFormatter();
   const t = useTranslations("pages.events.calendar");
   const tEvents = useTranslations("eventsData");
   const calendar = React.useRef<CalendarRef>(null);
-  const [month, setMonth] = React.useState(nowIso.slice(0, 10));
-  const demoMonth = nowIso.slice(0, 7);
+  const today = paymentDate(nowIso);
+  const [month, setMonth] = React.useState(today);
+  const demoMonth = today.slice(0, 7);
+  const tBank = useTranslations("pages.bankSpace");
 
   // Map YYYY-MM-DD -> load tier so day cells subtly act as a volume load map
   const loadByDate = React.useMemo(() => {
@@ -77,12 +85,19 @@ export function EventsCalendar({
       .map((evt) => ({
         id: evt.id,
         title: resolveEventTitle(evt, tEvents),
-        start: evt.startAt.slice(0, 10),
+        start: paymentDate(evt.startAt),
         end: exclusiveCalendarEnd(evt.endAt),
         allDay: true,
         extendedProps: { item: evt },
       }));
   }, [events, tEvents]);
+
+  const monthKey = month.slice(0, 7);
+  const visibleAgenda = mobileAgenda ? events
+    .filter((event) => event.status !== "rejected"
+      && paymentDate(event.startAt).slice(0, 7) <= monthKey
+      && exclusiveCalendarEnd(event.endAt) > `${monthKey}-01`)
+    .sort((a, b) => a.startAt.localeCompare(b.startAt)) : [];
 
   function renderEventContent(arg: EventDisplayInfo) {
     const evt = arg.event.extendedProps.item as EventItem | undefined;
@@ -147,20 +162,23 @@ export function EventsCalendar({
 
   return (
     <section className={cn("satim-calendar flex min-w-0 flex-col gap-2.5", className)}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-3">
+      <div className={cn("flex flex-wrap items-center justify-between gap-2", mobileAgenda && "max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto]")}>
+        <div className={cn("flex flex-wrap items-center gap-3", mobileAgenda && "max-sm:contents")}>
           <h2 aria-live="polite" className="text-lg font-semibold tracking-tight first-letter:uppercase sm:text-xl">
             {format.dateTime(new Date(`${month}T12:00:00Z`), { month: "long", year: "numeric", timeZone: "UTC" })}
           </h2>
-          {toolbarFilters}
+          <div className={cn(mobileAgenda && "max-sm:col-span-2 max-sm:row-start-2")}>
+            {toolbarFilters}
+          </div>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className={cn("flex items-center gap-1.5", mobileAgenda && "max-sm:col-start-2 max-sm:row-start-1")}>
           <Button
             type="button"
             variant="outline"
             size="sm"
+            className={cn(mobileAgenda && monthKey === demoMonth && "max-sm:hidden")}
             disabled={month.slice(0, 7) === demoMonth}
-            onClick={() => calendar.current?.getApi().gotoDate(nowIso.slice(0, 10))}
+            onClick={() => calendar.current?.getApi().gotoDate(today)}
           >
             {t("currentMonth")}
           </Button>
@@ -172,12 +190,13 @@ export function EventsCalendar({
           </Button>
         </div>
       </div>
-      <FullCalendar
+      <div className={cn("min-w-0", mobileAgenda && "hidden sm:block")}>
+        <FullCalendar
         ref={calendar}
         plugins={[monarchTheme, dayGridPlugin]}
         initialView="dayGridMonth"
-        initialDate={nowIso.slice(0, 10)}
-        now={nowIso}
+        initialDate={today}
+        now={today}
         timeZone="UTC"
         locale={locale === "fr" ? frenchLocale : "en"}
         firstDay={locale === "fr" ? 1 : 0}
@@ -209,10 +228,22 @@ export function EventsCalendar({
           if (tier === "med") return "satim-day-load-med";
           return "";
         }}
-      />
+        />
+      </div>
+
+      {mobileAgenda && (
+        <div className="divide-y divide-border rounded-lg border border-border bg-card sm:hidden">
+          {visibleAgenda.map((event) => (
+            <EventRow key={event.id} event={event} onSelect={() => onSelectEvent(event.id)} />
+          ))}
+          {visibleAgenda.length === 0 && (
+            <p className="p-6 text-sm text-muted-foreground">{tBank("emptyMonth")}</p>
+          )}
+        </div>
+      )}
 
       {/* Quiet single-line calendar legend */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground", mobileAgenda && "hidden sm:flex")}>
         <span className="inline-flex items-center gap-1.5">
           <span className="size-2 rounded-full bg-brand-primary" />
           {t("legendPeak")}

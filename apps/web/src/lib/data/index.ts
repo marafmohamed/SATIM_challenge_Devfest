@@ -1,5 +1,5 @@
 import { mockDataSource } from "./mock-generator";
-import type { ConsoleDataSource, EventItem } from "./types";
+import type { AlertItem, ConsoleDataSource, EventItem } from "./types";
 
 /**
  * Decoupled data source switch.
@@ -7,6 +7,10 @@ import type { ConsoleDataSource, EventItem } from "./types";
  * Later, swap in `apiDataSource` when NEXT_PUBLIC_DATA_SOURCE=api without changing page components.
  */
 export const dataSource: ConsoleDataSource = mockDataSource;
+
+export function isActiveAlert(alert: AlertItem, nowIso?: string) {
+  return alert.status === "active" && (!nowIso || Date.parse(alert.peakAt) + 3_600_000 > Date.parse(nowIso));
+}
 
 export function resolveEventTitle(
   event: EventItem,

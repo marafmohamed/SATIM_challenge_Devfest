@@ -6,6 +6,7 @@ import {
   DEMO_STEPS,
   dataSource,
   getDemoStepMeta,
+  isActiveAlert,
   type AuditLogEntry,
   type ChannelId,
   type DataQueryContext,
@@ -187,7 +188,8 @@ export function DemoReplayProvider({
       acknowledgedAlertIds,
       thresholdOverrides,
       customAuditLogs,
-      bankId: (account.bankId as "bank_a" | "bank_b" | null) ?? "all",
+      bankId: account.bankId ?? "all",
+      viewerBankId: account.bankId,
     }),
     [
       demoStep,
@@ -203,12 +205,14 @@ export function DemoReplayProvider({
 
   const approveEvent = React.useCallback(
     (eventId: string) => {
+      if (account.role !== "OPERATOR") return;
       const currentEvents = dataSource.getEvents({
         ...queryContext,
         bankId: "all",
         channel: "all",
       });
       const target = currentEvents.find((e) => e.id === eventId);
+      if (target?.status !== "pending_approval") return;
 
       setApprovedEventIds((prev) =>
         prev.includes(eventId) ? prev : [...prev, eventId]
@@ -226,12 +230,13 @@ export function DemoReplayProvider({
           actorEmail: account.email,
           actorRole: account.role,
           action: "event_approved",
+          targetEventId: eventId,
           targetLabel: target?.customTitle ?? target?.titleKey ?? eventId,
           targetKey: target?.customTitle ? undefined : target?.titleKey,
           bankId: target?.bankId ?? null,
           beforeValue: "pending_approval",
           afterValue: "approved",
-          commentKey: "aadlApproved",
+          commentKey: eventId === "evt-aadl-dec17" ? "aadlApproved" : "declarationApproved",
         },
         ...prev,
       ]);
@@ -241,12 +246,14 @@ export function DemoReplayProvider({
 
   const rejectEvent = React.useCallback(
     (eventId: string, comment: string) => {
+      if (account.role !== "OPERATOR") return;
       const currentEvents = dataSource.getEvents({
         ...queryContext,
         bankId: "all",
         channel: "all",
       });
       const target = currentEvents.find((e) => e.id === eventId);
+      if (target?.status !== "pending_approval" || !comment.trim()) return;
       const nowIso = new Date().toISOString();
 
       setRejectedEvents((prev) => ({
@@ -280,6 +287,7 @@ export function DemoReplayProvider({
 
   const createEvent = React.useCallback(
     (input: CreateEventInput): EventItem => {
+      if (account.role === "BANK_USER") throw new Error("Event declaration requires a write role");
       const isOperator = account.role === "OPERATOR";
       const nowIso = new Date().toISOString();
       const liftMap: Record<EventImpact, { est: number; low: number; high: number }> = {
@@ -295,7 +303,7 @@ export function DemoReplayProvider({
           : "pending_approval";
 
       const created: EventItem = {
-        id: `evt-custom-${Date.now()}`,
+        id: `evt-custom-${crypto.randomUUID()}`,
         titleKey: "",
         descriptionKey: "",
         customTitle: input.title.trim(),
@@ -308,9 +316,7 @@ export function DemoReplayProvider({
         confidence: input.confidence,
         visibility: input.visibility,
         status,
-        bankId: isOperator
-          ? null
-          : ((account.bankId as "bank_a" | "bank_b") ?? "bank_a"),
+        bankId: account.bankId,
         createdBy: account.email,
         estimatedLiftPct: lift.est,
         liftRangeLowPct: lift.low,
@@ -351,12 +357,14 @@ export function DemoReplayProvider({
 
   const acknowledgeAlert = React.useCallback(
     (alertId: string) => {
+      if (account.role !== "OPERATOR") return;
       const currentAlerts = dataSource.getAlerts({
         ...queryContext,
         bankId: "all",
         channel: "all",
       });
       const target = currentAlerts.find((a) => a.id === alertId);
+      if (target?.status !== "active") return;
 
       setAcknowledgedAlertIds((prev) =>
         prev.includes(alertId) ? prev : [...prev, alertId]
@@ -383,6 +391,7 @@ export function DemoReplayProvider({
 
   const updateThreshold = React.useCallback(
     (channel: ChannelId, absoluteVolume: number, surgePct: number) => {
+      if (account.role !== "OPERATOR") return;
       const current = dataSource
         .getThresholds(queryContext)
         .find((t) => t.channel === channel);
@@ -419,6 +428,7 @@ export function DemoReplayProvider({
   );
 
   const resetDemo = React.useCallback(() => {
+    if (account.role !== "OPERATOR") return;
     setDemoStepState("day_m7");
     setApprovedEventIds([]);
     setRejectedEvents({});
@@ -426,12 +436,13 @@ export function DemoReplayProvider({
     setAcknowledgedAlertIds([]);
     setThresholdOverrides({});
     setCustomAuditLogs([]);
-  }, []);
+  }, [account.role]);
 
   const liveCounts = React.useMemo(() => {
     const events = dataSource.getEvents(queryContext);
     const alerts = dataSource.getAlerts(queryContext);
-    const activeAlerts = alerts.filter((a) => a.status === "active");
+    const bankNow = account.bankId ? getDemoStepMeta(queryContext.demoStep).nowIso : undefined;
+    const activeAlerts = alerts.filter((alert) => isActiveAlert(alert, bankNow));
     return {
       pendingApprovalsCount: events.filter(
         (e) => e.status === "pending_approval"
@@ -439,7 +450,7 @@ export function DemoReplayProvider({
       activeAlertsCount: activeAlerts.length,
       hasHighAlert: activeAlerts.some((a) => a.severity === "high"),
     };
-  }, [queryContext]);
+  }, [account.bankId, queryContext]);
 
   const value = React.useMemo<DemoReplayContextValue>(
     () => ({
@@ -475,9 +486,6 @@ export function DemoReplayProvider({
       liveCounts,
     ]
   );
-
-  // Keep unused import clean if needed
-  void getDemoStepMeta;
 
   return (
     <DemoReplayContext.Provider value={value}>

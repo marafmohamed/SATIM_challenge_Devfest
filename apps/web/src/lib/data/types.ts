@@ -67,6 +67,7 @@ export interface EventItem {
   liftRangeHighPct: number;
   linkedToPeak: boolean;
   history: EventHistoryEntry[];
+  sharedOnly?: boolean;
 }
 
 export interface ForecastPoint {
@@ -211,6 +212,7 @@ export interface AuditLogEntry {
   actorRole: "OPERATOR" | "BANK_ADMIN" | "BANK_USER" | "SYSTEM";
   action: AuditActionType;
   targetLabel: string;
+  targetEventId?: string;
   targetKey?: string;
   targetChannel?: ChannelId;
   bankId: "bank_a" | "bank_b" | null;
@@ -242,6 +244,7 @@ export interface DataQueryContext {
   thresholdOverrides?: Partial<Record<ChannelId, ThresholdOverride>>;
   customAuditLogs?: AuditLogEntry[];
   bankId?: BankFilter;
+  viewerBankId?: Exclude<BankFilter, "all"> | null;
   channel?: ChannelFilter;
 }
 

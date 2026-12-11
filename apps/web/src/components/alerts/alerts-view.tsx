@@ -5,8 +5,13 @@ import { CheckCircleIcon } from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Link } from "@/i18n/navigation";
+import { BANK_PAGE_ROUTES } from "@/lib/bank-routes";
+import { PAYMENT_TIME_ZONE } from "@/lib/payment-time";
 import {
   dataSource,
+  getDemoStepMeta,
+  isActiveAlert,
+  resolveEventTitle,
   type AlertItem,
   type AlertSeverity,
   type ChannelFilter,
@@ -45,6 +50,7 @@ import { EventSheet } from "@/components/console/event-sheet";
 import { ChannelIcon } from "@/components/console/icons";
 import { SeverityDot } from "@/components/console/status-badges";
 import { ThresholdBar } from "@/components/console/threshold-bar";
+import { ExpandableText } from "@/components/console/expandable-text";
 import { cn } from "@/lib/utils";
 
 const PRIORITY: Record<AlertSeverity, number> = { high: 0, medium: 1, low: 2 };
@@ -69,11 +75,13 @@ export function AlertsView() {
   const common = useTranslations("common");
   const content = useTranslations("alertsData");
   const eventsCopy = useTranslations("eventsData");
+  const tBank = useTranslations("pages.bankSpace");
   const format = useFormatter();
 
   const { account } = useDemoSession();
   const { queryContext, acknowledgeAlert, updateThreshold } = useDemoReplay();
   const isOperator = account.role === "OPERATOR";
+  const bankNow = !isOperator ? getDemoStepMeta(queryContext.demoStep).nowIso : undefined;
 
   const [activeTab, setActiveTab] = React.useState<
     "active" | "acknowledged" | "thresholds"
@@ -134,12 +142,12 @@ export function AlertsView() {
   );
 
   const activeAlerts = React.useMemo(
-    () => allAlerts.filter((a) => a.status === "active"),
-    [allAlerts]
+    () => allAlerts.filter((alert) => isActiveAlert(alert, bankNow)),
+    [allAlerts, bankNow]
   );
   const ackedAlerts = React.useMemo(
-    () => allAlerts.filter((a) => a.status === "acknowledged"),
-    [allAlerts]
+    () => allAlerts.filter((alert) => !isActiveAlert(alert, bankNow)),
+    [allAlerts, bankNow]
   );
 
   const filteredActive = React.useMemo(
@@ -193,8 +201,10 @@ export function AlertsView() {
   }
 
   function renderAlertCard(alert: AlertItem) {
-    const isAck = alert.status === "acknowledged";
+    const isAck = !isActiveAlert(alert, bankNow);
     const isHigh = !isAck && alert.severity === "high";
+    const event = allEvents.find((item) => item.id === alert.eventId);
+    const forecastsHref = isOperator ? "/forecasts" : BANK_PAGE_ROUTES["/forecasts"];
     const overPct = Math.round(
       ((alert.forecastVolume - alert.thresholdValue) /
         Math.max(1, alert.thresholdValue)) *
@@ -204,8 +214,9 @@ export function AlertsView() {
     return (
       <article
         key={alert.id}
+        id={alert.id}
         className={cn(
-          "flex flex-col gap-3.5 rounded-xl border bg-card p-5 transition-colors",
+          "flex scroll-mt-20 flex-col gap-3.5 rounded-xl border bg-card p-4 transition-colors sm:p-5",
           isHigh ? "border-brand-primary/30" : "border-border",
           isAck && "opacity-80"
         )}
@@ -217,6 +228,7 @@ export function AlertsView() {
               severity={alert.severity}
               pulse={isHigh}
             />
+            {!isOperator && <span className="text-xs font-medium text-muted-foreground">{t("priorityLevel", { level: alert.severity })}</span>}
             <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
               <ChannelIcon
                 channel={alert.channel}
@@ -227,14 +239,19 @@ export function AlertsView() {
               />
               {common(`channels.${alert.channel}`)}
             </span>
-            <span className="text-muted-foreground">·</span>
-            <button
-              type="button"
-              onClick={() => setSelectedEventId(alert.eventId)}
-              className="text-sm font-semibold text-foreground underline decoration-border underline-offset-4 transition-colors hover:decoration-foreground"
-            >
-              {eventsCopy(alert.eventTitleKey)}
-            </button>
+            {event && (
+              <>
+                <span aria-hidden="true" className="text-muted-foreground">·</span>
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setSelectedEventId(event.id)}
+                  className="rounded-sm text-left text-sm font-semibold text-foreground underline decoration-border underline-offset-4 transition-colors hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  {resolveEventTitle(event, eventsCopy)}
+                </button>
+              </>
+            )}
             <span
               className={cn(
                 "rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums",
@@ -243,7 +260,7 @@ export function AlertsView() {
                   : "bg-amber-50 text-status-warn"
               )}
             >
-              +{overPct}% · {common("status.expectedPeak")}
+              {isOperator && overPct > 0 && `+${overPct}% · `}{common("status.expectedPeak")}
             </span>
           </div>
 
@@ -259,7 +276,7 @@ export function AlertsView() {
                 month: "short",
                 hour: "2-digit",
                 minute: "2-digit",
-                timeZone: "UTC",
+                timeZone: PAYMENT_TIME_ZONE,
               })}
             </time>
           </div>
@@ -273,8 +290,15 @@ export function AlertsView() {
           upperBound={alert.upperBound}
         />
 
+        {!isOperator && event && (
+          <ExpandableText
+            text={tBank("alertReason", { event: resolveEventTitle(event, eventsCopy) })}
+            className="text-xs text-muted-foreground"
+          />
+        )}
+
         {/* Layer 3: Single crisp verification action + direct decision CTAs */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
+        <div className="flex flex-col gap-3 border-t border-border/70 pt-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium text-foreground">
               {content(alert.suggestedActionKey)}
@@ -288,7 +312,7 @@ export function AlertsView() {
                     month: "short",
                     hour: "2-digit",
                     minute: "2-digit",
-                    timeZone: "UTC",
+                    timeZone: PAYMENT_TIME_ZONE,
                   }),
                 })}
               </p>
@@ -298,9 +322,9 @@ export function AlertsView() {
           <div className="flex shrink-0 items-center gap-2">
             <Button asChild variant="outline" size="sm">
               <Link
-                href={`/forecasts?channel=${alert.channel}&horizon=${alert.horizon}&focus=${encodeURIComponent(alert.peakAt)}`}
+                href={`${forecastsHref}?channel=${alert.channel}&horizon=${alert.horizon}&focus=${encodeURIComponent(alert.peakAt)}`}
               >
-                {common("actions.inspectPeak")}
+                {isOperator ? common("actions.inspectPeak") : common("actions.viewForecast")}
               </Link>
             </Button>
             {!isAck && isOperator && (
@@ -341,7 +365,7 @@ export function AlertsView() {
               )}
             </TabsTrigger>
             <TabsTrigger value="acknowledged">
-              <span>{t("tabs.acknowledged")}</span>
+              <span>{isOperator ? t("tabs.acknowledged") : tBank("recentAlerts")}</span>
               {ackedAlerts.length > 0 && (
                 <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground tabular-nums">
                   {ackedAlerts.length}
@@ -430,8 +454,8 @@ export function AlertsView() {
                   <EmptyMedia variant="icon">
                     <CheckCircleIcon className="size-6 text-status-ok" />
                   </EmptyMedia>
-                  <EmptyTitle>{t("emptyActive")}</EmptyTitle>
-                  <EmptyDescription>{t("emptyActiveDesc")}</EmptyDescription>
+                  <EmptyTitle>{activeAlerts.length ? t("empty") : t("emptyActive")}</EmptyTitle>
+                  {!activeAlerts.length && <EmptyDescription>{t("emptyActiveDesc")}</EmptyDescription>}
                 </EmptyHeader>
               </Empty>
             </div>
@@ -447,7 +471,7 @@ export function AlertsView() {
         >
           {filteredAcked.length === 0 ? (
             <div className="rounded-xl border border-border bg-card px-6 py-10 text-center text-sm text-muted-foreground">
-              {t("emptyAck")}
+              {ackedAlerts.length ? t("empty") : isOperator ? t("emptyAck") : tBank("emptyRecentAlerts")}
             </div>
           ) : (
             filteredAcked.map(renderAlertCard)

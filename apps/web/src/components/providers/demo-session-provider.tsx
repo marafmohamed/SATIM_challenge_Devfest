@@ -11,6 +11,7 @@ interface DemoSessionContextValue {
   account: DemoAccount;
   token: string | null;
   apiConnected: boolean;
+  isReady: boolean;
   isSwitching: boolean;
   switchAccount: (email: string) => Promise<void>;
 }
@@ -30,6 +31,7 @@ export function DemoSessionProvider({
   const [token, setToken] = React.useState<string | null>(null);
   const [apiConnected, setApiConnected] = React.useState(false);
   const [isSwitching, setIsSwitching] = React.useState(false);
+  const [isReady, setIsReady] = React.useState(false);
 
   const authenticate = React.useCallback(async (target: DemoAccount) => {
     setIsSwitching(true);
@@ -78,6 +80,7 @@ export function DemoSessionProvider({
     const initial =
       DEMO_ACCOUNTS.find((a) => a.email === savedEmail) ?? DEMO_ACCOUNTS[0];
     void authenticate(initial);
+    setIsReady(true);
   }, [authenticate]);
 
   const switchAccount = React.useCallback(
@@ -94,10 +97,11 @@ export function DemoSessionProvider({
       account,
       token,
       apiConnected,
+      isReady,
       isSwitching,
       switchAccount,
     }),
-    [account, token, apiConnected, isSwitching, switchAccount]
+    [account, token, apiConnected, isReady, isSwitching, switchAccount]
   );
 
   return (

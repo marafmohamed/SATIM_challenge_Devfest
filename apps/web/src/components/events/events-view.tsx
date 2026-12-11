@@ -13,6 +13,7 @@ import {
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { useRouter } from "@/i18n/navigation";
+import { cn } from "@/lib/utils";
 import { flexRender, type SortingState } from "@tanstack/react-table";
 import {
   getCoreRowModel,
@@ -26,6 +27,7 @@ import {
   resolveEventDescription,
   resolveEventTitle,
   type BankFilter,
+  type ChannelFilter,
   type EventCategory,
   type EventItem,
   type EventStatus,
@@ -53,6 +55,7 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -81,15 +84,18 @@ import {
 } from "@/components/console/status-badges";
 import { EventsCalendar } from "./events-calendar";
 import { NewEventSheet } from "./new-event-sheet";
+import { EventRow } from "@/components/console/event-row";
 
 const CATEGORIES: Array<"all" | EventCategory> = [
   "all",
   "housing_deadline",
   "payday",
+  "ramadan",
   "football_match",
   "school_start",
   "eid",
   "national_holiday",
+  "ticket_drop",
   "other",
 ];
 
@@ -101,10 +107,21 @@ const STATUSES: Array<"all" | EventStatus> = [
   "org_private",
 ];
 
-export function EventsView({ showPending }: { showPending: boolean }) {
+const CHANNELS: ChannelFilter[] = ["all", "internet", "mobile", "cards", "pos", "atm"];
+
+function latestUpdate(event: EventItem) {
+  return event.history.reduce((latest, item) =>
+    item.timestamp > latest ? item.timestamp : latest, "");
+}
+
+export function EventsView({ showPending, selectedEventId }: {
+  showPending: boolean;
+  selectedEventId?: string;
+}) {
   const t = useTranslations("pages.events");
   const tCommon = useTranslations("common");
   const tEvents = useTranslations("eventsData");
+  const tBank = useTranslations("pages.bankSpace");
   const format = useFormatter();
   const router = useRouter();
 
@@ -116,19 +133,21 @@ export function EventsView({ showPending }: { showPending: boolean }) {
 
   const [activeTab, setActiveTab] = React.useState<
     "calendar" | "list" | "approvals"
-  >(showPending && isOperator ? "approvals" : "calendar");
+  >(showPending ? (isOperator ? "approvals" : "list") : "calendar");
   const [categoryFilter, setCategoryFilter] = React.useState<
     "all" | EventCategory
   >("all");
   const [bankFilter, setBankFilter] = React.useState<BankFilter>("all");
   const [statusFilter, setStatusFilter] = React.useState<"all" | EventStatus>(
-    "all"
+    showPending && !isOperator ? "pending_approval" : "all"
   );
+  const [channelFilter, setChannelFilter] = React.useState<ChannelFilter>("all");
+  const [calendarScope, setCalendarScope] = React.useState("all");
   const [searchQuery, setSearchQuery] = React.useState("");
   const [sorting, setSorting] = React.useState<SortingState>([
-    { id: "startAt", desc: true },
+    { id: isOperator ? "startAt" : "updatedAt", desc: true },
   ]);
-  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [selectedId, setSelectedId] = React.useState<string | null>(selectedEventId ?? null);
   const [newSheetOpen, setNewSheetOpen] = React.useState(false);
 
   // Reject dialog state
@@ -137,7 +156,7 @@ export function EventsView({ showPending }: { showPending: boolean }) {
 
   const effectiveBank: BankFilter = isOperator
     ? bankFilter
-    : ((account.bankId as BankFilter) ?? "bank_a");
+    : queryContext.bankId ?? "all";
 
   const scopedCtx = React.useMemo(
     () => ({
@@ -161,13 +180,20 @@ export function EventsView({ showPending }: { showPending: boolean }) {
   const filteredEvents = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return allEvents.filter((evt) => {
+      if (!isOperator && activeTab === "list" && evt.bankId !== account.bankId) {
+        return false;
+      }
+      if (!isOperator && activeTab === "calendar" && calendarScope !== "all") {
+        if ((calendarScope === "own") !== (evt.bankId === account.bankId)) return false;
+      }
+      if (channelFilter !== "all" && !evt.channels.includes(channelFilter)) return false;
       if (categoryFilter !== "all" && evt.category !== categoryFilter) {
         return false;
       }
-      if (statusFilter !== "all" && evt.status !== statusFilter) {
+      if ((isOperator || activeTab === "list") && statusFilter !== "all" && evt.status !== statusFilter) {
         return false;
       }
-      if (q) {
+      if (q && (activeTab === "list" || isOperator)) {
         const title = resolveEventTitle(evt, tEvents).toLowerCase();
         const desc = resolveEventDescription(evt, tEvents).toLowerCase();
         const cat = tCommon(`categories.${evt.category}`).toLowerCase();
@@ -183,7 +209,7 @@ export function EventsView({ showPending }: { showPending: boolean }) {
       }
       return true;
     });
-  }, [allEvents, categoryFilter, statusFilter, searchQuery, tEvents, tCommon]);
+  }, [account.bankId, activeTab, allEvents, calendarScope, categoryFilter, channelFilter, isOperator, statusFilter, searchQuery, tEvents, tCommon]);
 
   const pendingEvents = React.useMemo(
     () =>
@@ -229,7 +255,7 @@ export function EventsView({ showPending }: { showPending: boolean }) {
             {format.dateTimeRange(
               new Date(row.original.startAt),
               new Date(row.original.endAt),
-              { day: "numeric", month: "short", timeZone: "UTC" }
+              { day: "numeric", month: "short", timeZone: "Africa/Algiers" }
             )}
           </span>
         ),
@@ -285,18 +311,53 @@ export function EventsView({ showPending }: { showPending: boolean }) {
           </div>
         ),
       },
+      {
+        id: "updatedAt",
+        accessorFn: latestUpdate,
+        header: tBank("lastUpdated"),
+        cell: ({ row }) => {
+          const timestamp = latestUpdate(row.original);
+          return timestamp ? (
+            <time dateTime={timestamp} className="text-xs text-muted-foreground tabular-nums">
+              {format.dateTime(new Date(timestamp), { day: "numeric", month: "short", timeZone: "Africa/Algiers" })}
+            </time>
+          ) : "—";
+        },
+      },
     ],
-    [t, tCommon, tEvents, format]
+    [t, tBank, tCommon, tEvents, format]
   );
 
   const table = useLegacyTable({
     data: filteredEvents,
     columns,
-    state: { sorting },
+    state: {
+      sorting,
+      columnVisibility: {
+        updatedAt: !isOperator,
+        bankId: isOperator,
+        estimatedLiftPct: isOperator,
+      },
+    },
     onSortingChange: setSorting,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
   });
+
+  const bankChannelFilter = !isOperator && (
+    <Select value={channelFilter} onValueChange={(value) => setChannelFilter(value as ChannelFilter)}>
+      <SelectTrigger aria-label={t("table.channels")} size="sm">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          {CHANNELS.map((channel) => (
+            <SelectItem key={channel} value={channel}>{tCommon(`channels.${channel}`)}</SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  );
 
   function handleConfirmReject() {
     if (!rejectTarget || !rejectComment.trim()) return;
@@ -318,7 +379,7 @@ export function EventsView({ showPending }: { showPending: boolean }) {
         <div className="-mx-4 -mt-5 flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
           <TabsList className="max-w-full">
             <TabsTrigger value="calendar">{t("tabs.calendar")}</TabsTrigger>
-            <TabsTrigger value="list">{t("tabs.list")}</TabsTrigger>
+            <TabsTrigger value="list">{isOperator ? t("tabs.list") : tBank("declarations")}</TabsTrigger>
             {isOperator && (
               <TabsTrigger value="approvals">
                 <span>{t("tabs.approvals")}</span>
@@ -338,10 +399,16 @@ export function EventsView({ showPending }: { showPending: boolean }) {
               onClick={() => setNewSheetOpen(true)}
             >
               <PlusIcon className="size-4" />
-              {t("newEvent")}
+              {isOperator ? t("newEvent") : tBank("declareEvent")}
             </Button>
           )}
         </div>
+
+        {selectedEventId && !allEvents.some((event) => event.id === selectedEventId) && (
+          <p role="status" className="rounded-lg border border-border bg-card px-3 py-2.5 text-sm text-muted-foreground">
+            {tBank("eventUnavailable")}
+          </p>
+        )}
 
         {/* Filters for List tab (Calendar tab places its filters inline in the month toolbar) */}
         {activeTab === "list" && (
@@ -349,6 +416,7 @@ export function EventsView({ showPending }: { showPending: boolean }) {
             <div className="relative w-full sm:w-64">
               <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
+                aria-label={t("searchPlaceholder")}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t("searchPlaceholder")}
@@ -379,6 +447,7 @@ export function EventsView({ showPending }: { showPending: boolean }) {
             {isOperator && (
               <BankCombobox value={bankFilter} onChange={setBankFilter} />
             )}
+            {bankChannelFilter}
 
             <Select
               value={statusFilter}
@@ -407,6 +476,7 @@ export function EventsView({ showPending }: { showPending: boolean }) {
           <EventsCalendar
             events={filteredEvents}
             timeline={timeline}
+            mobileAgenda={!isOperator}
             nowIso={getDemoStepMeta(queryContext.demoStep).nowIso}
             onSelectEvent={(id) => setSelectedId(id)}
             toolbarFilters={
@@ -438,6 +508,21 @@ export function EventsView({ showPending }: { showPending: boolean }) {
                     className="h-8"
                   />
                 )}
+                {bankChannelFilter}
+                {!isOperator && (
+                  <Select value={calendarScope} onValueChange={setCalendarScope}>
+                    <SelectTrigger aria-label={t("table.scope")} size="sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem value="all">{tBank("allEvents")}</SelectItem>
+                        <SelectItem value="own">{tBank("declarations")}</SelectItem>
+                        <SelectItem value="shared">{tBank("sharedCalendar")}</SelectItem>
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                )}
               </div>
             }
           />
@@ -445,7 +530,17 @@ export function EventsView({ showPending }: { showPending: boolean }) {
 
         {/* TAB 2: SORTABLE LIST TABLE */}
         <TabsContent value="list" className="mt-0">
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
+          {!isOperator && (
+            <div className="divide-y divide-border rounded-lg border border-border bg-card sm:hidden">
+              {table.getRowModel().rows.map(({ original }) => (
+                <EventRow key={original.id} event={original} onSelect={() => setSelectedId(original.id)} />
+              ))}
+              {filteredEvents.length === 0 && (
+                <p className="p-6 text-center text-sm text-muted-foreground">{t("empty")}</p>
+              )}
+            </div>
+          )}
+          <div className={cn("overflow-hidden rounded-xl border border-border bg-card", !isOperator && "hidden sm:block")}>
             <Table aria-label={t("title")}>
               <TableHeader>
                 {table.getHeaderGroups().map((hg) => (
@@ -487,7 +582,7 @@ export function EventsView({ showPending }: { showPending: boolean }) {
                 {table.getRowModel().rows.length === 0 ? (
                   <TableRow className="hover:bg-transparent">
                     <TableCell
-                      colSpan={6}
+                      colSpan={table.getVisibleLeafColumns().length}
                       className="px-4 py-10 text-center text-sm text-muted-foreground"
                     >
                       {t("empty")}
@@ -502,10 +597,11 @@ export function EventsView({ showPending }: { showPending: boolean }) {
                     >
                       {row.getVisibleCells().map((cell) => (
                         <TableCell key={cell.id} className="px-4">
-                          {flexRender(
-                            cell.column.columnDef.cell,
-                            cell.getContext()
-                          )}
+                          {cell.column.id === "titleKey" ? (
+                            <button type="button" aria-haspopup="dialog" className="block max-w-full rounded-sm text-left focus-visible:outline-2 focus-visible:outline-ring">
+                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                            </button>
+                          ) : flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </TableCell>
                       ))}
                     </TableRow>
@@ -721,7 +817,16 @@ export function EventsView({ showPending }: { showPending: boolean }) {
       <NewEventSheet
         open={newSheetOpen}
         onOpenChange={setNewSheetOpen}
-        onCreated={(id) => setSelectedId(id)}
+        onCreated={(id) => {
+          if (!isOperator) {
+            setStatusFilter("all");
+            setCategoryFilter("all");
+            setChannelFilter("all");
+            setSearchQuery("");
+            setActiveTab("list");
+          }
+          setSelectedId(id);
+        }}
       />
 
       <EventSheet
