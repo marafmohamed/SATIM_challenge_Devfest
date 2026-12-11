@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { ArrowUpRightIcon } from "@heroicons/react/20/solid";
 import { SeverityDot } from "./status-badges";
 import type { AlertSeverity } from "@/lib/data";
 import { cn } from "@/lib/utils";
@@ -10,7 +9,7 @@ interface InsightNoteProps {
   title: string;
   severity?: AlertSeverity;
   pulse?: boolean;
-  meta?: string;
+  meta?: React.ReactNode;
   children: React.ReactNode;
   actions?: React.ReactNode;
   className?: string;
@@ -44,17 +43,15 @@ export function InsightNote({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          {severity ? (
+          {severity && (
             <SeverityDot severity={severity} pulse={pulse} />
-          ) : (
-            <ArrowUpRightIcon className="size-3.5 text-muted-foreground" />
           )}
-          <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+          <h2 className="text-base font-semibold text-foreground">{title}</h2>
         </div>
         {meta && (
-          <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
             {meta}
-          </span>
+          </div>
         )}
       </div>
 

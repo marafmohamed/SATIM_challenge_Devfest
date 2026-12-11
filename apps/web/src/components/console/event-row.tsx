@@ -1,0 +1,49 @@
+"use client";
+
+import { ArrowRightIcon } from "@heroicons/react/20/solid";
+import { useFormatter, useTranslations } from "next-intl";
+import { Button } from "@/components/ui/button";
+import type { EventItem } from "@/lib/data";
+import { CategoryIcon } from "./icons";
+import { StatusBadge } from "./status-badges";
+
+export function EventRow({ event, onSelect }: { event: EventItem; onSelect: () => void }) {
+  const format = useFormatter();
+  const tEvents = useTranslations("eventsData");
+  const t = useTranslations("common");
+
+  return (
+    <Button
+      type="button"
+      aria-haspopup="dialog"
+      variant="ghost"
+      onClick={onSelect}
+      className="event-row group/event h-auto min-h-16 w-full justify-start gap-3 whitespace-normal border-border px-3 py-3 text-left"
+    >
+      <span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
+        <CategoryIcon category={event.category} aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">{tEvents(event.titleKey)}</span>
+        <span className="block text-xs font-normal tabular-nums text-muted-foreground">
+          <time dateTime={event.startAt}>
+            {format.dateTime(new Date(event.startAt), {
+              day: "numeric",
+              month: "short",
+              timeZone: "UTC",
+            })}
+          </time>
+          {" · "}
+          {t(`banks.${event.bankId ?? "global"}`)}
+        </span>
+        <span className="mt-1.5 block">
+          <StatusBadge status={event.status} />
+        </span>
+      </span>
+      <ArrowRightIcon
+        aria-hidden="true"
+        className="event-row-arrow shrink-0 text-muted-foreground"
+      />
+    </Button>
+  );
+}

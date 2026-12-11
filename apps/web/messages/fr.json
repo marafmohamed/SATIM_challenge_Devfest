@@ -12,13 +12,19 @@
     "alerts": "Alertes",
     "audit": "Journal d'audit",
     "bankSpace": "Espace banque",
-    "openMenu": "Ouvrir le menu de navigation",
-    "dataMock": "Données démo",
-    "dataLive": "API en direct"
+    "openMenu": "Ouvrir le menu de navigation"
   },
   "tenant": {
     "switcherLabel": "Espace actif",
-    "switchRole": "Changer de rôle démo",
+    "switchRole": "Changer d’espace de démo",
+    "switcherButton": "Changer d’espace de démo. Espace actif {workspace}, {role}",
+    "workspaceOption": "{workspace}, {role}",
+    "satimWorkspace": "SATIM",
+    "pickerRoles": {
+      "OPERATOR": "Opérateur",
+      "BANK_ADMIN": "Administrateur",
+      "BANK_USER": "Lecture seule"
+    },
     "globalScope": "Réseau consolidé",
     "bankScope": "Tenant isolé",
     "apiConnected": "API synchronisée",
@@ -38,6 +44,10 @@
   },
   "topbar": {
     "languageToggle": "Changer de langue",
+    "languages": {
+      "en": "English",
+      "fr": "Français"
+    },
     "scopeLabel": "Périmètre",
     "demoReplay": "Chronologie démo"
   },
@@ -74,6 +84,13 @@
     }
   },
   "common": {
+    "filters": {
+      "channel": "Canal de paiement",
+      "bank": "Périmètre bancaire"
+    },
+    "loadingForecast": "Chargement de la prévision",
+    "showMore": "Afficher plus",
+    "showLess": "Afficher moins",
     "allChannels": "Tous les canaux",
     "allBanks": "Toutes les banques",
     "banks": {
@@ -134,6 +151,7 @@
       "low": "Faible"
     },
     "actions": {
+      "close": "Fermer",
       "acknowledge": "Acquitter",
       "acknowledged": "Acquittée",
       "inspectPeak": "Voir le pic",
@@ -198,22 +216,31 @@
     }
   },
   "alertsData": {
-    "aadlInternetReason": "Volume 24h prévu : {volume} contre un seuil de {threshold} (+38 % estimé), associé à la campagne AADL approuvée (Banque A).",
+    "aadlInternetReason": "Le volume prévu sur 24 h ({volume}) dépasse le seuil de {threshold}. La prévision tient compte de la campagne AADL approuvée de la Banque A.",
     "aadlInternetAction": "Vérifier la capacité 3DS/OTP avec la banque acquéreuse et geler les déploiements passerelle.",
-    "paydayMobileReason": "Volume 24h prévu : {volume} contre un seuil de {threshold} (+21 % estimé), associé au cycle mensuel des salaires.",
+    "paydayMobileReason": "Le volume prévu sur 24 h ({volume}) dépasse le seuil de {threshold}. La prévision tient compte de la période de versement des salaires.",
     "paydayMobileAction": "Contrôler la profondeur des files passerelle Mobile avant l'ouverture matinale."
   },
   "eventSheet": {
+    "confidence": "Confiance dans l’événement",
     "estimatedEffect": "Impact estimé sur le volume",
     "rangeNote": "Fourchette +{low} % à +{high} % · estimation, non causalité prouvée",
     "affectedChannels": "Canaux concernés",
     "schedule": "Fenêtre",
     "source": "Origine",
-    "historyTitle": "Historique d'audit"
+    "historyTitle": "Historique d'audit",
+    "historyEmpty": "Aucune activité enregistrée."
   },
   "pages": {
     "overview": {
       "title": "Vue d'ensemble du réseau",
+      "activeAlerts": "Alertes actives",
+      "noActiveAlerts": "Aucune alerte de volume active",
+      "peakEstimate": "{event} · {volume} transactions prévues, seuil de {threshold}",
+      "forecastVsUsual": "{change} par rapport au volume habituel",
+      "viewForecast": "Voir les prévisions",
+      "associatedEvent": "Événement associé",
+      "noUpcomingEvents": "Aucun événement dans les 7 prochains jours.",
       "kpi": {
         "forecastVolume": "Prévision, prochaines 24h",
         "forecastVolumeTip": "Total estimé des transactions électroniques sur les canaux sélectionnés au cours des 24 prochaines heures.",
@@ -263,6 +290,16 @@
         "uncertaintyTip": "Demi-largeur moyenne de l'intervalle de prédiction à 80 %."
       },
       "table": {
+        "title": "Détail des prévisions",
+        "eventCategory": "Catégorie d’événement",
+        "allCategories": "Toutes les catégories",
+        "peakFilter": "Filtrer les pics attendus",
+        "noMatchingPeriods": "Aucune période ne correspond à ces filtres.",
+        "resultRange": "{total, plural, =1 {1 période} other {{first, number}–{last, number} sur # périodes}}",
+        "pagination": "Pages du tableau des prévisions",
+        "pageNumber": "Page {page, number}",
+        "previousPage": "Page précédente",
+        "nextPage": "Page suivante",
         "channelFilter": "Canal",
         "allPeriods": "Toutes les périodes ({count})",
         "peaksOnly": "Pics uniquement ({count})",
@@ -278,17 +315,16 @@
         "clickHint": "Cliquez une ligne pour la mettre en évidence sur le graphique"
       },
       "quality": {
-        "headline": "Notre modèle est {factor}× plus précis que la référence sur la période de test sélectionnée.",
-        "ourModel": "Notre modèle",
-        "ourModelTip": "Erreur moyenne absolue (MAPE) du modèle LightGBM enrichi d'événements.",
-        "baseline": "Référence",
+        "ourModel": "Erreur modèle (MAPE)",
+        "ourModelTip": "Erreur moyenne absolue en pourcentage sur la période de test sélectionnée.",
+        "baseline": "Erreur référence (MAPE)",
         "baselineTip": "Modèle naïf saisonnier (décalage 7 jours) sans calendrier d'événements.",
         "peaksCaught": "Pics détectés",
         "peaksCaughtTip": "Part des pics réels anticipés avant leur survenue.",
         "falseAlarms": "Fausses alertes",
         "falseAlarmsTip": "Alertes émises alors que le volume réel est resté sous le seuil.",
         "ofTotal": "{caught} sur {total}",
-        "ratePct": "taux {pct} %",
+        "ratePct": "Taux de {pct}",
         "chartTitle": "Backtest : réel vs notre modèle vs référence",
         "matrixTitle": "Erreur par horizon de prévision",
         "horizonCol": "Horizon",
@@ -313,10 +349,18 @@
       }
     },
     "events": {
-      "title": "Calendrier & gouvernance",
+      "empty": "Aucun événement dans cette vue.",
+      "emptyPending": "Aucun événement en attente de validation.",
+      "title": "Événements",
+      "table": {
+        "event": "Événement",
+        "dates": "Dates",
+        "scope": "Périmètre",
+        "status": "Statut"
+      },
       "declareAction": "Déclarer un événement",
       "tabs": {
-        "all": "Tous visibles",
+        "all": "Tous",
         "pending": "En attente",
         "approved": "Approuvés"
       },
@@ -326,6 +370,11 @@
       "governanceNoteUser": "Mode Utilisateur Banque : consultation en lecture seule du calendrier national et de votre banque."
     },
     "alerts": {
+      "horizon": "Horizon {duration}",
+      "priorityLevel": "{level, select, high {Priorité élevée} medium {Priorité moyenne} low {Priorité faible} other {}}",
+      "empty": "Aucune alerte dans cet espace.",
+      "active": "Active",
+      "acknowledged": "Acquittée",
       "title": "Alertes de pic de volume attendu",
       "sampleChannel": "Internet · Échéance logement",
       "sampleTitle": "Pic de volume attendu — hausse estimée de +38 %",

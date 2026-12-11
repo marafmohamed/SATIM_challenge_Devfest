@@ -816,8 +816,8 @@ function buildEventImpact(
   ctx: DataQueryContext,
   eventId: string
 ): EventImpactDetail | null {
-  const events = buildEvents({ ...ctx, channel: "all", bankId: "all" });
-  const event = events.find((e) => e.id === eventId) ?? events[0];
+  const events = buildEvents({ ...ctx, channel: "all" });
+  const event = events.find((e) => e.id === eventId);
   if (!event) return null;
 
   const primaryChannel = event.channels[0] ?? "internet";

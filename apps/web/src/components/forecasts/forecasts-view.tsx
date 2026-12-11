@@ -8,10 +8,13 @@ import {
   ArrowsUpDownIcon,
   ArrowUpIcon,
   ArrowDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
 } from "@heroicons/react/20/solid";
 import { flexRender, type SortingState } from "@tanstack/react-table";
 import {
   getCoreRowModel,
+  getPaginationRowModel,
   getSortedRowModel,
   useLegacyTable,
   type LegacyColumnDef,
@@ -23,6 +26,7 @@ import {
   getDemoStepMeta,
   type BankFilter,
   type ChannelFilter,
+  type EventCategory,
   type EventItem,
   type ForecastPoint,
 } from "@/lib/data";
@@ -31,6 +35,14 @@ import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -42,7 +54,7 @@ import {
 import { MetricRow, type BareMetricItem } from "@/components/console/metric-row";
 import { FilterBar } from "@/components/console/filter-bar";
 import { TimelineRangeScrubber } from "@/components/console/timeline-range-scrubber";
-import { ForecastChart } from "@/components/console/forecast-chart";
+import { EventComparisonLegend, ForecastChart } from "@/components/console/forecast-chart";
 import { ChannelMixBar } from "@/components/console/channel-mix-bar";
 import { EChart } from "@/components/console/echart";
 import { EventSheet } from "@/components/console/event-sheet";
@@ -57,20 +69,19 @@ import { cn } from "@/lib/utils";
 type ForecastTab = "forecast" | "quality" | "impact";
 type HorizonMode = "1h" | "24h" | "7d" | "custom";
 
-interface BreakdownRow {
-  timestamp: string;
-  forecast: number;
-  lowerBound: number;
-  upperBound: number;
-  actual?: number;
-  isPeak: boolean;
-}
+const BREAKDOWN_PAGE_SIZE = 10;
+const HOUR_MS = 3_600_000;
 
 export function ForecastsView() {
   const t = useTranslations("pages.forecasts");
   const tCommon = useTranslations("common");
   const tEvents = useTranslations("eventsData");
   const format = useFormatter();
+  const formatPercent = React.useCallback(
+    (value: number, signDisplay?: "always") =>
+      format.number(value / 100, { style: "percent", maximumFractionDigits: 1, signDisplay }),
+    [format]
+  );
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -110,6 +121,8 @@ export function ForecastsView() {
   const [horizonMode, setHorizonMode] =
     React.useState<HorizonMode>(initialHorizon);
   const [tableFilter, setTableFilter] = React.useState<"all" | "peaks">("all");
+  const [eventCategory, setEventCategory] = React.useState<EventCategory | "all">("all");
+  const breakdownTitleId = React.useId();
   const [highlightedTs, setHighlightedTs] = React.useState<string | null>(null);
   const [sorting, setSorting] = React.useState<SortingState>([
     { id: "timestamp", desc: true },
@@ -186,10 +199,11 @@ export function ForecastsView() {
 
   const [selectedImpactEventId, setSelectedImpactEventId] =
     React.useState<string>("evt-aadl-dec17");
+  const impactEventId = events.find((event) => event.id === selectedImpactEventId)?.id ?? events[0]?.id;
 
   const activeImpact = React.useMemo(
-    () => dataSource.getEventImpact(scopedCtx, selectedImpactEventId),
-    [scopedCtx, selectedImpactEventId]
+    () => impactEventId ? dataSource.getEventImpact(scopedCtx, impactEventId) : null,
+    [scopedCtx, impactEventId]
   );
 
   function handleTabChange(next: string) {
@@ -316,28 +330,39 @@ export function ForecastsView() {
         id: "avg-uncertainty",
         label: t("kpi.uncertainty"),
         tooltip: t("kpi.uncertaintyTip"),
-        numericValue: avgUnc,
-        decimals: 1,
-        prefix: "±",
-        suffix: "%",
+        displayValue: `±${formatPercent(avgUnc)}`,
       },
     ];
-  }, [activeSeries, isHourly, t, format]);
+  }, [activeSeries, isHourly, t, format, formatPercent]);
 
-  // Table rows with All periods | Peaks only filter
-  const allRows: BreakdownRow[] = React.useMemo(
-    () =>
-      activeSeries.map((pt) => ({
-        timestamp: pt.timestamp,
-        forecast: pt.forecast,
-        lowerBound: pt.lowerBound,
-        upperBound: pt.upperBound,
-        actual: pt.actual,
-        isPeak: pt.isPeak,
-      })),
-    [activeSeries]
+  const categoryEvents = React.useMemo(
+    () => events.filter((event) => event.status !== "rejected" && (
+      channel === "all" || event.channels.includes(channel)
+    )),
+    [events, channel]
   );
+  const eventCategories = React.useMemo(
+    () => Array.from(new Set(categoryEvents.map((event) => event.category))),
+    [categoryEvents]
+  );
+  const activeCategory = eventCategory !== "all" && eventCategories.includes(eventCategory)
+    ? eventCategory
+    : "all";
+  const allRows = React.useMemo(() => {
+    if (activeCategory === "all") return activeSeries;
 
+    const windows = categoryEvents
+      .filter((event) => event.category === activeCategory)
+      .map((event) => ({ start: Date.parse(event.startAt), end: Date.parse(event.endAt) }));
+    const interval = isHourly ? HOUR_MS : 24 * HOUR_MS;
+
+    return activeSeries.filter((point) => {
+      const timestamp = Date.parse(point.timestamp);
+      // Daily chart points are stamped at noon, but represent the full UTC day.
+      const start = isHourly ? timestamp : Math.floor(timestamp / interval) * interval;
+      return windows.some((event) => event.start < start + interval && event.end > start);
+    });
+  }, [activeCategory, activeSeries, categoryEvents, isHourly]);
   const peaksCount = React.useMemo(
     () => allRows.filter((r) => r.isPeak).length,
     [allRows]
@@ -348,7 +373,7 @@ export function ForecastsView() {
     [allRows, tableFilter]
   );
 
-  const columns = React.useMemo<LegacyColumnDef<BreakdownRow>[]>(
+  const columns = React.useMemo<LegacyColumnDef<ForecastPoint>[]>(
     () => [
       {
         accessorKey: "timestamp",
@@ -430,8 +455,7 @@ export function ForecastsView() {
             100;
           return (
             <span className="font-mono text-xs text-muted-foreground tabular-nums">
-              {pct >= 0 ? "+" : ""}
-              {pct.toFixed(1)}%
+              {formatPercent(pct, "always")}
             </span>
           );
         },
@@ -452,17 +476,26 @@ export function ForecastsView() {
           ),
       },
     ],
-    [t, format, isHourly]
+    [t, format, formatPercent, isHourly]
   );
 
   const table = useLegacyTable({
     data: filteredRows,
     columns,
+    getRowId: (row) => row.timestamp,
+    initialState: { pagination: { pageSize: BREAKDOWN_PAGE_SIZE, pageIndex: 0 } },
     state: { sorting },
     onSortingChange: setSorting,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    autoResetPageIndex: true,
   });
+  const { pageIndex, pageSize } = table.getState().pagination;
+  const pageCount = table.getPageCount();
+  const pageNumbers = table.getPageOptions().filter(
+    (index) => index === 0 || index === pageCount - 1 || Math.abs(index - pageIndex) <= 1
+  );
 
   // Model quality data synced to historical scrubber (default Aug 15 → Dec 16)
   const qualityMetrics = React.useMemo(() => {
@@ -476,9 +509,7 @@ export function ForecastsView() {
       id: "our-model",
       label: t("quality.ourModel"),
       tooltip: t("quality.ourModelTip"),
-      numericValue: qualityMetrics.mape,
-      decimals: 1,
-      suffix: "%",
+      displayValue: formatPercent(qualityMetrics.mape),
       hero: true,
       tone: "positive",
     },
@@ -486,9 +517,7 @@ export function ForecastsView() {
       id: "baseline",
       label: t("quality.baseline"),
       tooltip: t("quality.baselineTip"),
-      numericValue: qualityMetrics.baselineMape,
-      decimals: 1,
-      suffix: "%",
+      displayValue: formatPercent(qualityMetrics.baselineMape),
     },
     {
       id: "peaks-caught",
@@ -498,14 +527,14 @@ export function ForecastsView() {
         caught: qualityMetrics.peaksCaught,
         total: qualityMetrics.peaksTotal,
       }),
-      subline: t("quality.ratePct", { pct: qualityMetrics.peakDetectionRate }),
+      subline: t("quality.ratePct", { pct: formatPercent(qualityMetrics.peakDetectionRate) }),
     },
     {
       id: "false-alarms",
       label: t("quality.falseAlarms"),
       tooltip: t("quality.falseAlarmsTip"),
       numericValue: qualityMetrics.falseAlarms,
-      subline: t("quality.ratePct", { pct: qualityMetrics.falseAlarmRate }),
+      subline: t("quality.ratePct", { pct: formatPercent(qualityMetrics.falseAlarmRate) }),
     },
   ];
 
@@ -573,22 +602,22 @@ export function ForecastsView() {
             {t("title")}
           </h1>
 
-          <TabsList variant="line" className="-mb-px gap-4 p-0">
+          <TabsList variant="line" className="-mb-px w-full gap-2 p-0 sm:w-fit sm:gap-4">
             <TabsTrigger
               value="forecast"
-              className="rounded-none px-1 pb-2.5 text-sm font-medium after:bg-brand-primary"
+              className="min-w-0 rounded-none px-1 pb-2.5 text-xs font-medium whitespace-normal after:bg-brand-primary sm:text-sm sm:whitespace-nowrap"
             >
               {t("tabs.forecast")}
             </TabsTrigger>
             <TabsTrigger
               value="quality"
-              className="rounded-none px-1 pb-2.5 text-sm font-medium after:bg-brand-primary"
+              className="min-w-0 rounded-none px-1 pb-2.5 text-xs font-medium whitespace-normal after:bg-brand-primary sm:text-sm sm:whitespace-nowrap"
             >
               {t("tabs.quality")}
             </TabsTrigger>
             <TabsTrigger
               value="impact"
-              className="rounded-none px-1 pb-2.5 text-sm font-medium after:bg-brand-primary"
+              className="min-w-0 rounded-none px-1 pb-2.5 text-xs font-medium whitespace-normal after:bg-brand-primary sm:text-sm sm:whitespace-nowrap"
             >
               {t("tabs.impact")}
             </TabsTrigger>
@@ -676,7 +705,7 @@ export function ForecastsView() {
               nowIso={getDemoStepMeta(queryContext.demoStep).nowIso}
               thresholdValue={activeSeries[0]?.threshold}
               events={events}
-              highlightedTimestamp={highlightedTs}
+              highlightedTimestamp={filteredRows.some((row) => row.timestamp === highlightedTs) ? highlightedTs : null}
               height={375}
               onSelectEvent={(id) => setSelectedEventSheetId(id)}
             />
@@ -692,44 +721,63 @@ export function ForecastsView() {
             </div>
           )}
 
-          {/* Framed breakdown table with high-signal All periods | Peaks only filter */}
-          <section className="overflow-hidden rounded-xl border border-border bg-card">
+          <section aria-labelledby={breakdownTitleId} className="overflow-hidden rounded-xl border border-border bg-card">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-subtle/60 px-4 py-3">
-              <ToggleGroup
-                type="single"
-                spacing={0}
-                value={tableFilter}
-                onValueChange={(v) => {
-                  if (v) setTableFilter(v as "all" | "peaks");
-                }}
-                variant="outline"
-                size="sm"
-              >
-                <ToggleGroupItem
-                  value="all"
-                  className="bg-background px-3 text-xs font-medium tabular-nums data-[state=on]:bg-foreground data-[state=on]:text-background"
+              <h2 id={breakdownTitleId} className="text-sm font-semibold">
+                {t("table.title")}
+              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <Select
+                  value={activeCategory}
+                  onValueChange={(value) => setEventCategory(value as EventCategory | "all")}
                 >
-                  {t("table.allPeriods", { count: allRows.length })}
-                </ToggleGroupItem>
-                <ToggleGroupItem
-                  value="peaks"
-                  className="bg-background px-3 text-xs font-medium tabular-nums data-[state=on]:bg-brand-primary data-[state=on]:text-white"
+                  <SelectTrigger aria-label={t("table.eventCategory")} size="sm" className="bg-background">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper" align="start">
+                    <SelectGroup>
+                      <SelectItem value="all">{t("table.allCategories")}</SelectItem>
+                      {eventCategories.map((category) => (
+                        <SelectItem key={category} value={category}>
+                          {tCommon(`categories.${category}`)}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                <ToggleGroup
+                  aria-label={t("table.peakFilter")}
+                  type="single"
+                  spacing={0}
+                  value={tableFilter}
+                  onValueChange={(v) => {
+                    if (v) setTableFilter(v as "all" | "peaks");
+                  }}
+                  variant="outline"
+                  size="sm"
                 >
-                  {t("table.peaksOnly", { count: peaksCount })}
-                </ToggleGroupItem>
-              </ToggleGroup>
-
-              <span className="text-xs text-muted-foreground">
-                {t("table.clickHint")}
-              </span>
+                  <ToggleGroupItem
+                    value="all"
+                    className="bg-background px-3 text-xs font-medium tabular-nums data-[state=on]:bg-foreground data-[state=on]:text-background"
+                  >
+                    {t("table.allPeriods", { count: allRows.length })}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem
+                    value="peaks"
+                    className="bg-background px-3 text-xs font-medium tabular-nums data-[state=on]:bg-brand-primary data-[state=on]:text-white"
+                  >
+                    {t("table.peaksOnly", { count: peaksCount })}
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </div>
             </div>
 
             {filteredRows.length === 0 ? (
               <div className="px-6 py-10 text-center text-sm text-muted-foreground">
-                {t("table.noPeaksInRange")}
+                {t(tableFilter === "peaks" && activeCategory === "all" ? "table.noPeaksInRange" : "table.noMatchingPeriods")}
               </div>
             ) : (
-              <Table>
+              <Table aria-labelledby={breakdownTitleId}>
                 <TableHeader>
                   {table.getHeaderGroups().map((headerGroup) => (
                     <TableRow
@@ -741,6 +789,7 @@ export function ForecastsView() {
                         return (
                           <TableHead
                             key={header.id}
+                            aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined}
                             className="px-4 text-xs text-muted-foreground"
                           >
                             <button
@@ -786,19 +835,83 @@ export function ForecastsView() {
                             "bg-brand-tint/60 hover:bg-brand-tint/80"
                         )}
                       >
-                        {row.getVisibleCells().map((cell) => (
-                          <TableCell key={cell.id} className="px-4">
-                            {flexRender(
-                              cell.column.columnDef.cell,
-                              cell.getContext()
-                            )}
-                          </TableCell>
-                        ))}
+                        {row.getVisibleCells().map((cell) => {
+                          const content = flexRender(cell.column.columnDef.cell, cell.getContext());
+                          return (
+                            <TableCell key={cell.id} className="px-4">
+                              {cell.column.id === "timestamp" ? (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  aria-pressed={isHighlighted}
+                                  title={t("table.clickHint")}
+                                  className="-mx-2 px-2"
+                                >
+                                  {content}
+                                </Button>
+                              ) : content}
+                            </TableCell>
+                          );
+                        })}
                       </TableRow>
                     );
                   })}
                 </TableBody>
               </Table>
+            )}
+            {filteredRows.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2.5">
+                <p role="status" className="text-xs tabular-nums text-muted-foreground">
+                  {t("table.resultRange", {
+                    first: pageIndex * pageSize + 1,
+                    last: Math.min((pageIndex + 1) * pageSize, filteredRows.length),
+                    total: filteredRows.length,
+                  })}
+                </p>
+                {pageCount > 1 && (
+                  <nav aria-label={t("table.pagination")} className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label={t("table.previousPage")}
+                      disabled={!table.getCanPreviousPage()}
+                      onClick={() => table.previousPage()}
+                    >
+                      <ChevronLeftIcon aria-hidden="true" />
+                    </Button>
+                    {pageNumbers.map((index, position) => (
+                      <React.Fragment key={index}>
+                        {position > 0 && index - pageNumbers[position - 1] > 1 && (
+                          <span aria-hidden="true" className="px-0.5 text-xs text-muted-foreground">…</span>
+                        )}
+                        <Button
+                          type="button"
+                          variant={index === pageIndex ? "secondary" : "ghost"}
+                          size="icon-sm"
+                          aria-label={t("table.pageNumber", { page: index + 1 })}
+                          aria-current={index === pageIndex ? "page" : undefined}
+                          onClick={() => table.setPageIndex(index)}
+                          className="tabular-nums aria-[current=page]:border-border"
+                        >
+                          {format.number(index + 1)}
+                        </Button>
+                      </React.Fragment>
+                    ))}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label={t("table.nextPage")}
+                      disabled={!table.getCanNextPage()}
+                      onClick={() => table.nextPage()}
+                    >
+                      <ChevronRightIcon aria-hidden="true" />
+                    </Button>
+                  </nav>
+                )}
+              </div>
             )}
           </section>
         </TabsContent>
@@ -808,11 +921,6 @@ export function ForecastsView() {
         {/* ============================================================ */}
         <TabsContent value="quality" className="mt-0 flex flex-col gap-6">
           <div className="flex flex-wrap items-baseline justify-between gap-4">
-            <p className="max-w-2xl text-base font-medium text-foreground">
-              {t("quality.headline", {
-                factor: qualityMetrics.improvementFactor,
-              })}
-            </p>
             <FilterBar
               channel={channel}
               onChannelChange={setChannel}
@@ -847,11 +955,11 @@ export function ForecastsView() {
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-0.5 w-3.5 border-t-2 border-dashed border-slate-500" />
-                  {t("quality.ourModel")}
+                  {tCommon("chart.forecast")}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-0.5 w-3.5 border-t-2 border-dotted border-status-warn" />
-                  {t("quality.baseline")}
+                  {tCommon("chart.baseline")}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="size-2 rounded-full bg-status-ok" />
@@ -916,16 +1024,16 @@ export function ForecastsView() {
                       {tCommon(`horizon.${row.horizon}`)}
                     </TableCell>
                     <TableCell className="px-4 font-semibold text-status-ok tabular-nums">
-                      {row.modelMape}%
+                      {formatPercent(row.modelMape)}
                     </TableCell>
                     <TableCell className="px-4 text-muted-foreground tabular-nums">
-                      {row.baselineMape}%
+                      {formatPercent(row.baselineMape)}
                     </TableCell>
                     <TableCell className="px-4 font-medium text-foreground tabular-nums">
-                      {row.peakDetectionRate}%
+                      {formatPercent(row.peakDetectionRate)}
                     </TableCell>
                     <TableCell className="px-4 text-muted-foreground tabular-nums">
-                      {row.falseAlarmRate}%
+                      {formatPercent(row.falseAlarmRate)}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -948,12 +1056,13 @@ export function ForecastsView() {
               </div>
               <ul className="divide-y divide-border/70">
                 {events.map((evt) => {
-                  const selected = evt.id === selectedImpactEventId;
+                  const selected = evt.id === impactEventId;
                   return (
                     <li key={evt.id}>
                       <button
                         type="button"
                         onClick={() => setSelectedImpactEventId(evt.id)}
+                        aria-pressed={selected}
                         className={cn(
                           "flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors",
                           selected
@@ -1048,7 +1157,7 @@ export function ForecastsView() {
                       account.role === "OPERATOR" && (
                         <Button
                           size="sm"
-                          className="bg-brand-primary text-white hover:bg-brand-dark"
+                          className="star-action"
                           onClick={() => {
                             approveEvent(activeImpact.event.id);
                             toast.success(tCommon("toasts.eventApproved"));
@@ -1075,16 +1184,7 @@ export function ForecastsView() {
                     <h3 className="text-sm font-semibold text-foreground">
                       {t("impact.chartTitle")}
                     </h3>
-                    <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="h-0.5 w-3.5 bg-brand-primary" />
-                        {tCommon("chart.withEvent")}
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="h-0.5 w-3.5 border-t-2 border-dashed border-slate-500" />
-                        {tCommon("chart.withoutEvent")}
-                      </span>
-                    </div>
+                    <EventComparisonLegend />
                   </div>
                   <ForecastChart
                     series={activeImpact.series}

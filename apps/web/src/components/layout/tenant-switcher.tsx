@@ -1,104 +1,103 @@
 "use client";
 
-import * as React from "react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
-import {
-  BuildingLibraryIcon,
-  CheckIcon,
-  ChevronUpDownIcon,
-} from "@heroicons/react/24/outline";
+import { BuildingLibraryIcon, ChevronUpDownIcon } from "@heroicons/react/24/outline";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
-  DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { DEMO_ACCOUNTS } from "@/lib/demo-accounts";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
-import { cn } from "@/lib/utils";
+
+const WORKSPACES = [null, "bank_a", "bank_b"] as const;
 
 export function TenantSwitcher() {
   const t = useTranslations("tenant");
+  const tBanks = useTranslations("common.banks");
   const { account, switchAccount, isSwitching } = useDemoSession();
-
-  const isOperator = account.role === "OPERATOR";
+  const workspaceName = (bankId: (typeof WORKSPACES)[number]) =>
+    bankId ? tBanks(bankId) : t("satimWorkspace");
+  const workspace = workspaceName(account.bankId);
+  const role = t(`pickerRoles.${account.role}`);
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button
+        <Button
           type="button"
+          variant="outline"
           disabled={isSwitching}
-          className="flex w-full items-center gap-2.5 rounded-md border border-sidebar-border bg-white/5 px-2.5 py-2 text-left transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-sidebar-ring"
+          aria-label={t("switcherButton", { workspace, role })}
+          className="h-auto w-full justify-start gap-2.5 rounded-md border-sidebar-border bg-sidebar-accent/50 px-2.5 py-2 text-left text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-expanded:bg-sidebar-accent aria-expanded:text-sidebar-accent-foreground"
         >
-          <span
-            className={cn(
-              "relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md",
-              isOperator
-                ? "bg-white ring-1 ring-white/15"
-                : "bg-sidebar-accent text-sidebar-foreground"
-            )}
-          >
-            {isOperator ? (
+          <span className="relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-md border border-sidebar-border bg-sidebar">
+            {account.bankId === null ? (
               <Image
                 src="/brand/satim-mark-light.jpg"
-                alt="SATIM Operator"
+                alt=""
                 fill
                 sizes="32px"
                 className="object-cover"
               />
             ) : (
-              <BuildingLibraryIcon className="size-4" />
+              <BuildingLibraryIcon aria-hidden="true" />
             )}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold text-white">
-              {t(`accounts.${account.labelKey}`)}
+            <span className="block truncate font-semibold">
+              {workspace}
             </span>
             <span className="block truncate text-xs text-slate-400">
-              {t(`roles.${account.role}`)}
+              {role}
             </span>
           </span>
-          <ChevronUpDownIcon className="size-4 shrink-0 text-slate-400" />
-        </button>
+          <ChevronUpDownIcon aria-hidden="true" data-icon="inline-end" className="text-slate-400" />
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
         sideOffset={6}
-        className="w-60"
+        aria-label={t("switchRole")}
+        className="border border-sidebar-border bg-sidebar p-1.5 text-sidebar-foreground ring-white/10 [--accent:var(--sidebar-accent)] [--accent-foreground:var(--sidebar-accent-foreground)]"
       >
-        <DropdownMenuLabel>{t("switchRole")}</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          {DEMO_ACCOUNTS.map((item) => {
-            const active = item.email === account.email;
+        <DropdownMenuLabel className="px-2 text-slate-300">{t("switchRole")}</DropdownMenuLabel>
+        <DropdownMenuSeparator className="mx-0 bg-sidebar-border" />
+        <DropdownMenuRadioGroup
+          value={account.email}
+          onValueChange={(email) => {
+            if (email !== account.email) void switchAccount(email);
+          }}
+        >
+          {WORKSPACES.map((bankId) => {
+            const name = workspaceName(bankId);
             return (
-              <DropdownMenuItem
-                key={item.email}
-                onSelect={() => {
-                  void switchAccount(item.email);
-                }}
-                className="flex items-center justify-between gap-2 py-2"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium text-foreground">
-                    {t(`accounts.${item.labelKey}`)}
-                  </span>
-                  <span className="block truncate font-mono text-[11px] text-muted-foreground">
-                    {item.email}
-                  </span>
-                </span>
-                {active && (
-                  <CheckIcon className="size-4 shrink-0 text-brand-primary" />
-                )}
-              </DropdownMenuItem>
+              <DropdownMenuGroup key={bankId ?? "satim"} aria-label={name} className="py-1">
+                <DropdownMenuLabel className="px-2 text-slate-400">{name}</DropdownMenuLabel>
+                {DEMO_ACCOUNTS.filter((item) => item.bankId === bankId).map((item) => {
+                  const label = t(`pickerRoles.${item.role}`);
+                  return (
+                    <DropdownMenuRadioItem
+                      key={item.email}
+                      value={item.email}
+                      aria-label={t("workspaceOption", { workspace: name, role: label })}
+                      className="min-h-9 px-2 pr-8 data-[state=checked]:bg-sidebar-accent data-[state=checked]:font-semibold data-[state=checked]:text-sidebar-accent-foreground"
+                    >
+                      {label}
+                    </DropdownMenuRadioItem>
+                  );
+                })}
+              </DropdownMenuGroup>
             );
           })}
-        </DropdownMenuGroup>
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

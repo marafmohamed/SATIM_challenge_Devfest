@@ -1,12 +1,12 @@
 "use client";
 
 import * as React from "react";
+import { ChevronDownIcon } from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
   Sheet,
   SheetContent,
-  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
@@ -14,9 +14,11 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { dataSource, type EventItem } from "@/lib/data";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
+import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { CategoryIcon } from "./icons";
 import { ChannelPill, ConfidenceMark, StatusBadge } from "./status-badges";
-import { ForecastChart } from "./forecast-chart";
+import { EventComparisonLegend, ForecastChart } from "./forecast-chart";
+import { ExpandableText } from "./expandable-text";
 
 interface EventSheetProps {
   event: EventItem | null;
@@ -30,6 +32,7 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
   const tSheet = useTranslations("eventSheet");
   const format = useFormatter();
   const { queryContext, approveEvent } = useDemoReplay();
+  const { account } = useDemoSession();
 
   const impact = React.useMemo(() => {
     if (!event) return null;
@@ -40,15 +43,20 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
 
   const start = new Date(event.startAt);
   const end = new Date(event.endAt);
+  const spansDays = start.toISOString().slice(0, 10) !== end.toISOString().slice(0, 10);
+  const history = [...event.history].sort(
+    (a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)
+  );
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-[480px]"
+        aria-describedby={undefined}
+        className="flex flex-col gap-0 overflow-y-auto p-0 data-[side=right]:w-full sm:max-w-[480px]"
       >
         <SheetHeader className="border-b border-border px-6 py-5">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 pr-7">
             <CategoryIcon
               category={event.category}
               className="size-4 text-muted-foreground"
@@ -61,9 +69,11 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
           <SheetTitle className="mt-1 text-lg font-semibold tracking-tight text-foreground">
             {tEvents(event.titleKey)}
           </SheetTitle>
-          <SheetDescription className="text-[13px] leading-relaxed text-muted-foreground">
-            {tEvents(event.descriptionKey)}
-          </SheetDescription>
+          <ExpandableText
+            key={event.id}
+            text={tEvents(event.descriptionKey)}
+            className="text-[13px] text-muted-foreground"
+          />
         </SheetHeader>
 
         <div className="flex flex-1 flex-col gap-6 px-6 py-5">
@@ -81,9 +91,11 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
                 })}
                 {" – "}
                 {format.dateTime(end, {
+                  ...(spansDays ? { day: "2-digit", month: "short" } : {}),
                   hour: "2-digit",
                   minute: "2-digit",
                   timeZone: "UTC",
+                  timeZoneName: "short",
                 })}
               </dd>
             </div>
@@ -111,7 +123,7 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
             </div>
             <div>
               <dt className="text-muted-foreground">
-                {tCommon(`impact.${event.expectedImpact}`)}
+                {tSheet("confidence")}
               </dt>
               <dd className="mt-1.5 flex items-center gap-1.5 font-medium text-foreground">
                 <ConfidenceMark confidence={event.confidence} />
@@ -139,7 +151,8 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
               </span>
             </div>
             {impact && (
-              <div className="mt-1">
+              <div className="mt-2">
+                <EventComparisonLegend />
                 <ForecastChart
                   series={impact.series}
                   granularity="hourly"
@@ -152,50 +165,56 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
 
           <Separator />
 
-          {/* Audit history timeline */}
-          <div className="flex flex-col gap-3">
-            <h4 className="text-xs font-semibold text-foreground">
+          <details key={event.id} className="group/audit">
+            <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-md px-2 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
               {tSheet("historyTitle")}
-            </h4>
-            <ol className="flex flex-col gap-3.5 border-l border-border pl-4">
-              {event.history.map((item) => (
-                <li key={item.id} className="relative flex flex-col gap-0.5">
-                  <span
-                    aria-hidden="true"
-                    className="absolute -left-[21px] top-1.5 size-2 rounded-full bg-foreground/70 ring-4 ring-background"
-                  />
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-xs font-medium text-foreground">
-                      {tEvents(`history.${item.action}`)} ·{" "}
-                      <span className="font-mono text-[11px] font-normal text-muted-foreground">
-                        {item.actorEmail}
+              <ChevronDownIcon
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-foreground group-open/audit:rotate-180"
+              />
+            </summary>
+            {history.length ? (
+              <ol className="mt-2 divide-y divide-border px-2">
+                {history.map((item) => (
+                  <li key={item.id} className="flex flex-col gap-1 py-3 first:pt-1 last:pb-0">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                      <span className="font-medium text-foreground">
+                        {tEvents(`history.${item.action}`)}
                       </span>
-                    </span>
-                    <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                      {format.dateTime(new Date(item.timestamp), {
-                        day: "2-digit",
-                        month: "short",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        timeZone: "UTC",
-                      })}
-                    </span>
-                  </div>
-                  {item.commentKey && (
-                    <p className="text-xs text-muted-foreground">
-                      {tEvents(`history.${item.commentKey}`)}
+                      <time dateTime={item.timestamp} className="text-xs tabular-nums text-muted-foreground">
+                        {format.dateTime(new Date(item.timestamp), {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          timeZone: "UTC",
+                          timeZoneName: "short",
+                        })}
+                      </time>
+                    </div>
+                    <p className="wrap-anywhere text-xs text-muted-foreground">
+                      {item.actorEmail}
                     </p>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </div>
+                    {item.commentKey && (
+                      <ExpandableText
+                        text={tEvents(`history.${item.commentKey}`)}
+                        className="mt-0.5 text-[13px] text-foreground"
+                      />
+                    )}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-2 px-2 text-sm text-muted-foreground">{tSheet("historyEmpty")}</p>
+            )}
+          </details>
         </div>
 
-        {event.status === "pending_approval" && (
+        {event.status === "pending_approval" && account.role === "OPERATOR" && (
           <div className="border-t border-border bg-surface-subtle/60 px-6 py-4">
             <Button
-              className="w-full bg-brand-primary text-white hover:bg-brand-dark"
+              className="star-action w-full"
               onClick={() => {
                 approveEvent(event.id);
                 toast.success(tCommon("toasts.eventApproved"));

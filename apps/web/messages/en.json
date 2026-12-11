@@ -12,13 +12,19 @@
     "alerts": "Alerts",
     "audit": "Audit log",
     "bankSpace": "Bank space",
-    "openMenu": "Open navigation menu",
-    "dataMock": "Mock data",
-    "dataLive": "Live API"
+    "openMenu": "Open navigation menu"
   },
   "tenant": {
     "switcherLabel": "Active workspace",
-    "switchRole": "Switch demo role",
+    "switchRole": "Switch demo workspace",
+    "switcherButton": "Switch demo workspace. Current workspace {workspace}, {role}",
+    "workspaceOption": "{workspace}, {role}",
+    "satimWorkspace": "SATIM",
+    "pickerRoles": {
+      "OPERATOR": "Operator",
+      "BANK_ADMIN": "Administrator",
+      "BANK_USER": "Read-only user"
+    },
     "globalScope": "Consolidated network",
     "bankScope": "Isolated tenant",
     "apiConnected": "API synced",
@@ -38,6 +44,10 @@
   },
   "topbar": {
     "languageToggle": "Switch language",
+    "languages": {
+      "en": "English",
+      "fr": "Français"
+    },
     "scopeLabel": "Scope",
     "demoReplay": "Demo timeline"
   },
@@ -74,6 +84,13 @@
     }
   },
   "common": {
+    "filters": {
+      "channel": "Payment channel",
+      "bank": "Bank scope"
+    },
+    "loadingForecast": "Loading forecast",
+    "showMore": "Show more",
+    "showLess": "Show less",
     "allChannels": "All channels",
     "allBanks": "All banks",
     "banks": {
@@ -134,6 +151,7 @@
       "low": "Low"
     },
     "actions": {
+      "close": "Close",
       "acknowledge": "Acknowledge",
       "acknowledged": "Acknowledged",
       "inspectPeak": "Inspect peak",
@@ -198,22 +216,31 @@
     }
   },
   "alertsData": {
-    "aadlInternetReason": "Projected 24h volume {volume} vs {threshold} threshold (+38% estimate), associated with approved AADL installment campaign (Bank A).",
+    "aadlInternetReason": "Projected 24h volume of {volume} exceeds the {threshold} threshold. The forecast accounts for Bank A’s approved AADL campaign.",
     "aadlInternetAction": "Verify 3DS/OTP capacity with acquiring bank and freeze gateway deployments during the window.",
-    "paydayMobileReason": "Projected 24h volume {volume} vs {threshold} threshold (+21% estimate), associated with monthly salary payout window.",
+    "paydayMobileReason": "Projected 24h volume of {volume} exceeds the {threshold} threshold. The forecast accounts for the monthly salary payout window.",
     "paydayMobileAction": "Check mobile gateway queue depth ahead of morning payout opening."
   },
   "eventSheet": {
+    "confidence": "Event confidence",
     "estimatedEffect": "Estimated volume impact",
     "rangeNote": "Range {low}% to +{high}% · estimate, not proven causation",
     "affectedChannels": "Affected channels",
     "schedule": "Window",
     "source": "Source",
-    "historyTitle": "Audit history"
+    "historyTitle": "Audit history",
+    "historyEmpty": "No activity recorded."
   },
   "pages": {
     "overview": {
       "title": "Network overview",
+      "activeAlerts": "Active alerts",
+      "noActiveAlerts": "No active volume alerts",
+      "peakEstimate": "{event} · {volume} projected transactions vs. {threshold} threshold",
+      "forecastVsUsual": "{change} vs. usual",
+      "viewForecast": "View forecast",
+      "associatedEvent": "Associated event",
+      "noUpcomingEvents": "No events in the next 7 days.",
       "kpi": {
         "forecastVolume": "Forecast, next 24h",
         "forecastVolumeTip": "Sum of projected electronic payment transactions across the selected channels over the next 24 hours.",
@@ -263,6 +290,16 @@
         "uncertaintyTip": "Average half-width of the 80% prediction interval."
       },
       "table": {
+        "title": "Forecast breakdown",
+        "eventCategory": "Event category",
+        "allCategories": "All event categories",
+        "peakFilter": "Expected peak filter",
+        "noMatchingPeriods": "No periods match these filters.",
+        "resultRange": "{total, plural, one {1 period} other {{first, number}–{last, number} of # periods}}",
+        "pagination": "Forecast table pages",
+        "pageNumber": "Page {page, number}",
+        "previousPage": "Previous page",
+        "nextPage": "Next page",
         "channelFilter": "Channel",
         "allPeriods": "All periods ({count})",
         "peaksOnly": "Peaks only ({count})",
@@ -278,17 +315,16 @@
         "clickHint": "Click a row to highlight on the chart"
       },
       "quality": {
-        "headline": "Our model is {factor}× more accurate than the baseline on the selected test period.",
-        "ourModel": "Our model",
-        "ourModelTip": "SATIM LightGBM + event features mean absolute percentage error (MAPE).",
-        "baseline": "Baseline",
+        "ourModel": "Model error (MAPE)",
+        "ourModelTip": "Mean absolute percentage error for the forecast on the selected test period.",
+        "baseline": "Baseline error (MAPE)",
         "baselineTip": "7-day seasonal naive benchmark without event features.",
         "peaksCaught": "Peaks caught",
         "peaksCaughtTip": "Share of true ground-truth peaks flagged ahead of time.",
         "falseAlarms": "False alarms",
         "falseAlarmsTip": "Threshold alerts raised when actual volume stayed below threshold.",
         "ofTotal": "{caught} of {total}",
-        "ratePct": "{pct}% rate",
+        "ratePct": "{pct} rate",
         "chartTitle": "Backtest: actual vs our model vs baseline",
         "matrixTitle": "Error by forecast horizon",
         "horizonCol": "Horizon",
@@ -313,10 +349,18 @@
       }
     },
     "events": {
-      "title": "Event calendar & governance",
+      "title": "Events",
+      "empty": "No events in this view.",
+      "emptyPending": "No events awaiting approval.",
+      "table": {
+        "event": "Event",
+        "dates": "Dates",
+        "scope": "Bank scope",
+        "status": "Status"
+      },
       "declareAction": "Declare event",
       "tabs": {
-        "all": "All visible",
+        "all": "All events",
         "pending": "Pending approval",
         "approved": "Approved"
       },
@@ -326,7 +370,12 @@
       "governanceNoteUser": "Bank User mode: read-only access to approved national events and your bank's calendar."
     },
     "alerts": {
+      "horizon": "{duration} horizon",
+      "priorityLevel": "{level, select, high {High priority} medium {Medium priority} low {Low priority} other {}}",
       "title": "Expected volume peak alerts",
+      "empty": "No alerts in this workspace.",
+      "active": "Active",
+      "acknowledged": "Acknowledged",
       "sampleChannel": "Internet · Housing deadline",
       "sampleTitle": "Expected volume peak — +38% estimated surge",
       "sampleAction": "Suggested verification: freeze gateway deployments and verify 3DS/OTP capacity with acquiring bank.",

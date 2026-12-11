@@ -87,12 +87,12 @@
 │ Alerts     1●│   open-canvas content                                              │
 │ Audit log    │                                                                    │
 │              │                                                                    │
-│ ● Data: mock │                                                                    │
+│              │                                                                    │
 └──────────────┴────────────────────────────────────────────────────────────────────┘
 ```
 
 - **Sidebar** (240px, dark `#0B1324`): top brand header uses official `SATIM` square red mark (`assets/images.jpg`) + "Transaction Forecast"; sentence-case nav labels with live count badges (Events = pending approvals, Alerts = active alerts with pulsing `#E1251B` dot when a high alert is active). Bank Space is hidden for the operator in this phase.
-- **Top bar:** scope indicator, **Horizon ribbon** (center), FR/EN toggle.
+- **Top bar:** scope indicator, **Horizon ribbon** (center), shadcn language selector.
 - **Horizon ribbon:** 5 stops matching the demo (Declared · Approved · Forecast updated · Peak alert · Event day). Red cursor slides between stops; tiny red ticks mark peak days; "Reset demo" in ribbon menu; `←`/`→` keyboard support.
 - **Page header:** 28px title left; compact filter pills right; underlined tabs directly below when a page has sub-views (tab synced to URL `?tab=`).
 - **Content width:** max 1440px; full-bleed at ≥1920px.

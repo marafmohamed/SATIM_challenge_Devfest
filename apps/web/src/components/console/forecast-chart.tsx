@@ -27,6 +27,30 @@ const SATIM_RED = "#E1251B";
 const SATIM_TINT = "rgba(225, 37, 27, 0.08)";
 const WARN_AMBER = "#D97706";
 const OK_GREEN = "#16A34A";
+const COMPACT_CHART_QUERY = "(max-width: 639px)";
+
+function subscribeToCompactChart(onChange: () => void) {
+  const query = window.matchMedia(COMPACT_CHART_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+export function EventComparisonLegend() {
+  const t = useTranslations("common.chart");
+
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      <span className="inline-flex items-center gap-1.5">
+        <span aria-hidden="true" className="w-3.5 border-t-2 border-brand-primary" />
+        {t("withEvent")}
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span aria-hidden="true" className="w-3.5 border-t-2 border-dashed border-muted-foreground" />
+        {t("withoutEvent")}
+      </span>
+    </div>
+  );
+}
 
 export function ForecastChart({
   series,
@@ -45,6 +69,11 @@ export function ForecastChart({
   const tChart = useTranslations("common.chart");
   const tEvents = useTranslations("eventsData");
   const format = useFormatter();
+  const compact = React.useSyncExternalStore(
+    subscribeToCompactChart,
+    () => window.matchMedia(COMPACT_CHART_QUERY).matches,
+    () => false
+  );
 
   const eventTitleById = React.useMemo(() => {
     const map = new Map<string, string>();
@@ -133,14 +162,14 @@ export function ForecastChart({
           value: eventTitleById.get(p.eventId),
           eventId: p.eventId,
           symbol: "circle",
-          symbolSize: 8,
+          symbolSize: compact ? 12 : 8,
           itemStyle: {
             color: p.isPeak ? SATIM_RED : INK,
             borderColor: "#FFFFFF",
             borderWidth: 2,
           },
           label: {
-            show: true,
+            show: !compact,
             position:
               idx >= series.length - 4
                 ? "insideTopRight"
@@ -388,14 +417,15 @@ export function ForecastChart({
       animationDuration: 360,
       animationEasing: "cubicOut",
       grid: {
-        top: 38,
-        right: 24,
+        top: compact ? 24 : 38,
+        right: compact ? 12 : 24,
         bottom: 28,
         left: 10,
         containLabel: true,
       },
       tooltip: {
         trigger: "axis",
+        confine: true,
         backgroundColor: "#FFFFFF",
         borderColor: "#E2E8F0",
         borderWidth: 1,
@@ -507,6 +537,7 @@ export function ForecastChart({
     eventTitleById,
     tChart,
     format,
+    compact,
   ]);
 
   const handleClick = React.useCallback(

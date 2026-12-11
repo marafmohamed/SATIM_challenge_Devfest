@@ -1,13 +1,15 @@
 import { setRequestLocale } from "next-intl/server";
-import { EventsPlaceholder } from "@/components/placeholders/events-placeholder";
+import { EventsView } from "@/components/events/events-view";
 
 export default async function EventsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string }>;
+  searchParams: Promise<{ status?: string | string[] }>;
 }) {
-  const { locale } = await params;
+  const [{ locale }, { status }] = await Promise.all([params, searchParams]);
   setRequestLocale(locale);
 
-  return <EventsPlaceholder />;
+  return <EventsView showPending={status === "pending"} />;
 }

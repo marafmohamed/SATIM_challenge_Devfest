@@ -43,7 +43,7 @@ export function MetricRow({ items, className }: MetricRowProps) {
   return (
     <section
       className={cn(
-        "flex flex-wrap items-baseline gap-x-10 gap-y-5 lg:gap-x-14",
+        "grid grid-cols-2 items-baseline gap-x-4 gap-y-5 sm:flex sm:flex-wrap sm:gap-x-10 lg:gap-x-14",
         className
       )}
     >

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useDemoSession } from "@/components/providers/demo-session-provider";
 import {
   DEMO_STEPS,
   dataSource,
@@ -41,6 +42,7 @@ export function DemoReplayProvider({
 }: {
   children: React.ReactNode;
 }) {
+  const { account } = useDemoSession();
   // Default to Day -1 so the first impression immediately highlights an active peak + alert + pending approval
   const [demoStep, setDemoStepState] = React.useState<DemoStepId>("day_m1");
   const [approvedEventIds, setApprovedEventIds] = React.useState<string[]>([]);
@@ -129,8 +131,9 @@ export function DemoReplayProvider({
       demoStep,
       approvedEventIds,
       acknowledgedAlertIds,
+      bankId: account.bankId ?? "all",
     }),
-    [demoStep, approvedEventIds, acknowledgedAlertIds]
+    [demoStep, approvedEventIds, acknowledgedAlertIds, account.bankId]
   );
 
   const liveCounts = React.useMemo(() => {

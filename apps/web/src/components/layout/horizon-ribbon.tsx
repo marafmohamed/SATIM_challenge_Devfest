@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 export function HorizonRibbon() {
   const t = useTranslations("demo");
   const tToasts = useTranslations("common.toasts");
+  const tTopbar = useTranslations("topbar");
   const { demoStep, setDemoStep, stepBack, stepForward, resetDemo } =
     useDemoReplay();
 
@@ -44,7 +45,7 @@ export function HorizonRibbon() {
     <div
       className="hidden items-center gap-1.5 md:flex"
       role="group"
-      aria-label="Demo timeline"
+      aria-label={tTopbar("demoReplay")}
     >
       <button
         type="button"

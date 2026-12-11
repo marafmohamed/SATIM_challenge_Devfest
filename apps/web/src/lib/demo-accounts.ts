@@ -1,3 +1,5 @@
+import type { BankFilter } from "@/lib/data/types";
+
 export type UserRole = "OPERATOR" | "BANK_ADMIN" | "BANK_USER";
 
 export interface DemoAccount {
@@ -10,7 +12,7 @@ export interface DemoAccount {
     | "bankBAdmin"
     | "bankBUser";
   role: UserRole;
-  bankId: string | null;
+  bankId: Exclude<BankFilter, "all"> | null;
 }
 
 export const DEMO_ACCOUNTS: DemoAccount[] = [

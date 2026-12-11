@@ -13,7 +13,10 @@ import {
   LegendComponent,
 } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
+import { useReducedMotion } from "motion/react";
+import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
+import { ChartSkeleton } from "./chart-skeleton";
 
 echarts.use([
   LineChart,
@@ -40,6 +43,9 @@ export function EChart({
   height = 320,
   onPointClick,
 }: EChartProps) {
+  const t = useTranslations("common");
+  const reduceMotion = useReducedMotion();
+  const [ready, setReady] = React.useState(false);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const instanceRef = React.useRef<EChartsType | null>(null);
   const clickHandlerRef = React.useRef(onPointClick);
@@ -54,6 +60,12 @@ export function EChart({
 
     const chart = echarts.init(el, undefined, { renderer: "canvas" });
     instanceRef.current = chart;
+
+    function showChart() {
+      chart.off("rendered", showChart);
+      setReady(true);
+    }
+    chart.on("rendered", showChart);
 
     chart.on("click", (params) => {
       clickHandlerRef.current?.(params);
@@ -74,14 +86,25 @@ export function EChart({
   React.useEffect(() => {
     const chart = instanceRef.current;
     if (!chart) return;
-    chart.setOption(option, { notMerge: true, lazyUpdate: true });
-  }, [option]);
+    chart.setOption(reduceMotion ? { ...option, animation: false } : option, {
+      notMerge: true,
+      lazyUpdate: true,
+    });
+  }, [option, reduceMotion]);
 
   return (
     <div
-      ref={containerRef}
       style={{ height: typeof height === "number" ? `${height}px` : height }}
-      className={cn("w-full", className)}
-    />
+      aria-busy={!ready}
+      className={cn("relative w-full min-w-0", className)}
+    >
+      <div ref={containerRef} className="h-full w-full" />
+      {!ready && (
+        <div role="status" className="absolute inset-0">
+          <span className="sr-only">{t("loadingForecast")}</span>
+          <ChartSkeleton className="h-full" />
+        </div>
+      )}
+    </div>
   );
 }

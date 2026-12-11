@@ -35,10 +35,15 @@
 - **Brand assets:** Official SATIM marks live in `assets/` (to be served from `apps/web/public/brand/`): use the square red tile (`images.jpg`) or circular `S` mark in the dark sidebar, and the transparent lockup (`logo.png`) on light surfaces or reports.
 
 ## 5. Layout Principles
-- **App Shell:** Fixed dark left sidebar (`240px`) with a top Organization/Tenant switcher (`SATIM Operator`, `Bank A`, `Bank B`) and sectioned navigation; clean white main canvas on the right.
-- **Page Header:** Bold page title on the left; compact filter controls on the right (`Channel / Bank`, `Date Range`, `FR / EN` toggle).
+- **App Shell:** Fixed dark left sidebar (`240px`) with a workspace switcher and sectioned navigation. The switcher groups roles under SATIM, Bank A, and Bank B, and marks the active role with a check.
+- **Page Header:** Bold page title on the left and compact filters on the right (`Channel / Bank`, `Date Range`). The top bar uses a shadcn Select for language selection.
 - **Sub-Navigation:** Clean underlined tabs directly below the title when a page has sub-views.
 - **Hero + Drill-Down Flow:** Place the main time-series chart with a top-right segmented horizon toggle (`1h | 24h | 7d`) above a drill-down table or event/alert list anchored directly underneath.
+- **Forecast Breakdown:** Paginate by period and respect the forecast’s horizon, channel, and bank scope. Allow users to narrow the table to expected peaks or periods that overlap a visible event category.
+- **Events:** Use the same bordered table as Forecasts, with one row per event. Keep the status visible on phones and move dates and bank scope beneath the event name.
+- **Long Details:** Preview event descriptions, audit comments, and alert explanations in two lines when they overflow. Let users expand them in place and keep suggested verification actions visible.
+- **Overview:** Lead with the highest-priority active volume alert and its verification action. Follow with the 24-hour forecast, active alert count, and pending approval count. Keep the chart and associated event below this summary and link to dedicated views for the full lists.
+- **Motion:** Use a single brief viewport reveal for the secondary Overview content, a hover-only outline on primary actions, and a soft light sweep on chart placeholders during loading. Respect reduced motion. Hover nudges sidebar rows, and the current page has the only persistent highlight.
 
 ## 6. Depth & Elevation
 - Keep the workspace mostly flat: rely on whitespace, subtle surface contrast (`#FFFFFF` vs `#F8FAFC`), and crisp `1px` borders.

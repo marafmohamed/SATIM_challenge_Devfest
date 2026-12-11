@@ -26,7 +26,6 @@ import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { LocaleSwitcher } from "@/components/layout/locale-switcher";
 import { TenantSwitcher } from "@/components/layout/tenant-switcher";
 import { HorizonRibbon } from "@/components/layout/horizon-ribbon";
-import { dataSource } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
 type NavItem = {
@@ -135,19 +134,20 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               key={item.href}
               href={item.href}
               onClick={onNavigate}
+              aria-current={isActive ? "page" : undefined}
               className={cn(
-                "group relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors duration-150",
+                "sidebar-nav-link relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring",
                 isActive
                   ? "bg-sidebar-accent text-white"
-                  : "text-slate-300 hover:bg-white/5 hover:text-white"
+                  : "text-slate-300"
               )}
             >
               <Icon
                 className={cn(
-                  "size-4 shrink-0 transition-colors",
+                  "size-4 shrink-0",
                   isActive
                     ? "text-brand-primary"
-                    : "text-slate-400 group-hover:text-slate-200"
+                    : "text-slate-400"
                 )}
               />
               <span className="truncate">{tNav(item.labelKey)}</span>
@@ -195,22 +195,6 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         {renderNavGroup(tNav("sectionOperations"), opsItems)}
         {renderNavGroup(tNav("sectionMemberSpace"), memberItems)}
       </nav>
-
-      {/* Footer data source indicator */}
-      <div className="border-t border-sidebar-border px-4 py-3">
-        <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
-          <span className="flex items-center gap-2">
-            <span
-              className={cn(
-                "size-1.5 rounded-full",
-                dataSource.mode === "api" ? "bg-status-ok" : "bg-amber-400"
-              )}
-            />
-            {dataSource.mode === "api" ? tNav("dataLive") : tNav("dataMock")}
-          </span>
-          <span className="font-mono text-[11px] text-slate-500">v0.2</span>
-        </div>
-      </div>
     </div>
   );
 }
@@ -244,7 +228,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Bars3Icon />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" className="w-60 border-r-0 p-0">
+              <SheetContent
+                side="left"
+                aria-describedby={undefined}
+                className="w-60 border-r-0 p-0"
+              >
                 <SheetHeader className="sr-only">
                   <SheetTitle>{tNav("openMenu")}</SheetTitle>
                 </SheetHeader>
@@ -273,7 +261,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* Center: Signature Horizon Ribbon (demo timeline) */}
           <HorizonRibbon />
 
-          {/* Right: Locale toggle */}
+          {/* Right: Language selector */}
           <div className="flex shrink-0 items-center gap-2.5">
             <LocaleSwitcher />
           </div>

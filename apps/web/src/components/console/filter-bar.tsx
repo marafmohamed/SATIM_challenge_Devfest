@@ -6,6 +6,7 @@ import { BuildingLibraryIcon } from "@heroicons/react/24/outline";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -46,6 +47,7 @@ export function FilterBar({
 }: FilterBarProps) {
   const tChannels = useTranslations("common.channels");
   const tBanks = useTranslations("common.banks");
+  const t = useTranslations("common.filters");
 
   return (
     <div
@@ -59,21 +61,20 @@ export function FilterBar({
           value={channel}
           onValueChange={(v) => onChannelChange(v as ChannelFilter)}
         >
-          <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-3 text-xs font-medium text-foreground shadow-none hover:bg-surface-subtle">
+          <SelectTrigger aria-label={t("channel")} className="h-9 rounded-md border-border/80 bg-card px-2 text-xs font-medium text-foreground shadow-none hover:bg-surface-subtle sm:px-3">
             <SelectValue />
           </SelectTrigger>
           <SelectContent align="start">
-            {CHANNELS.map((ch) => (
-              <SelectItem key={ch} value={ch}>
-                <span className="flex items-center gap-2">
-                  <ChannelIcon
-                    channel={ch}
-                    className="size-3.5 text-muted-foreground"
-                  />
-                  {tChannels(ch)}
-                </span>
-              </SelectItem>
-            ))}
+            <SelectGroup>
+              {CHANNELS.map((ch) => (
+                <SelectItem key={ch} value={ch}>
+                  <span className="flex items-center gap-2">
+                    <ChannelIcon channel={ch} className="size-3.5 text-muted-foreground" />
+                    {tChannels(ch)}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectGroup>
           </SelectContent>
         </Select>
 
@@ -82,18 +83,20 @@ export function FilterBar({
             value={bank}
             onValueChange={(v) => onBankChange(v as BankFilter)}
           >
-            <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-3 text-xs font-medium text-foreground shadow-none hover:bg-surface-subtle">
+            <SelectTrigger aria-label={t("bank")} className="h-9 rounded-md border-border/80 bg-card px-2 text-xs font-medium text-foreground shadow-none hover:bg-surface-subtle sm:px-3">
               <span className="flex items-center gap-1.5">
                 <BuildingLibraryIcon className="size-3.5 text-muted-foreground" />
                 <SelectValue />
               </span>
             </SelectTrigger>
             <SelectContent align="start">
-              {BANKS.map((bk) => (
-                <SelectItem key={bk} value={bk}>
-                  {tBanks(bk)}
-                </SelectItem>
-              ))}
+              <SelectGroup>
+                {BANKS.map((bk) => (
+                  <SelectItem key={bk} value={bk}>
+                    {tBanks(bk)}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
             </SelectContent>
           </Select>
         )}
