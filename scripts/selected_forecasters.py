@@ -8,8 +8,9 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
+from ar_event_features import CHANNELS, PHASES, event_notice, narrow_salary_notice, read_event_tables
 from compare_hourly_leads import LABEL, MAX_LEAD, WEEKLY, build_lead_rows, pair_hours
-from prepare_hourly import HOUR, OUTPUT, make_series_table
+from prepare_hourly import HOUR, OUTPUT, ROOT, make_series_table
 
 
 OCTOBER = pd.Timestamp("2026-10-01T00:00:00+01:00")
@@ -22,7 +23,7 @@ def weekly_slots(hours):
     return np.asarray(hours.day_of_week * 24 + hours.hour)
 
 
-def fit_log_ar(hours, counts, cutoff):
+def fit_log_ar(hours, counts, cutoff, lags=AR_LAGS):
     log_counts = np.log1p(counts)
     slots = weekly_slots(hours)
     profile_window = (hours >= cutoff - pd.Timedelta(days=365)) & (hours < cutoff)
@@ -31,14 +32,14 @@ def fit_log_ar(hours, counts, cutoff):
     if not np.isfinite(profile).all():
         raise ValueError("The weekly profile requires observations in all 168 slots.")
     residuals = log_counts - profile[slots]
-    lags = np.asarray(AR_LAGS)
+    lags = np.asarray(lags, dtype=int)
     indexes = np.arange(lags.max(), hours.searchsorted(cutoff))
     inputs = residuals[indexes[:, None] - lags]
     targets = residuals[indexes]
     complete = np.isfinite(inputs).all(axis=1) & np.isfinite(targets)
     design = np.column_stack([np.ones(complete.sum()), inputs[complete]])
     coefficients = np.linalg.lstsq(design, targets[complete], rcond=None)[0]
-    return dict(profile=profile.tolist(), lags=list(AR_LAGS), coefficients=coefficients.tolist())
+    return dict(profile=profile.tolist(), lags=lags.tolist(), coefficients=coefficients.tolist())
 
 
 def predict_log_ar(model, hours, counts, issues, width):
@@ -95,7 +96,39 @@ def train(directory):
     (folder / "manifest.json").write_text(json.dumps(manifest, indent=2, allow_nan=False), encoding="utf-8")
 
 
-def predict(directory, bank, issued_at, output):
+def salary_comparison(directory, data_dir, bank, issued_at, cutoff, forecast, history):
+    adjustment_path = directory / "ar-event-notice" / "salary_adjustments.json"
+    if not adjustment_path.is_file():
+        raise ValueError("Run scripts/compare_ar_event_notice.py to generate salary adjustments.")
+    calibration = json.loads(adjustment_path.read_text(encoding="utf-8"))
+    if pd.Timestamp(calibration["calibration_cutoff_exclusive"]) != cutoff:
+        raise ValueError("Salary adjustments and forecast models must use the same training cutoff.")
+    shifts = calibration["log_shift_by_bank_and_channel"][bank]
+    tables = read_event_tables(data_dir)
+    masks, event_ids = event_notice(tables, pd.DatetimeIndex([issued_at]), [bank])
+    titles = tables["calendar_events"].set_index("event_id").title.to_dict()
+    thresholds = history.loc[history.hour_start.lt(cutoff)].groupby("channel")[LABEL].quantile(.95)
+    comparison = forecast.loc[forecast.method.eq("log_volume_ar") & forecast.lead_hour.eq(1) &
+                              forecast.channel.isin(CHANNELS)]
+    comparisons = []
+    for row in comparison.itertuples(index=False):
+        pair = (bank, row.channel)
+        phase = PHASES[masks[pair][0, 0]]
+        salary_events = sorted(event_ids[pair].get((0, 0), ()))
+        base = row.forecast_tx_count
+        adjusted = narrow_salary_notice([base], [phase], shifts[row.channel])[0]
+        peak_threshold = thresholds[row.channel]
+        comparisons.append(dict(bank_id=bank, channel=row.channel, issued_at=row.issued_at,
+                                target_hour_start=row.target_hour_start, salary_phase=phase,
+                                known_salary_event_ids=" | ".join(salary_events),
+                                known_salary_events=" | ".join(titles[event] for event in salary_events),
+                                plain_forecast=base, salary_forecast=adjusted, delta_requests=adjusted - base,
+                                peak_threshold=peak_threshold,
+                                plain_peak_alert=base > peak_threshold, salary_peak_alert=adjusted > peak_threshold))
+    return pd.DataFrame(comparisons)
+
+
+def predict(directory, bank, issued_at, output, salary_notice=False, data_dir=ROOT / "student_pack_devFest"):
     folder = directory / "selected-models"
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     cutoff = pd.Timestamp(manifest["training_cutoff_exclusive"])
@@ -130,6 +163,7 @@ def predict(directory, bank, issued_at, output):
                                             lead_hour=leads[:len(curve)], method=method,
                                             forecast_tx_count=curve)))
     forecast = pd.concat(curves, ignore_index=True)
+    comparison = salary_comparison(directory, data_dir, bank, issued_at, cutoff, forecast, source) if salary_notice else None
     totals = []
     for width, method in [(1, "log_volume_ar"), (24, "log_volume_ar"), (168, "weekly_lightgbm")]:
         groups = forecast.loc[forecast.method.eq(method) & forecast.lead_hour.le(width)]
@@ -138,6 +172,9 @@ def predict(directory, bank, issued_at, output):
     output.mkdir(parents=True, exist_ok=True)
     forecast.to_csv(output / f"{bank}_selected_hourly.csv", index=False)
     pd.concat(totals, ignore_index=True).to_csv(output / f"{bank}_selected_totals.csv", index=False)
+    if comparison is not None:
+        stamp = issued_at.strftime("%Y-%m-%dT%H%M")
+        comparison.to_csv(output / f"{bank}_{stamp}_salary_notice.csv", index=False)
     print(f"Saved selected forecasts for {bank} in {output}.")
 
 
@@ -150,8 +187,11 @@ if __name__ == "__main__":
     inference.add_argument("--bank", required=True)
     inference.add_argument("--issued-at", type=pd.Timestamp, required=True)
     inference.add_argument("--output-dir", type=Path)
+    inference.add_argument("--salary-notice", action="store_true", help="Save a side-by-side next-hour comparison.")
+    inference.add_argument("--data-dir", type=Path, default=ROOT / "student_pack_devFest")
     args = parser.parse_args()
     if args.command == "train":
         train(args.table_dir)
     else:
-        predict(args.table_dir, args.bank, args.issued_at, args.output_dir or args.table_dir / "selected-models")
+        predict(args.table_dir, args.bank, args.issued_at, args.output_dir or args.table_dir / "selected-models",
+                salary_notice=args.salary_notice, data_dir=args.data_dir)

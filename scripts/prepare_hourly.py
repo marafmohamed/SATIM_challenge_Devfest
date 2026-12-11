@@ -42,6 +42,25 @@ def versions_at_issuance(record, log):
         yield pd.Timestamp(action["action_timestamp"]), pd.Timestamp(until) if until else None, state.copy()
 
 
+def eligible_event_versions(kind, record, log, bank_ids):
+    """Apply publication and ownership rules to each time-stamped event version."""
+    for known_from, known_until, state in versions_at_issuance(record, log):
+        status = state["validation_status"]
+        if kind == "calendar":
+            if state["scope"] != "national" or status not in {"confirmé", "estimé"}:
+                continue
+            owners = bank_ids
+        else:
+            immediate = state["visibility"] == "publié_immédiatement"
+            if status != "approuvé" and not (immediate and status == "en_attente"):
+                continue
+            owners = [state["bank_id"]]
+            known_from = max(known_from, pd.Timestamp(state["declared_at"]))
+            if not immediate:
+                known_from = max(known_from, pd.Timestamp(state["validated_at"]))
+        yield known_from, known_until, state, owners
+
+
 def event_features(tables, hours, bank_ids):
     """Count active, eligible event versions once per bank/channel/target hour."""
     matrices = {}
@@ -61,22 +80,8 @@ def event_features(tables, hours, bank_ids):
             columns.append("calendar_estimated")
         for record in tables[table].to_dict("records"):
             log = audit.loc[audit.entity_type.eq(kind + "_event") & audit.entity_id.eq(record[id_field])]
-            for known_from, known_until, state in versions_at_issuance(record, log):
-                status = state["validation_status"]
-                if kind == "calendar":
-                    if state["scope"] != "national" or status not in {"confirmé", "estimé"}:
-                        continue
-                    owners = bank_ids
-                    impact = state["expected_impact"]
-                else:
-                    immediate = state["visibility"] == "publié_immédiatement"
-                    if status != "approuvé" and not (immediate and status == "en_attente"):
-                        continue
-                    owners = [state["bank_id"]]
-                    impact = state["declared_impact"]
-                    known_from = max(known_from, pd.Timestamp(state["declared_at"]))
-                    if not immediate:
-                        known_from = max(known_from, pd.Timestamp(state["validated_at"]))
+            for known_from, known_until, state, owners in eligible_event_versions(kind, record, log, bank_ids):
+                impact = state["expected_impact"] if kind == "calendar" else state["declared_impact"]
                 # An 08:30 event touches the 08:00 bucket only if known by 08:00.
                 first = max(known_from.ceil("h"), pd.Timestamp(state["start_datetime"]).floor("h"))
                 stop = pd.Timestamp(state["end_datetime"]).ceil("h")
@@ -88,7 +93,7 @@ def event_features(tables, hours, bank_ids):
                 flags = [names[state[category]]]
                 if impact == "élevé":
                     flags.append(f"{kind}_high_impact")
-                if kind == "calendar" and status == "estimé":
+                if kind == "calendar" and state["validation_status"] == "estimé":
                     flags.append("calendar_estimated")
                 for bank in owners:
                     for channel in state["channels_concerned"].split(","):

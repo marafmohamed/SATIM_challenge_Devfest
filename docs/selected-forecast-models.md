@@ -49,3 +49,6 @@ Build the hourly tables first with [the training guide](hourly-training.md). The
 The [selected forecaster script](../scripts/selected_forecasters.py) saves five LightGBM model files and the 25 AR profiles and coefficients in `output/hourly-model/selected-models/`. Prediction writes one bank's hourly curves and window totals to CSV in that folder. Use a whole-hour issue time at or after the fit cutoff and provide a continuous history grid through the last completed hour. Individual counts on that grid can be missing. The supplied count history ends on October 31, so November 1 at midnight is the latest supported issue time with this pack.
 
 See the [October scores by bank and channel](../output/hourly-model/october_holdout_scores.csv) and the [forecasting experiment history](forecasting-results.md).
+
+For an optional next-hour comparison with a salary-window adjustment on ATM and
+mobile channels, see the [event notice experiment and command](ar-event-notice-results.md#optional-side-by-side-forecast).
