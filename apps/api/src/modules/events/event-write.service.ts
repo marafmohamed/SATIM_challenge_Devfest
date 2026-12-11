@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { and, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
 import { DatabaseService } from '../../db/database.service';
+import { getAppReferenceTime } from '../../db/dataset-mapping';
 import {
   auditEntries, eventDeclarationRequests, eventForecastRefreshes, eventHistory, events,
   eventVersions, paymentChannels, type EventRecord,
@@ -94,7 +95,7 @@ export class EventWriteService {
       }
 
       const now = new Date();
-      validateDeclarationStart(input.startAt, now);
+      validateDeclarationStart(input.startAt, getAppReferenceTime());
       const catalog = await db.select({ code: paymentChannels.code }).from(paymentChannels)
         .where(inArray(paymentChannels.code, input.channels));
       if (catalog.length !== input.channels.length || input.channels.includes('all')) {
@@ -127,7 +128,7 @@ export class EventWriteService {
     const { status, comment, expectedVersion } = decisionInput(body);
     return this.database.db.transaction(async (db) => {
       const [event] = await db.select().from(events).where(and(eq(events.id, id),
-        visibleEvent(scope, { asOf: new Date(), demoStep: null }),
+        visibleEvent(scope, { asOf: getAppReferenceTime(), demoStep: null }),
       )).for('update');
       if (!event) throw new NotFoundException('Event not found.');
       const [current] = await db.select({ version: eventVersions.version }).from(eventVersions)

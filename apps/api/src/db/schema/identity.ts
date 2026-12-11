@@ -1,11 +1,16 @@
 import { sql } from 'drizzle-orm';
-import { check, index, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
+import { check, index, integer, jsonb, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
 
 export type UserRole = 'OPERATOR' | 'BANK_ADMIN' | 'BANK_USER';
 
 export const banks = pgTable('banks', {
   id: varchar('id', { length: 64 }).primaryKey(),
   name: varchar('name', { length: 120 }).notNull(),
+  externalCode: varchar('external_code', { length: 32 }).unique(),
+  bankType: varchar('bank_type', { length: 48 }),
+  cardNetwork: varchar('card_network', { length: 24 }),
+  capacityTxPerHour: integer('capacity_tx_per_hour'),
+  primaryRegions: jsonb('primary_regions').$type<string[]>(),
 });
 
 export const paymentChannels = pgTable('payment_channels', {

@@ -4,6 +4,7 @@ import { AgentModule } from './modules/agent/agent.module';
 import { AiAssistantModule } from './modules/ai-assistant/ai-assistant.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { DemoModule } from './modules/demo/demo.module';
 import { EventsModule } from './modules/events/events.module';
 import { HealthModule } from './modules/health/health.module';
 
@@ -12,6 +13,7 @@ import { HealthModule } from './modules/health/health.module';
     DatabaseModule,
     AuthModule,
     DashboardModule,
+    DemoModule,
     HealthModule,
     EventsModule,
     // Strictly decoupled: removing AiAssistantModule and AgentModule leaves all core routes intact.

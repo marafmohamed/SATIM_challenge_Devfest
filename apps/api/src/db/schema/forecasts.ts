@@ -2,9 +2,11 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  doublePrecision,
   foreignKey,
   index,
   integer,
+  jsonb,
   numeric,
   pgTable,
   primaryKey,
@@ -13,10 +15,11 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import { eventVersions } from './events';
+import { events, eventVersions } from './events';
 import { banks, paymentChannels } from './identity';
 
 export type ForecastHorizon = '1h' | '24h' | '7d';
+export type PeakDriver = { name: string; points: number };
 
 export const hourlyVolumes = pgTable('hourly_volumes', {
   isReplay: boolean('is_replay').default(false).notNull(),
@@ -60,6 +63,9 @@ export const forecastPoints = pgTable('forecast_points', {
   lowerBound: integer('lower_bound').notNull(),
   upperBound: integer('upper_bound').notNull(),
   usualVolume: integer('usual_volume'),
+  peakScore: doublePrecision('peak_score'),
+  isPeak: boolean('is_peak').default(false).notNull(),
+  peakDrivers: jsonb('peak_drivers').$type<PeakDriver[]>(),
 }, (table) => [
   primaryKey({ columns: [table.runId, table.hourStart] }),
   check('forecast_points_range_check', sql`
@@ -134,4 +140,17 @@ export const forecastEvaluations = pgTable('forecast_evaluations', {
     AND ${table.peakHits} BETWEEN 0 AND ${table.actualPeaks}
     AND ${table.falseAlarms} BETWEEN 0 AND ${table.actualNonPeaks}
   `),
+]);
+
+export const historicalPeakLabels = pgTable('historical_peak_labels', {
+  id: varchar('id', { length: 32 }).primaryKey(),
+  startAt: timestamp('start_at', { withTimezone: true }).notNull(),
+  endAt: timestamp('end_at', { withTimezone: true }).notNull(),
+  bankId: varchar('bank_id', { length: 64 }).references(() => banks.id),
+  channel: varchar('channel', { length: 32 }).notNull().references(() => paymentChannels.code),
+  labelType: varchar('label_type', { length: 32 }).notNull(),
+  linkedEventId: uuid('linked_event_id').references(() => events.id, { onDelete: 'set null' }),
+}, (table) => [
+  index('historical_peak_labels_window_idx').on(table.startAt, table.endAt, table.bankId, table.channel),
+  check('historical_peak_labels_time_check', sql`${table.endAt} > ${table.startAt}`),
 ]);

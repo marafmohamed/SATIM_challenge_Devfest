@@ -42,7 +42,9 @@ export function visibleEvent(scope: TenantScope, context: ReadContext) {
     );
   }
   return and(
-    access, eq(events.isReplay, Boolean(context.demoStep)), lte(events.createdAt, context.asOf),
+    access,
+    eq(events.isReplay, Boolean(context.demoStep)),
+    context.demoStep ? lte(events.createdAt, context.asOf) : undefined,
   );
 }
 

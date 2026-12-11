@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
-  boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid, varchar,
+  boolean, check, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, varchar,
 } from 'drizzle-orm/pg-core';
 import { banks, users, type UserRole } from './identity';
 
@@ -8,11 +8,20 @@ export type EventImpact = 'low' | 'medium' | 'high';
 export type EventConfidence = 'confirmed' | 'estimated' | 'proposed';
 export type EventVisibility = 'global' | 'org_private';
 export type EventStatus = 'pending_approval' | 'approved' | 'rejected' | 'org_private';
+export type EventSourceType = 'calendar' | 'declared';
 export type EventHistoryAction = 'created' | 'updated' | 'approved' | 'rejected';
 
 export const events = pgTable('events', {
   id: uuid('id').defaultRandom().primaryKey(),
   isReplay: boolean('is_replay').default(false).notNull(),
+  externalId: varchar('external_id', { length: 32 }),
+  sourceType: varchar('source_type', { length: 16 })
+    .$type<EventSourceType>()
+    .default('declared')
+    .notNull(),
+  mlEventType: varchar('ml_event_type', { length: 80 }),
+  scopeRegion: varchar('scope_region', { length: 120 }).default('national').notNull(),
+  estimatedLiftPct: doublePrecision('estimated_lift_pct'),
   title: varchar('title', { length: 200 }).notNull(),
   category: varchar('category', { length: 64 }).notNull(),
   startAt: timestamp('start_at', { withTimezone: true }).notNull(),
@@ -42,6 +51,8 @@ export const events = pgTable('events', {
   index('events_bank_calendar_idx').on(table.bankId, table.startAt),
   index('events_review_queue_idx').on(table.createdAt)
     .where(sql`${table.status} = 'pending_approval'`),
+  uniqueIndex('events_external_id_unique').on(table.externalId)
+    .where(sql`${table.externalId} IS NOT NULL AND ${table.isReplay} = false`),
   check('events_time_order_check', sql`${table.endAt} > ${table.startAt}`),
   check('events_channels_check', sql`
     CASE WHEN jsonb_typeof(${table.channels}) = 'array'

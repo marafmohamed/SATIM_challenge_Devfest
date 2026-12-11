@@ -1,4 +1,5 @@
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { getAppReferenceTime } from '../db/dataset-mapping';
 import type { AuthenticatedRequest } from './auth/auth.types';
 
 export const HOUR_MS = 3_600_000;
@@ -17,7 +18,7 @@ export type DemoStep = keyof typeof DEMO_PHASES;
 export type ReadContext = { asOf: Date; demoStep: DemoStep | null };
 
 export function readContext(value?: unknown): ReadContext {
-  if (value === undefined) return { asOf: new Date(), demoStep: null };
+  if (value === undefined) return { asOf: getAppReferenceTime(), demoStep: null };
   if (typeof value !== 'string' || !Object.hasOwn(DEMO_PHASES, value)) {
     throw new BadRequestException('Invalid demoStep.');
   }
