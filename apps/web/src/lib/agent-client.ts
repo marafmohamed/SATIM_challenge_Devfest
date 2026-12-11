@@ -28,6 +28,14 @@ export interface AgentAction {
   recordId?: string;
 }
 
+/** App pages a reply can link to; `linkToHref` in `assistant-snapshot.ts` builds the URL. */
+export type AgentPage = "overview" | "forecasts" | "forecasts_breakdown" | "events" | "alerts" | "audit";
+
+export interface AgentLink {
+  page: AgentPage;
+  params?: Partial<Record<"channel" | "horizon" | "tab" | "status" | "event" | "focus", string>>;
+}
+
 export interface AgentRunResult<TDraft = Record<string, unknown>> {
   runId: string;
   skill: string;
@@ -40,6 +48,12 @@ export interface AgentRunResult<TDraft = Record<string, unknown>> {
   /** Records the agent created or changed, keyed by type (e.g. `events`). */
   records: Record<string, unknown[]>;
   requiresHumanApproval: boolean;
+  /** Pages worth opening next (buttons under the reply). */
+  links?: AgentLink[];
+  /** Knowledge-base documents the reply is based on. */
+  sources?: { id: string; title: string }[];
+  /** `close`: the user cancelled the draft open next to the chat. */
+  formAction?: "close";
   provider: string;
   model?: string;
 }

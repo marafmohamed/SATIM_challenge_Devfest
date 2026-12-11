@@ -1,6 +1,12 @@
 # Challenge dataset (password-protected pack; do not redistribute)
-student_pack_devFest.7z
-student_pack_devFest/
+# student_pack_devFest.7z
+# student_pack_devFest/
+
+# Local synthetic dataset and generated exploration reports
+student_pack_devFest*/
+student_pack_devFest*.7z
+output/peak-exploration*/
+output/hourly-model/
 
 # Python
 __pycache__/

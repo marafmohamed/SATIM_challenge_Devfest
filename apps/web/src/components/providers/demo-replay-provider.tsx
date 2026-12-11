@@ -632,12 +632,10 @@ export function DemoReplayProvider({
           .catch(() => {});
         return;
       }
-      const currentAlerts = dataSource.getAlerts({
-        ...queryContext,
-        bankId: "all",
-        channel: "all",
-      });
-      const target = currentAlerts.find((a) => a.id === alertId);
+      const findAlert = (bankId: DataQueryContext["bankId"]) =>
+        dataSource.getAlerts({ ...queryContext, bankId, channel: "all" })
+          .find((alert) => alert.id === alertId);
+      const target = findAlert("all") ?? findAlert("bank_a") ?? findAlert("bank_b");
       if (target?.status !== "active") return;
 
       setAcknowledgedAlertIds((prev) =>

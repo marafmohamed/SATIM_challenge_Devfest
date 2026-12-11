@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { toAlgiersIso } from '../../common/algiers-time';
 import { DatabaseService } from '../../db/database.service';
 import type { AuthenticatedUser, TenantScope } from '../auth/auth.types';
@@ -6,6 +6,8 @@ import { readContext } from '../read-context';
 import { EventReadService } from './event-read.service';
 import { EventWriteService, type CreateEventOptions } from './event-write.service';
 import type { CreateEventInput, ListEventsQuery } from './events.schemas';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function eventWindow(filters: ListEventsQuery) {
   const from = filters.from
@@ -29,6 +31,12 @@ export class EventsService {
 
   list(_actor: AuthenticatedUser, scope: TenantScope, filters: ListEventsQuery = {}) {
     return this.reads.list(this.database.db, scope, readContext(), { ...filters, ...eventWindow(filters) });
+  }
+
+  /** Audit trail of one event, with the same visibility rules as the detail view. */
+  history(_actor: AuthenticatedUser, scope: TenantScope, eventId: string) {
+    if (!UUID.test(eventId)) throw new NotFoundException('Event not found.');
+    return this.reads.history(this.database.db, scope, readContext(), eventId);
   }
 
   create(actor: AuthenticatedUser, input: CreateEventInput, options: CreateEventOptions) {

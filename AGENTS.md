@@ -20,6 +20,7 @@ Read `docs/PROJECT.md`, `DESIGN.md`, and `docs/API_CONTRACT.md` before making ch
 - `apps/api` — **NestJS** (TypeScript), **Drizzle ORM**, **PostgreSQL**.
 - `apps/api/src/modules/ai-assistant` — LLM providers (**AI Grid** by default, **Featherless AI** optional; both OpenAI-compatible) and the read-only `/api/ai/*` assistant, strictly decoupled (see Section 4).
 - `apps/api/src/modules/agent` — generic, reusable **AI agent** (tool-calling loop, skill/tool registry, run audit log). Feature modules declare their own tools and skills (`src/common/agent`); see `docs/API_CONTRACT.md` §5b.
+- `apps/api/src/modules/assistant` + `apps/api/knowledge/*.md` — the navbar **Ask AI** assistant (`assistant.chat` agent skill, read-only tools, BM25 knowledge base). Edit the Markdown files to teach it about pages and features.
 - `services/ml` — Python synthetic data generator + forecasting engine (compute via **AI Grid**; keep integration flexible behind a simple HTTP or file/DB boundary).
 - `docs/` — `PROJECT.md`, `API_CONTRACT.md`, and `design-references/` (visual reference screenshots).
 - **Docker & Docker Compose** — Containerize Postgres, API, and Web for fast local onboarding and jury deployment.

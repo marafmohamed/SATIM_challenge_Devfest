@@ -1,6 +1,18 @@
 import { BadGatewayException, BadRequestException, NotFoundException } from '@nestjs/common';
 import type { TenantScope } from '../auth/auth.types';
 
+const PAYDAY_CARDS = {
+  channel: 'Card payments',
+  factor: 'Monthly salary payout window',
+  verification: 'Check card authorization queue depth and decline rates around the projected payday peak.',
+};
+
+const UTILITY_INTERNET = {
+  channel: 'Internet payments',
+  factor: 'Utility billing cycle',
+  verification: 'Check gateway latency and biller callback success during the projected billing peak.',
+};
+
 const DEMO_ALERTS = {
   'alert-aadl-internet': {
     bankId: 'bank_a',
@@ -14,6 +26,10 @@ const DEMO_ALERTS = {
     factor: 'Monthly salary payout window',
     verification: 'Check the mobile payment gateway queue depth ahead of the payout window.',
   },
+  'alert-payday-cards-bank_a': { ...PAYDAY_CARDS, bankId: 'bank_a' },
+  'alert-payday-cards-bank_b': { ...PAYDAY_CARDS, bankId: 'bank_b' },
+  'alert-utility-internet-bank_a': { ...UTILITY_INTERNET, bankId: 'bank_a' },
+  'alert-utility-internet-bank_b': { ...UTILITY_INTERNET, bankId: 'bank_b' },
 } as const;
 
 const FACTS = [

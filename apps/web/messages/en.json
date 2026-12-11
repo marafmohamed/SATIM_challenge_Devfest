@@ -331,13 +331,17 @@
     "mobileAction": "Check mobile switch throughput and OTP/push queue depth ahead of the peak window.",
     "atmAction": "Confirm ATM cash replenishment schedules and interbank switch routing readiness.",
     "posAction": "Monitor POS acquiring authorization latency and merchant terminal batching.",
-    "cardsAction": "Verify card switch headroom and branch TPE-PinPad authorization capacity."
+    "cardsAction": "Verify card switch headroom and branch TPE-PinPad authorization capacity.",
+    "paydayCardsReason": "The card forecast shows an expected volume peak during the monthly salary payout window.",
+    "paydayCardsAction": "Check card authorization queue depth and decline rates around the projected payday peak.",
+    "utilityInternetReason": "The forecast shows an expected peak in internet payments during the utility billing cycle.",
+    "utilityInternetAction": "Check gateway latency and biller callback success during the projected billing peak."
   },
   "aiAssistant": {
     "buttonLabel": "Ask AI",
     "title": "Forecast AI Assistant",
     "subtitle": "Read-only analyst copilot · human approval required",
-    "intro": "Ask about expected peaks, forecast drivers, model accuracy, or describe an upcoming event in plain text to draft it for review.",
+    "intro": "Ask about expected peaks, alerts, events or how to use the console. I can also prepare an event declaration for you to review.",
     "suggestedLabel": "Try asking",
     "quickNextPeak": "What is the next expected peak?",
     "quickWhySpike": "Why is volume spiking on Dec 17?",
@@ -351,9 +355,48 @@
     "openInForm": "Review in event form",
     "actionEventImpact": "Open event impact",
     "actionModelQuality": "View model quality",
-    "inputPlaceholder": "Ask a question or describe an event…",
+    "inputPlaceholder": "Ask about peaks, alerts, events, or describe an event…",
     "send": "Send",
-    "disclaimer": "Read-only assistant grounded in platform data · never publishes or alters forecasts without human approval."
+    "disclaimer": "Read-only assistant grounded in platform data · never publishes or alters forecasts without human approval.",
+    "quickExplainPage": "Explain this page",
+    "quickAlerts": "What should I check for the active alerts?",
+    "quickPending": "What's pending my review?",
+    "quickMyEvents": "What's the status of my declared events?",
+    "thinking": "Checking the platform data…",
+    "newChat": "New chat",
+    "history": "Chat history",
+    "searchChats": "Search chats",
+    "noChats": "No saved chats yet.",
+    "noChatMatches": "No chats match your search.",
+    "deleteChat": "Delete chat “{title}”",
+    "messageCount": "{count, plural, one {# message} other {# messages}}",
+    "sources": "Sources",
+    "unavailable": "The AI agent is unavailable right now. Try again in a moment.",
+    "offline": "Quick answer from on-screen data (AI agent offline).",
+    "formDiscarded": "Draft discarded. Nothing was saved.",
+    "formSubmitted": "Event submitted from the form.",
+    "you": "You",
+    "agent": "Assistant",
+    "conversation": "Conversation with the AI assistant",
+    "tools": {
+      "forecast_overview": "Checked forecasts",
+      "alerts_active": "Checked alerts",
+      "event_impact": "Checked event impact",
+      "model_quality": "Checked model quality",
+      "events_search": "Searched events",
+      "events_history": "Read event history",
+      "knowledge_search": "Searched the guide",
+      "event_form_fill": "Filled the event form",
+      "event_form_close": "Closed the event form"
+    },
+    "links": {
+      "overview": "Open overview",
+      "forecasts": "Open forecast",
+      "forecasts_breakdown": "Open breakdown",
+      "events": "Open events",
+      "alerts": "Open alerts",
+      "audit": "Open audit log"
+    }
   },
   "eventSheet": {
     "confidence": "Event confidence",
@@ -810,7 +853,11 @@
           "7d": "7d",
           "30d": "30d"
         },
-        "priority": { "high": "High", "medium": "Medium", "low": "Low" },
+        "priority": {
+          "high": "High",
+          "medium": "Medium",
+          "low": "Low"
+        },
         "detected": "First detected",
         "empty": "No alerts first detected in this period.",
         "received": "{count, plural, one {alert received} other {alerts received}}",
