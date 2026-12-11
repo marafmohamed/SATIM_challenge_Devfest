@@ -331,10 +331,27 @@
   }
 }
 
+.satim-calendar .satim-day-cell {
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.satim-calendar .satim-day-cell:hover {
+  background-color: rgba(241, 245, 249, 0.7);
+}
+
 .satim-calendar .satim-day-load-high {
   background-color: rgba(255, 241, 240, 0.72) !important;
 }
 
+.satim-calendar .satim-day-load-high:hover {
+  background-color: rgba(255, 228, 226, 0.85) !important;
+}
+
 .satim-calendar .satim-day-load-med {
   background-color: rgba(244, 245, 247, 0.75) !important;
+}
+
+.satim-calendar .satim-day-load-med:hover {
+  background-color: rgba(236, 239, 244, 0.9) !important;
 }

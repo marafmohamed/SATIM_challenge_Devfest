@@ -6,9 +6,11 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   CheckCircleIcon,
+  CheckIcon,
   ChevronRightIcon,
   MagnifyingGlassIcon,
   PlusIcon,
+  XMarkIcon,
 } from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -26,12 +28,12 @@ import {
   getDemoStepMeta,
   resolveEventDescription,
   resolveEventTitle,
-  type BankFilter,
-  type ChannelFilter,
+  type ChannelId,
   type EventCategory,
   type EventItem,
   type EventStatus,
 } from "@/lib/data";
+import { PAYMENT_TIME_ZONE, paymentDate } from "@/lib/payment-time";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { Button } from "@/components/ui/button";
@@ -70,21 +72,17 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { BankCombobox } from "@/components/console/bank-combobox";
+import {
+  BankCombobox,
+  type ConcreteBankId,
+} from "@/components/console/bank-combobox";
+import { ChannelCombobox } from "@/components/console/channel-combobox";
 import { EventSheet } from "@/components/console/event-sheet";
-import {
-  EventComparisonLegend,
-  ForecastChart,
-} from "@/components/console/forecast-chart";
 import { CategoryIcon } from "@/components/console/icons";
-import {
-  ChannelPill,
-  ConfidenceMark,
-  StatusBadge,
-} from "@/components/console/status-badges";
-import { EventsCalendar } from "./events-calendar";
-import { NewEventSheet } from "./new-event-sheet";
+import { ChannelPill, StatusBadge } from "@/components/console/status-badges";
 import { EventRow } from "@/components/console/event-row";
+import { EventsCalendar } from "./events-calendar";
+import { NewEventSheet, type EventDraftValues } from "./new-event-sheet";
 
 const CATEGORIES: Array<"all" | EventCategory> = [
   "all",
@@ -107,14 +105,24 @@ const STATUSES: Array<"all" | EventStatus> = [
   "org_private",
 ];
 
-const CHANNELS: ChannelFilter[] = ["all", "internet", "mobile", "cards", "pos", "atm"];
-
 function latestUpdate(event: EventItem) {
-  return event.history.reduce((latest, item) =>
-    item.timestamp > latest ? item.timestamp : latest, "");
+  return event.history.reduce(
+    (latest, item) => (item.timestamp > latest ? item.timestamp : latest),
+    ""
+  );
 }
 
-export function EventsView({ showPending, selectedEventId }: {
+function eventCoversDate(evt: EventItem, dateKey: string): boolean {
+  const startDay = paymentDate(evt.startAt);
+  const lastInstant = new Date(Date.parse(evt.endAt) - 1);
+  const endDay = paymentDate(lastInstant);
+  return startDay <= dateKey && endDay >= dateKey;
+}
+
+export function EventsView({
+  showPending,
+  selectedEventId,
+}: {
   showPending: boolean;
   selectedEventId?: string;
 }) {
@@ -137,34 +145,48 @@ export function EventsView({ showPending, selectedEventId }: {
   const [categoryFilter, setCategoryFilter] = React.useState<
     "all" | EventCategory
   >("all");
-  const [bankFilter, setBankFilter] = React.useState<BankFilter>("all");
+  const [selectedBanks, setSelectedBanks] = React.useState<ConcreteBankId[]>(
+    []
+  );
+  const [selectedChannels, setSelectedChannels] = React.useState<ChannelId[]>(
+    []
+  );
   const [statusFilter, setStatusFilter] = React.useState<"all" | EventStatus>(
     showPending && !isOperator ? "pending_approval" : "all"
   );
-  const [channelFilter, setChannelFilter] = React.useState<ChannelFilter>("all");
   const [calendarScope, setCalendarScope] = React.useState("all");
   const [searchQuery, setSearchQuery] = React.useState("");
   const [sorting, setSorting] = React.useState<SortingState>([
     { id: isOperator ? "startAt" : "updatedAt", desc: true },
   ]);
-  const [selectedId, setSelectedId] = React.useState<string | null>(selectedEventId ?? null);
+
+  // Unified Event / Calendar Day Dialog state
+  const [selectedId, setSelectedId] = React.useState<string | null>(
+    selectedEventId ?? null
+  );
+  const [selectedDateKey, setSelectedDateKey] = React.useState<string | null>(
+    null
+  );
+
+  // New event sheet + optional pre-filled date draft from empty calendar day
   const [newSheetOpen, setNewSheetOpen] = React.useState(false);
+  const [newEventDraft, setNewEventDraft] =
+    React.useState<EventDraftValues | null>(null);
 
   // Reject dialog state
-  const [rejectTarget, setRejectTarget] = React.useState<EventItem | null>(null);
+  const [rejectTarget, setRejectTarget] = React.useState<EventItem | null>(
+    null
+  );
   const [rejectComment, setRejectComment] = React.useState("");
-
-  const effectiveBank: BankFilter = isOperator
-    ? bankFilter
-    : queryContext.bankId ?? "all";
 
   const scopedCtx = React.useMemo(
     () => ({
       ...queryContext,
-      bankId: effectiveBank,
+      bankIds: isOperator ? selectedBanks : undefined,
+      channels: selectedChannels,
       channel: "all" as const,
     }),
-    [queryContext, effectiveBank]
+    [queryContext, isOperator, selectedBanks, selectedChannels]
   );
 
   const allEvents = React.useMemo(
@@ -184,20 +206,41 @@ export function EventsView({ showPending, selectedEventId }: {
         return false;
       }
       if (!isOperator && activeTab === "calendar" && calendarScope !== "all") {
-        if ((calendarScope === "own") !== (evt.bankId === account.bankId)) return false;
+        if ((calendarScope === "own") !== (evt.bankId === account.bankId)) {
+          return false;
+        }
       }
-      if (channelFilter !== "all" && !evt.channels.includes(channelFilter)) return false;
+      if (
+        isOperator &&
+        selectedBanks.length > 0 &&
+        evt.bankId !== null &&
+        !selectedBanks.includes(evt.bankId)
+      ) {
+        return false;
+      }
+      if (
+        selectedChannels.length > 0 &&
+        !evt.channels.some((ch) => selectedChannels.includes(ch))
+      ) {
+        return false;
+      }
       if (categoryFilter !== "all" && evt.category !== categoryFilter) {
         return false;
       }
-      if ((isOperator || activeTab === "list") && statusFilter !== "all" && evt.status !== statusFilter) {
+      if (
+        (isOperator || activeTab === "list") &&
+        statusFilter !== "all" &&
+        evt.status !== statusFilter
+      ) {
         return false;
       }
-      if (q && (activeTab === "list" || isOperator)) {
+      if (q && activeTab === "list") {
         const title = resolveEventTitle(evt, tEvents).toLowerCase();
         const desc = resolveEventDescription(evt, tEvents).toLowerCase();
         const cat = tCommon(`categories.${evt.category}`).toLowerCase();
-        const bankLabel = tCommon(`banks.${evt.bankId ?? "global"}`).toLowerCase();
+        const bankLabel = tCommon(
+          `banks.${evt.bankId ?? "global"}`
+        ).toLowerCase();
         if (
           !title.includes(q) &&
           !desc.includes(q) &&
@@ -209,7 +252,20 @@ export function EventsView({ showPending, selectedEventId }: {
       }
       return true;
     });
-  }, [account.bankId, activeTab, allEvents, calendarScope, categoryFilter, channelFilter, isOperator, statusFilter, searchQuery, tEvents, tCommon]);
+  }, [
+    account.bankId,
+    activeTab,
+    allEvents,
+    calendarScope,
+    categoryFilter,
+    isOperator,
+    searchQuery,
+    selectedBanks,
+    selectedChannels,
+    statusFilter,
+    tCommon,
+    tEvents,
+  ]);
 
   const pendingEvents = React.useMemo(
     () =>
@@ -222,6 +278,65 @@ export function EventsView({ showPending, selectedEventId }: {
   const selectedEvent =
     allEvents.find((event) => event.id === selectedId) ?? null;
 
+  const dayEvents = React.useMemo(() => {
+    if (!selectedDateKey) return [];
+    return filteredEvents
+      .filter(
+        (evt) =>
+          evt.status !== "rejected" && eventCoversDate(evt, selectedDateKey)
+      )
+      .sort((a, b) => a.startAt.localeCompare(b.startAt));
+  }, [filteredEvents, selectedDateKey]);
+
+  const dialogOpen = selectedEvent !== null || selectedDateKey !== null;
+
+  function handleCalendarDateClick(dateKey: string) {
+    const matches = filteredEvents
+      .filter(
+        (evt) => evt.status !== "rejected" && eventCoversDate(evt, dateKey)
+      )
+      .sort((a, b) => a.startAt.localeCompare(b.startAt));
+
+    setSelectedDateKey(dateKey);
+    if (matches.length === 1) {
+      setSelectedId(matches[0].id);
+    } else {
+      setSelectedId(null);
+    }
+  }
+
+  function handleCalendarEventClick(eventId: string) {
+    setSelectedDateKey(null);
+    setSelectedId(eventId);
+  }
+
+  function handleDialogOpenChange(open: boolean) {
+    if (!open) {
+      setSelectedId(null);
+      setSelectedDateKey(null);
+    }
+  }
+
+  function handleAddEventForDate(dateKey: string) {
+    setNewEventDraft({
+      startAt: `${dateKey}T08:00`,
+      endAt: `${dateKey}T20:00`,
+    });
+    setNewSheetOpen(true);
+  }
+
+  function handleApprove(evt: EventItem) {
+    approveEvent(evt.id);
+    const primaryChannel = evt.channels[0] ?? "all";
+    toast.success(tCommon("toasts.eventApproved"), {
+      action: {
+        label: tCommon("actions.viewForecast"),
+        onClick: () =>
+          router.push(`/forecasts?channel=${primaryChannel}&horizon=24h`),
+      },
+    });
+  }
+
   // TanStack Table columns for List tab
   const columns = React.useMemo<LegacyColumnDef<EventItem>[]>(
     () => [
@@ -232,9 +347,7 @@ export function EventsView({ showPending, selectedEventId }: {
           const evt = row.original;
           return (
             <div className="flex items-center gap-2.5">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-surface-subtle text-muted-foreground">
-                <CategoryIcon category={evt.category} className="size-4" />
-              </span>
+              <CategoryIcon category={evt.category} colored className="size-4.5 shrink-0" />
               <div className="min-w-0">
                 <p className="truncate font-medium text-foreground">
                   {resolveEventTitle(evt, tEvents)}
@@ -255,7 +368,7 @@ export function EventsView({ showPending, selectedEventId }: {
             {format.dateTimeRange(
               new Date(row.original.startAt),
               new Date(row.original.endAt),
-              { day: "numeric", month: "short", timeZone: "Africa/Algiers" }
+              { day: "numeric", month: "short", timeZone: PAYMENT_TIME_ZONE }
             )}
           </span>
         ),
@@ -280,17 +393,22 @@ export function EventsView({ showPending, selectedEventId }: {
       {
         accessorKey: "estimatedLiftPct",
         header: t("table.impact"),
-        cell: ({ row }) => (
-          <div className="flex items-center gap-2 text-xs">
-            <span className="font-mono font-semibold text-foreground tabular-nums">
-              +{row.original.estimatedLiftPct}%
+        cell: ({ row }) => {
+          const evt = row.original;
+          const isHigh = evt.linkedToPeak || evt.expectedImpact === "high";
+          return (
+            <span
+              className={cn(
+                "inline-flex items-center rounded-full px-2 py-0.5 font-mono text-xs font-semibold tabular-nums",
+                isHigh
+                  ? "bg-brand-tint text-brand-primary"
+                  : "bg-surface-subtle text-foreground ring-1 ring-border/70"
+              )}
+            >
+              +{evt.estimatedLiftPct}%
             </span>
-            <ConfidenceMark confidence={row.original.confidence} />
-            <span className="hidden text-muted-foreground xl:inline">
-              {tCommon(`confidence.${row.original.confidence}`)}
-            </span>
-          </div>
-        ),
+          );
+        },
       },
       {
         accessorKey: "bankId",
@@ -306,7 +424,7 @@ export function EventsView({ showPending, selectedEventId }: {
         header: t("table.status"),
         cell: ({ row }) => (
           <div className="flex items-center justify-between gap-2">
-            <StatusBadge status={row.original.status} />
+            <StatusBadge status={row.original.status} compact />
             <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
           </div>
         ),
@@ -318,10 +436,19 @@ export function EventsView({ showPending, selectedEventId }: {
         cell: ({ row }) => {
           const timestamp = latestUpdate(row.original);
           return timestamp ? (
-            <time dateTime={timestamp} className="text-xs text-muted-foreground tabular-nums">
-              {format.dateTime(new Date(timestamp), { day: "numeric", month: "short", timeZone: "Africa/Algiers" })}
+            <time
+              dateTime={timestamp}
+              className="text-xs text-muted-foreground tabular-nums"
+            >
+              {format.dateTime(new Date(timestamp), {
+                day: "numeric",
+                month: "short",
+                timeZone: PAYMENT_TIME_ZONE,
+              })}
             </time>
-          ) : "—";
+          ) : (
+            "—"
+          );
         },
       },
     ],
@@ -344,21 +471,6 @@ export function EventsView({ showPending, selectedEventId }: {
     getSortedRowModel: getSortedRowModel(),
   });
 
-  const bankChannelFilter = !isOperator && (
-    <Select value={channelFilter} onValueChange={(value) => setChannelFilter(value as ChannelFilter)}>
-      <SelectTrigger aria-label={t("table.channels")} size="sm">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectGroup>
-          {CHANNELS.map((channel) => (
-            <SelectItem key={channel} value={channel}>{tCommon(`channels.${channel}`)}</SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
-  );
-
   function handleConfirmReject() {
     if (!rejectTarget || !rejectComment.trim()) return;
     rejectEvent(rejectTarget.id, rejectComment.trim());
@@ -366,6 +478,31 @@ export function EventsView({ showPending, selectedEventId }: {
     setRejectTarget(null);
     setRejectComment("");
   }
+
+  const categorySelect = (
+    <Select
+      value={categoryFilter}
+      onValueChange={(v) => setCategoryFilter(v as "all" | EventCategory)}
+    >
+      <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-2.5 text-xs font-medium shadow-none hover:bg-surface-subtle sm:px-3">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent align="start">
+        {CATEGORIES.map((cat) => (
+          <SelectItem key={cat} value={cat}>
+            {cat === "all" ? (
+              t("allCategories")
+            ) : (
+              <span className="flex items-center gap-2">
+                <CategoryIcon category={cat} colored className="size-3.5" />
+                {tCommon(`categories.${cat}`)}
+              </span>
+            )}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -379,7 +516,9 @@ export function EventsView({ showPending, selectedEventId }: {
         <div className="-mx-4 -mt-5 flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
           <TabsList className="max-w-full">
             <TabsTrigger value="calendar">{t("tabs.calendar")}</TabsTrigger>
-            <TabsTrigger value="list">{isOperator ? t("tabs.list") : tBank("declarations")}</TabsTrigger>
+            <TabsTrigger value="list">
+              {isOperator ? t("tabs.list") : tBank("declarations")}
+            </TabsTrigger>
             {isOperator && (
               <TabsTrigger value="approvals">
                 <span>{t("tabs.approvals")}</span>
@@ -396,7 +535,10 @@ export function EventsView({ showPending, selectedEventId }: {
             <Button
               size="sm"
               className="star-action gap-1.5"
-              onClick={() => setNewSheetOpen(true)}
+              onClick={() => {
+                setNewEventDraft(null);
+                setNewSheetOpen(true);
+              }}
             >
               <PlusIcon className="size-4" />
               {isOperator ? t("newEvent") : tBank("declareEvent")}
@@ -404,16 +546,20 @@ export function EventsView({ showPending, selectedEventId }: {
           )}
         </div>
 
-        {selectedEventId && !allEvents.some((event) => event.id === selectedEventId) && (
-          <p role="status" className="rounded-lg border border-border bg-card px-3 py-2.5 text-sm text-muted-foreground">
-            {tBank("eventUnavailable")}
-          </p>
-        )}
+        {selectedEventId &&
+          !allEvents.some((event) => event.id === selectedEventId) && (
+            <p
+              role="status"
+              className="rounded-lg border border-border bg-card px-3 py-2.5 text-sm text-muted-foreground"
+            >
+              {tBank("eventUnavailable")}
+            </p>
+          )}
 
-        {/* Filters for List tab (Calendar tab places its filters inline in the month toolbar) */}
+        {/* Filters for List tab */}
         {activeTab === "list" && (
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-full sm:w-64">
+            <div className="relative w-full sm:w-56">
               <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 aria-label={t("searchPlaceholder")}
@@ -424,36 +570,16 @@ export function EventsView({ showPending, selectedEventId }: {
               />
             </div>
 
-            <Select
-              value={categoryFilter}
-              onValueChange={(v) =>
-                setCategoryFilter(v as "all" | EventCategory)
-              }
-            >
-              <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-2 text-xs font-medium shadow-none hover:bg-surface-subtle sm:px-3">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start">
-                {CATEGORIES.map((cat) => (
-                  <SelectItem key={cat} value={cat}>
-                    {cat === "all"
-                      ? t("allCategories")
-                      : tCommon(`categories.${cat}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <ChannelCombobox
+              selected={selectedChannels}
+              onChange={setSelectedChannels}
+            />
 
-            {isOperator && (
-              <BankCombobox value={bankFilter} onChange={setBankFilter} />
-            )}
-            {bankChannelFilter}
+            {categorySelect}
 
             <Select
               value={statusFilter}
-              onValueChange={(v) =>
-                setStatusFilter(v as "all" | EventStatus)
-              }
+              onValueChange={(v) => setStatusFilter(v as "all" | EventStatus)}
             >
               <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-3 text-xs font-medium shadow-none hover:bg-surface-subtle">
                 <SelectValue />
@@ -463,11 +589,22 @@ export function EventsView({ showPending, selectedEventId }: {
                   <SelectItem key={st} value={st}>
                     {st === "all"
                       ? t("allStatuses")
-                      : tCommon(`status.${st}`)}
+                      : st === "pending_approval"
+                        ? tCommon("status.pending")
+                        : tCommon(`status.${st}`)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+
+            {isOperator && (
+              <BankCombobox
+                multiple
+                inlineSearch
+                selected={selectedBanks}
+                onChange={setSelectedBanks}
+              />
+            )}
           </div>
         )}
 
@@ -478,47 +615,43 @@ export function EventsView({ showPending, selectedEventId }: {
             timeline={timeline}
             mobileAgenda={!isOperator}
             nowIso={getDemoStepMeta(queryContext.demoStep).nowIso}
-            onSelectEvent={(id) => setSelectedId(id)}
+            onSelectEvent={handleCalendarEventClick}
+            onSelectDate={handleCalendarDateClick}
             toolbarFilters={
               <div className="flex flex-wrap items-center gap-2">
-                <Select
-                  value={categoryFilter}
-                  onValueChange={(v) =>
-                    setCategoryFilter(v as "all" | EventCategory)
-                  }
-                >
-                  <SelectTrigger className="h-8 rounded-md border-border/80 bg-card px-2.5 text-xs font-medium shadow-none hover:bg-surface-subtle">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent align="start">
-                    {CATEGORIES.map((cat) => (
-                      <SelectItem key={cat} value={cat}>
-                        {cat === "all"
-                          ? t("allCategories")
-                          : tCommon(`categories.${cat}`)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
+                <ChannelCombobox
+                  selected={selectedChannels}
+                  onChange={setSelectedChannels}
+                />
+                {categorySelect}
                 {isOperator && (
                   <BankCombobox
-                    value={bankFilter}
-                    onChange={setBankFilter}
-                    className="h-8"
+                    multiple
+                    inlineSearch
+                    selected={selectedBanks}
+                    onChange={setSelectedBanks}
                   />
                 )}
-                {bankChannelFilter}
                 {!isOperator && (
-                  <Select value={calendarScope} onValueChange={setCalendarScope}>
-                    <SelectTrigger aria-label={t("table.scope")} size="sm">
+                  <Select
+                    value={calendarScope}
+                    onValueChange={setCalendarScope}
+                  >
+                    <SelectTrigger
+                      aria-label={t("table.scope")}
+                      className="h-9 rounded-md border-border/80 bg-card px-2.5 text-xs font-medium shadow-none hover:bg-surface-subtle"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>
                         <SelectItem value="all">{tBank("allEvents")}</SelectItem>
-                        <SelectItem value="own">{tBank("declarations")}</SelectItem>
-                        <SelectItem value="shared">{tBank("sharedCalendar")}</SelectItem>
+                        <SelectItem value="own">
+                          {tBank("declarations")}
+                        </SelectItem>
+                        <SelectItem value="shared">
+                          {tBank("sharedCalendar")}
+                        </SelectItem>
                       </SelectGroup>
                     </SelectContent>
                   </Select>
@@ -533,14 +666,25 @@ export function EventsView({ showPending, selectedEventId }: {
           {!isOperator && (
             <div className="divide-y divide-border rounded-lg border border-border bg-card sm:hidden">
               {table.getRowModel().rows.map(({ original }) => (
-                <EventRow key={original.id} event={original} onSelect={() => setSelectedId(original.id)} />
+                <EventRow
+                  key={original.id}
+                  event={original}
+                  onSelect={() => handleCalendarEventClick(original.id)}
+                />
               ))}
               {filteredEvents.length === 0 && (
-                <p className="p-6 text-center text-sm text-muted-foreground">{t("empty")}</p>
+                <p className="p-6 text-center text-sm text-muted-foreground">
+                  {t("empty")}
+                </p>
               )}
             </div>
           )}
-          <div className={cn("overflow-hidden rounded-xl border border-border bg-card", !isOperator && "hidden sm:block")}>
+          <div
+            className={cn(
+              "overflow-hidden rounded-xl border border-border bg-card",
+              !isOperator && "hidden sm:block"
+            )}
+          >
             <Table aria-label={t("title")}>
               <TableHeader>
                 {table.getHeaderGroups().map((hg) => (
@@ -592,16 +736,28 @@ export function EventsView({ showPending, selectedEventId }: {
                   table.getRowModel().rows.map((row) => (
                     <TableRow
                       key={row.id}
-                      onClick={() => setSelectedId(row.original.id)}
+                      onClick={() => handleCalendarEventClick(row.original.id)}
                       className="h-14 cursor-pointer"
                     >
                       {row.getVisibleCells().map((cell) => (
                         <TableCell key={cell.id} className="px-4">
                           {cell.column.id === "titleKey" ? (
-                            <button type="button" aria-haspopup="dialog" className="block max-w-full rounded-sm text-left focus-visible:outline-2 focus-visible:outline-ring">
-                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                            <button
+                              type="button"
+                              aria-haspopup="dialog"
+                              className="block max-w-full rounded-sm text-left focus-visible:outline-2 focus-visible:outline-ring"
+                            >
+                              {flexRender(
+                                cell.column.columnDef.cell,
+                                cell.getContext()
+                              )}
                             </button>
-                          ) : flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          ) : (
+                            flexRender(
+                              cell.column.columnDef.cell,
+                              cell.getContext()
+                            )
+                          )}
                         </TableCell>
                       ))}
                     </TableRow>
@@ -612,9 +768,9 @@ export function EventsView({ showPending, selectedEventId }: {
           </div>
         </TabsContent>
 
-        {/* TAB 3: OPERATOR APPROVALS QUEUE WITH FORECAST PREVIEW */}
+        {/* TAB 3: SLIM OPERATOR APPROVALS QUEUE */}
         {isOperator && (
-          <TabsContent value="approvals" className="mt-0 flex flex-col gap-4">
+          <TabsContent value="approvals" className="mt-0">
             {pendingEvents.length === 0 ? (
               <div className="rounded-xl border border-border bg-card py-10">
                 <Empty>
@@ -628,132 +784,117 @@ export function EventsView({ showPending, selectedEventId }: {
                 </Empty>
               </div>
             ) : (
-              pendingEvents.map((evt) => {
-                const impact = dataSource.getEventImpact(scopedCtx, evt.id);
-                const title = resolveEventTitle(evt, tEvents);
-                const description = resolveEventDescription(evt, tEvents);
+              <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+                {pendingEvents.map((evt) => {
+                  const title = resolveEventTitle(evt, tEvents);
+                  const isHigh =
+                    evt.linkedToPeak || evt.expectedImpact === "high";
+                  const start = new Date(evt.startAt);
+                  const end = new Date(evt.endAt);
 
-                return (
-                  <article
-                    key={evt.id}
-                    className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="flex items-start gap-3">
-                        <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-subtle text-muted-foreground">
-                          <CategoryIcon
-                            category={evt.category}
-                            className="size-4"
-                          />
-                        </span>
-                        <div className="flex flex-col gap-1">
+                  return (
+                    <li
+                      key={evt.id}
+                      onClick={() => handleCalendarEventClick(evt.id)}
+                      className="group flex cursor-pointer flex-wrap items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-surface-subtle/50"
+                    >
+                      {/* Left: Category icon + scannable overview */}
+                      <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                        <CategoryIcon category={evt.category} colored className="size-5 shrink-0" />
+                        <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-semibold text-muted-foreground">
+                            <button
+                              type="button"
+                              aria-haspopup="dialog"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleCalendarEventClick(evt.id);
+                              }}
+                              className="truncate text-left text-sm font-semibold text-foreground group-hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                            >
+                              {title}
+                            </button>
+                            <span
+                              className={cn(
+                                "inline-flex shrink-0 items-center rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums",
+                                isHigh
+                                  ? "bg-brand-tint text-brand-primary"
+                                  : "bg-surface-subtle text-foreground ring-1 ring-border/70"
+                              )}
+                            >
+                              +{evt.estimatedLiftPct}%
+                            </span>
+                          </div>
+
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                            <span className="font-medium text-foreground/80">
                               {tCommon(`banks.${evt.bankId ?? "global"}`)}
                             </span>
-                            <span className="text-xs text-muted-foreground">
-                              ·
-                            </span>
-                            <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                              {format.dateTime(new Date(evt.startAt), {
+                            <span>·</span>
+                            <span className="font-mono tabular-nums">
+                              {format.dateTime(start, {
                                 weekday: "short",
                                 day: "numeric",
                                 month: "short",
+                                timeZone: PAYMENT_TIME_ZONE,
+                              })}
+                              {", "}
+                              {format.dateTime(start, {
                                 hour: "2-digit",
                                 minute: "2-digit",
-                                timeZone: "UTC",
+                                hour12: false,
+                                timeZone: PAYMENT_TIME_ZONE,
+                              })}
+                              –
+                              {format.dateTime(end, {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                hour12: false,
+                                timeZone: PAYMENT_TIME_ZONE,
                               })}
                             </span>
+                            <span className="hidden sm:inline">·</span>
+                            <div className="flex flex-wrap items-center gap-1">
+                              {evt.channels.map((ch) => (
+                                <ChannelPill key={ch} channel={ch} />
+                              ))}
+                            </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedId(evt.id)}
-                            className="text-left text-base font-semibold text-foreground hover:underline"
-                          >
-                            {title}
-                          </button>
-                          <p className="max-w-2xl text-[13px] text-muted-foreground">
-                            {description}
-                          </p>
                         </div>
                       </div>
-                      <StatusBadge status={evt.status} />
-                    </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      {evt.channels.map((ch) => (
-                        <ChannelPill key={ch} channel={ch} />
-                      ))}
-                      <span className="ml-1 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <ConfidenceMark confidence={evt.confidence} />
-                        {tCommon(`confidence.${evt.confidence}`)} ·{" "}
-                        {tCommon(`impact.${evt.expectedImpact}`)}
-                      </span>
-                    </div>
-
-                    {/* Inline before/after forecast preview */}
-                    {impact && (
-                      <div className="rounded-lg border border-border/80 bg-surface-subtle/50 p-4">
-                        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-medium text-foreground">
-                            {t("approvals.forecastPreview", {
-                              channel: tCommon(
-                                `channels.${impact.primaryChannel}`
-                              ),
-                              pct: evt.estimatedLiftPct,
-                            })}
-                          </span>
-                          <EventComparisonLegend />
-                        </div>
-                        <ForecastChart
-                          series={impact.series}
-                          granularity="hourly"
-                          compareWithoutEvent
-                          enableZoom={false}
-                          height={135}
-                        />
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {t("approvals.submittedBy", { email: evt.createdBy })}
-                      </span>
-                      <div className="flex items-center gap-2">
+                      {/* Right: Compact Reject & Approve buttons with icons */}
+                      <div
+                        className="flex shrink-0 items-center gap-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <Button
+                          type="button"
                           variant="outline"
                           size="sm"
+                          className="gap-1.5 bg-card shadow-none"
                           onClick={() => {
                             setRejectTarget(evt);
                             setRejectComment("");
                           }}
                         >
-                          {t("approvals.reject")}
+                          <XMarkIcon aria-hidden="true" className="size-4" />
+                          {t("approvals.rejectShort")}
                         </Button>
                         <Button
+                          type="button"
                           size="sm"
-                          className="star-action"
-                          onClick={() => {
-                            approveEvent(evt.id);
-                            const primaryChannel = evt.channels[0] ?? "all";
-                            toast.success(tCommon("toasts.eventApproved"), {
-                              action: {
-                                label: tCommon("actions.viewForecast"),
-                                onClick: () =>
-                                  router.push(
-                                    `/forecasts?channel=${primaryChannel}&horizon=24h`
-                                  ),
-                              },
-                            });
-                          }}
+                          className="star-action gap-1.5"
+                          onClick={() => handleApprove(evt)}
                         >
-                          {t("approvals.approve")}
+                          <CheckIcon aria-hidden="true" className="size-4" />
+                          {t("approvals.approveShort")}
                         </Button>
                       </div>
-                    </div>
-                  </article>
-                );
-              })
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </TabsContent>
         )}
@@ -804,9 +945,9 @@ export function EventsView({ showPending, selectedEventId }: {
               {t("approvals.cancel")}
             </Button>
             <Button
+              variant="destructive"
               disabled={!rejectComment.trim()}
               onClick={handleConfirmReject}
-              className="bg-foreground text-background hover:bg-foreground/90"
             >
               {t("approvals.rejectConfirm")}
             </Button>
@@ -816,24 +957,29 @@ export function EventsView({ showPending, selectedEventId }: {
 
       <NewEventSheet
         open={newSheetOpen}
-        onOpenChange={setNewSheetOpen}
+        onOpenChange={(open) => {
+          setNewSheetOpen(open);
+          if (!open) setNewEventDraft(null);
+        }}
+        initialDraft={newEventDraft}
         onCreated={(id) => {
-          if (!isOperator) {
-            setStatusFilter("all");
-            setCategoryFilter("all");
-            setChannelFilter("all");
-            setSearchQuery("");
-            setActiveTab("list");
-          }
+          setSelectedDateKey(null);
           setSelectedId(id);
         }}
       />
 
       <EventSheet
         event={selectedEvent}
-        open={selectedEvent !== null}
-        onOpenChange={(open) => {
-          if (!open) setSelectedId(null);
+        open={dialogOpen}
+        onOpenChange={handleDialogOpenChange}
+        dateKey={selectedDateKey}
+        dayEvents={dayEvents}
+        onSelectEvent={(id) => setSelectedId(id)}
+        onBackToDay={() => setSelectedId(null)}
+        onAddEventForDate={handleAddEventForDate}
+        onRequestReject={(evt) => {
+          setRejectTarget(evt);
+          setRejectComment("");
         }}
       />
     </div>

@@ -187,7 +187,7 @@ export function EventChip({
           className="size-1.5 shrink-0 rounded-full bg-brand-primary"
         />
       )}
-      <CategoryIcon category={event.category} className="size-3.5 shrink-0 text-muted-foreground" />
+      <CategoryIcon category={event.category} colored className="size-3.5 shrink-0" />
       <span className="truncate">{title}</span>
       <ConfidenceMark confidence={event.confidence} className="ml-0.5" />
     </>

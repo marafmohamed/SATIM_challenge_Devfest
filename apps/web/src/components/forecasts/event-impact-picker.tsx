@@ -208,13 +208,7 @@ export function EventImpactPicker({
           )}
         >
           <div className="flex min-w-0 items-center gap-2.5">
-            <CategoryIcon
-              category={evt.category}
-              className={cn(
-                "size-4 shrink-0",
-                selected ? "text-brand-primary" : "text-muted-foreground"
-              )}
-            />
+            <CategoryIcon category={evt.category} colored className="size-4 shrink-0" />
             <div className="min-w-0">
               <p
                 className={cn(

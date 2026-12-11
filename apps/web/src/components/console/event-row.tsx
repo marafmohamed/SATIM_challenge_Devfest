@@ -24,9 +24,7 @@ export function EventRow({ event, onSelect, timestamp }: {
       onClick={onSelect}
       className="event-row group/event h-auto min-h-16 w-full justify-start gap-3 whitespace-normal border-border px-3 py-3 text-left"
     >
-      <span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
-        <CategoryIcon category={event.category} aria-hidden="true" />
-      </span>
+      <CategoryIcon category={event.category} colored className="size-5 shrink-0" />
       <span className="min-w-0 flex-1">
         <span className="block font-semibold">
           {resolveEventTitle(event, tEvents)}

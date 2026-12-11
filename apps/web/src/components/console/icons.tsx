@@ -43,6 +43,23 @@ export const CATEGORY_ICONS: Record<EventCategory, SvgIcon> = {
   other: CalendarIcon,
 };
 
+/**
+ * Distinct, consistent visual tones for each event category.
+ * Deliberately separated from channel colors (Cobalt Blue Cards, Sky Internet,
+ * Yellow POS, Slate ATM) and peak red (#E1251B).
+ */
+export const CATEGORY_TONES: Record<EventCategory, { icon: string }> = {
+  payday: { icon: "text-emerald-600" },
+  housing_deadline: { icon: "text-rose-600" },
+  ramadan: { icon: "text-indigo-600" },
+  eid: { icon: "text-fuchsia-600" },
+  national_holiday: { icon: "text-teal-600" },
+  football_match: { icon: "text-orange-600" },
+  school_start: { icon: "text-violet-600" },
+  ticket_drop: { icon: "text-pink-600" },
+  other: { icon: "text-stone-500" },
+};
+
 export function ChannelIcon({
   channel,
   className = "size-4",
@@ -57,10 +74,18 @@ export function ChannelIcon({
 export function CategoryIcon({
   category,
   className = "size-4",
+  colored = false,
 }: {
   category: EventCategory;
   className?: string;
+  colored?: boolean;
 }) {
   const Icon = CATEGORY_ICONS[category] ?? CalendarIcon;
-  return <Icon className={className} aria-hidden="true" />;
+  const toneClass = colored ? CATEGORY_TONES[category]?.icon ?? "" : "";
+  return (
+    <Icon
+      className={toneClass ? `${toneClass} ${className}` : className}
+      aria-hidden="true"
+    />
+  );
 }

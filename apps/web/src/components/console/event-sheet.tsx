@@ -1,20 +1,29 @@
 "use client";
 
 import * as React from "react";
-import { ChevronDownIcon } from "@heroicons/react/20/solid";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CalendarDaysIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  PlusIcon,
+  XMarkIcon,
+} from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { useRouter } from "@/i18n/navigation";
 import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
 import {
-  dataSource,
   resolveEventDescription,
   resolveEventTitle,
   type EventItem,
@@ -23,93 +32,359 @@ import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { CategoryIcon } from "./icons";
 import { ChannelPill, ConfidenceMark, StatusBadge } from "./status-badges";
-import { EventComparisonLegend, ForecastChart } from "./forecast-chart";
 import { ExpandableText } from "./expandable-text";
 import { PAYMENT_TIME_ZONE, paymentDate } from "@/lib/payment-time";
+import { cn } from "@/lib/utils";
 
 interface EventSheetProps {
   event: EventItem | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Optional YYYY-MM-DD when opened by clicking a calendar day cell */
+  dateKey?: string | null;
+  /** Events occurring on `dateKey` (used when viewing a day cell overview) */
+  dayEvents?: EventItem[];
+  /** Callback when picking an event from a multi-event day list */
+  onSelectEvent?: (eventId: string) => void;
+  /** Callback to return from a single event back to the multi-event day list */
+  onBackToDay?: () => void;
+  /** Callback to open NewEventSheet pre-filled with `dateKey` */
+  onAddEventForDate?: (dateKey: string) => void;
+  /** Optional parent handler for Reject (e.g. EventsView's Reject dialog) */
+  onRequestReject?: (event: EventItem) => void;
 }
 
-export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
+export function EventSheet({
+  event,
+  open,
+  onOpenChange,
+  dateKey = null,
+  dayEvents = [],
+  onSelectEvent,
+  onBackToDay,
+  onAddEventForDate,
+  onRequestReject,
+}: EventSheetProps) {
   const tEvents = useTranslations("eventsData");
   const tCommon = useTranslations("common");
   const tSheet = useTranslations("eventSheet");
   const tBank = useTranslations("pages.bankSpace");
+  const tApprovals = useTranslations("pages.events.approvals");
   const format = useFormatter();
   const router = useRouter();
-  const { queryContext, approveEvent } = useDemoReplay();
+  const { approveEvent, rejectEvent } = useDemoReplay();
   const { account } = useDemoSession();
-  const showImpact = !event?.sharedOnly && (account.role === "OPERATOR" || event?.status === "approved");
 
-  const impact = React.useMemo(() => {
-    if (!event || !showImpact) return null;
-    return dataSource.getEventImpact(queryContext, event.id);
-  }, [event, queryContext, showImpact]);
+  const [inlineRejectOpen, setInlineRejectOpen] = React.useState(false);
+  const [inlineRejectReason, setInlineRejectReason] = React.useState("");
 
+  // Reset inline reject state whenever dialog closes or switches event
+  React.useEffect(() => {
+    setInlineRejectOpen(false);
+    setInlineRejectReason("");
+  }, [open, event?.id, dateKey]);
+
+  const isOperator = account.role === "OPERATOR";
+  const canCreate = account.role !== "BANK_USER";
+
+  if (!event && !dateKey) return null;
+
+  const formattedDayHeading = dateKey
+    ? format.dateTime(new Date(`${dateKey}T12:00:00Z`), {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+    : "";
+
+  const formattedDayShort = dateKey
+    ? format.dateTime(new Date(`${dateKey}T12:00:00Z`), {
+        day: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      })
+    : "";
+
+  // Mode 1: Day overview (0 events or multiple events on a clicked calendar date)
+  if (!event && dateKey) {
+    const isEmpty = dayEvents.length === 0;
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent
+          aria-describedby={undefined}
+          className={isEmpty ? "sm:max-w-md" : "sm:max-w-lg"}
+        >
+          <DialogHeader className="pr-8">
+            <DialogTitle className="text-base font-semibold tracking-tight text-foreground first-letter:uppercase">
+              {formattedDayHeading}
+            </DialogTitle>
+            <p className="text-xs text-muted-foreground">
+              {isEmpty
+                ? tSheet("dayEmptyTitle")
+                : tSheet("dayEventCount", { count: dayEvents.length })}
+            </p>
+          </DialogHeader>
+
+          {isEmpty ? (
+            <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border bg-surface-subtle/45 px-5 py-7 text-center">
+              <span className="inline-flex size-10 items-center justify-center rounded-full bg-card text-muted-foreground ring-1 ring-border">
+                <CalendarDaysIcon aria-hidden="true" className="size-5" />
+              </span>
+              <p className="max-w-xs text-xs text-muted-foreground">
+                {tSheet("dayEmptyDesc")}
+              </p>
+              {canCreate && onAddEventForDate && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="star-action mt-1 gap-1.5"
+                  onClick={() => {
+                    onOpenChange(false);
+                    onAddEventForDate(dateKey);
+                  }}
+                >
+                  <PlusIcon aria-hidden="true" className="size-4" />
+                  {tSheet("addEventOnDay")}
+                </Button>
+              )}
+            </div>
+          ) : (
+            <>
+              <ul className="max-h-[55dvh] divide-y divide-border/75 overflow-y-auto rounded-lg border border-border bg-card">
+                {dayEvents.map((item) => {
+                  const isPeak =
+                    item.linkedToPeak || item.expectedImpact === "high";
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => onSelectEvent?.(item.id)}
+                        className="flex w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-surface-subtle/60 focus-visible:outline-2 focus-visible:outline-ring"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <CategoryIcon category={item.category} colored className="size-4.5 shrink-0" />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-foreground">
+                              {resolveEventTitle(item, tEvents)}
+                            </p>
+                            <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+                              <span>
+                                {format.dateTime(new Date(item.startAt), {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                  hour12: false,
+                                  timeZone: PAYMENT_TIME_ZONE,
+                                })}
+                                –
+                                {format.dateTime(new Date(item.endAt), {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                  hour12: false,
+                                  timeZone: PAYMENT_TIME_ZONE,
+                                })}
+                              </span>
+                              <span>·</span>
+                              <span>
+                                {tCommon(`banks.${item.bankId ?? "global"}`)}
+                              </span>
+                              {item.status === "pending_approval" && (
+                                <StatusBadge
+                                  status={item.status}
+                                  compact
+                                  className="px-1.5 py-0 text-[11px]"
+                                />
+                              )}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span
+                            className={cn(
+                              "inline-flex items-center rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums",
+                              isPeak
+                                ? "bg-brand-tint text-brand-primary"
+                                : "bg-surface-subtle text-foreground ring-1 ring-border/70"
+                            )}
+                          >
+                            +{item.estimatedLiftPct}%
+                          </span>
+                          <ChevronRightIcon
+                            aria-hidden="true"
+                            className="size-4 text-muted-foreground"
+                          />
+                        </div>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {canCreate && onAddEventForDate && (
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="gap-1.5 bg-card shadow-none"
+                    onClick={() => {
+                      onOpenChange(false);
+                      onAddEventForDate(dateKey);
+                    }}
+                  >
+                    <PlusIcon aria-hidden="true" className="size-4" />
+                    {tSheet("addEventOnDay")}
+                  </Button>
+                </DialogFooter>
+              )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  // Mode 2: Single Event Overview Dialog
   if (!event) return null;
 
+  const showImpact =
+    !event.sharedOnly && (isOperator || event.status === "approved");
   const start = new Date(event.startAt);
   const end = new Date(event.endAt);
   const spansDays = paymentDate(start) !== paymentDate(end);
   const history = [...event.history].sort(
     (a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)
   );
-  const review = account.bankId && event.bankId === account.bankId
-    ? history.find((item) => item.action === "rejected" || item.action === "approved")
-    : undefined;
+  const review =
+    account.bankId && event.bankId === account.bankId
+      ? history.find(
+          (item) => item.action === "rejected" || item.action === "approved"
+        )
+      : undefined;
+
+  const isPendingOperator =
+    event.status === "pending_approval" && isOperator;
+  const isHighLift = event.linkedToPeak || event.expectedImpact === "high";
+  const primaryChannel = event.channels[0] ?? "all";
+
+  const formattedWindow = spansDays
+    ? `${format.dateTime(start, {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+        timeZone: PAYMENT_TIME_ZONE,
+      })} – ${format.dateTime(end, {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+        timeZone: PAYMENT_TIME_ZONE,
+      })}`
+    : `${format.dateTime(start, {
+        day: "numeric",
+        month: "short",
+        timeZone: PAYMENT_TIME_ZONE,
+      })} · ${format.dateTime(start, {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+        timeZone: PAYMENT_TIME_ZONE,
+      })}–${format.dateTime(end, {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+        timeZone: PAYMENT_TIME_ZONE,
+      })}`;
+
+  function handleApprove() {
+    if (!event) return;
+    approveEvent(event.id);
+    onOpenChange(false);
+    toast.success(tCommon("toasts.eventApproved"), {
+      action: {
+        label: tCommon("actions.viewForecast"),
+        onClick: () =>
+          router.push(`/forecasts?channel=${primaryChannel}&horizon=24h`),
+      },
+    });
+  }
+
+  function handleRejectClick() {
+    if (!event) return;
+    if (onRequestReject) {
+      onOpenChange(false);
+      onRequestReject(event);
+    } else {
+      setInlineRejectOpen(true);
+    }
+  }
+
+  function handleConfirmInlineReject() {
+    if (!event || !inlineRejectReason.trim()) return;
+    rejectEvent(event.id, inlineRejectReason.trim());
+    toast(tCommon("toasts.eventRejected"));
+    setInlineRejectOpen(false);
+    setInlineRejectReason("");
+    onOpenChange(false);
+  }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="right"
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
         aria-describedby={undefined}
-        className="sm:max-w-[496px]"
+        className="sm:max-w-xl"
       >
-        <SheetHeader className="border-b border-border px-6 py-5">
-          <div className="flex items-center gap-2 pr-7">
-            <CategoryIcon
-              category={event.category}
-              className="size-4 text-muted-foreground"
-            />
-            <span className="text-xs font-medium text-muted-foreground">
-              {tCommon(`categories.${event.category}`)}
-            </span>
-            <StatusBadge status={event.status} className="ml-auto" />
-          </div>
-          <SheetTitle className="mt-1 text-lg font-semibold tracking-tight text-foreground">
-            {resolveEventTitle(event, tEvents)}
-          </SheetTitle>
-          <ExpandableText
-            key={event.id}
-            text={resolveEventDescription(event, tEvents)}
-            className="text-[13px] text-muted-foreground"
-          />
-        </SheetHeader>
+        <div className="flex max-h-[78dvh] flex-col gap-4 overflow-y-auto pr-0.5">
+          {/* Optional back link when opened from a multi-event calendar day */}
+          {dateKey && dayEvents.length > 1 && onBackToDay && (
+            <button
+              type="button"
+              onClick={onBackToDay}
+              className="inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
+              {tSheet("backToDay", { date: formattedDayShort })}
+            </button>
+          )}
 
-        <div className="flex flex-1 flex-col gap-6 px-6 py-5">
-          {/* Key metadata grid */}
-          <dl className="grid grid-cols-2 gap-y-4 gap-x-6 text-xs">
+          {/* Header: Category icon + title + status */}
+          <DialogHeader className="gap-2 pr-8">
+            <div className="flex items-start gap-3">
+              <CategoryIcon
+                category={event.category}
+                colored
+                className="mt-1 size-5 shrink-0"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {tCommon(`categories.${event.category}`)}
+                  </span>
+                  <StatusBadge status={event.status} compact />
+                </div>
+                <DialogTitle className="mt-1 text-lg leading-snug font-semibold tracking-tight text-foreground">
+                  {resolveEventTitle(event, tEvents)}
+                </DialogTitle>
+              </div>
+            </div>
+            <ExpandableText
+              key={event.id}
+              text={resolveEventDescription(event, tEvents)}
+              className="text-[13px] leading-relaxed text-muted-foreground"
+            />
+          </DialogHeader>
+
+          {/* Structured metadata strip (crisp, non-wrapping) */}
+          <dl className="grid grid-cols-1 gap-x-5 gap-y-3 border-t border-border/80 pt-3.5 text-xs sm:grid-cols-3">
             <div>
               <dt className="text-muted-foreground">{tSheet("schedule")}</dt>
               <dd className="mt-1 font-medium text-foreground tabular-nums">
-                {format.dateTime(start, {
-                  day: "2-digit",
-                  month: "short",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  timeZone: PAYMENT_TIME_ZONE,
-                })}
-                {" – "}
-                {format.dateTime(end, {
-                  ...(spansDays ? { day: "2-digit", month: "short" } : {}),
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  timeZone: PAYMENT_TIME_ZONE,
-                  timeZoneName: "short",
-                })}
+                {formattedWindow}
               </dd>
             </div>
             <div>
@@ -121,147 +396,243 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
               </dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">
-                {tSheet("affectedChannels")}
-              </dt>
-              <dd className="mt-1.5 flex flex-wrap gap-1.5">
-                {event.channels.map((ch) => (
-                  <ChannelPill
-                    key={ch}
-                    channel={ch}
-                    highlight={event.linkedToPeak && ch === event.channels[0]}
-                  />
-                ))}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">
-                {tSheet("confidence")}
-              </dt>
-              <dd className="mt-1.5 flex items-center gap-1.5 font-medium text-foreground">
+              <dt className="text-muted-foreground">{tSheet("confidence")}</dt>
+              <dd className="mt-1 flex items-center gap-1.5 font-medium text-foreground">
                 <ConfidenceMark confidence={event.confidence} />
                 {tCommon(`confidence.${event.confidence}`)}
               </dd>
             </div>
           </dl>
 
+          {/* Affected channels row */}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-muted-foreground">
+              {tSheet("affectedChannels")}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {event.channels.map((ch) => (
+                <ChannelPill
+                  key={ch}
+                  channel={ch}
+                  highlight={event.linkedToPeak && ch === event.channels[0]}
+                />
+              ))}
+            </div>
+          </div>
+
           {review && (review.customComment || review.commentKey) && (
-            <div className="rounded-lg border border-border bg-surface-subtle p-3">
-              <p className="mb-1 text-xs font-semibold">{tBank("reviewFeedback")}</p>
+            <div className="rounded-lg border border-border bg-surface-subtle/70 p-3">
+              <p className="mb-1 text-xs font-semibold text-foreground">
+                {tBank("reviewFeedback")}
+              </p>
               <ExpandableText
-                text={review.customComment ?? tEvents(`history.${review.commentKey}`)}
-                className="text-sm text-muted-foreground"
+                text={
+                  review.customComment ??
+                  tEvents(`history.${review.commentKey}`)
+                }
+                className="text-xs text-muted-foreground"
               />
             </div>
           )}
 
-          {showImpact && <>
-            <Separator />
-            <div className="flex flex-col gap-2">
-            <span className="text-xs font-medium text-muted-foreground">
-              {tSheet("estimatedEffect")}
-            </span>
-            <div className="flex items-baseline gap-2.5">
-              <span className="text-2xl font-bold text-brand-primary tabular-nums">
-                +{event.estimatedLiftPct}%
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {tSheet("rangeNote", {
-                  low: event.liftRangeLowPct,
-                  high: event.liftRangeHighPct,
-                })}
-              </span>
-            </div>
-            {impact && (
-              <div className="mt-2">
-                <EventComparisonLegend />
-                <ForecastChart
-                  series={impact.series}
-                  granularity="hourly"
-                  compareWithoutEvent
-                  enableZoom={false}
-                  height={165}
-                />
-              </div>
-            )}
-            </div>
-          </>}
-
-          {!event.sharedOnly && <>
-            <Separator />
-            <details key={event.id} className="group/audit">
-            <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-md px-2 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-              {tSheet("historyTitle")}
-              <ChevronDownIcon
-                aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground group-open/audit:rotate-180"
-              />
-            </summary>
-            {history.length ? (
-              <ol className="mt-2 divide-y divide-border px-2">
-                {history.map((item) => (
-                  <li key={item.id} className="flex flex-col gap-1 py-3 first:pt-1 last:pb-0">
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                      <span className="font-medium text-foreground">
-                        {tEvents(`history.${item.action}`)}
-                      </span>
-                      <time dateTime={item.timestamp} className="text-xs tabular-nums text-muted-foreground">
-                        {format.dateTime(new Date(item.timestamp), {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                          timeZone: PAYMENT_TIME_ZONE,
-                          timeZoneName: "short",
-                        })}
-                      </time>
-                    </div>
-                    <p className="wrap-anywhere text-xs text-muted-foreground">
-                      {item.actorEmail}
-                    </p>
-                    {(item.customComment || item.commentKey) && (
-                      <ExpandableText
-                        text={
-                          item.customComment ??
-                          tEvents(`history.${item.commentKey}`)
-                        }
-                        className="mt-0.5 text-[13px] text-foreground"
-                      />
+          {/* Slim impact summary strip (replaces squished inline chart) */}
+          {showImpact && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/80 bg-surface-subtle/60 px-4 py-3">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  {tSheet("estimatedEffect")}
+                </span>
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <span
+                    className={cn(
+                      "text-xl font-bold tabular-nums",
+                      isHighLift ? "text-brand-primary" : "text-foreground"
                     )}
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="mt-2 px-2 text-sm text-muted-foreground">{tSheet("historyEmpty")}</p>
-            )}
+                  >
+                    +{event.estimatedLiftPct}%
+                  </span>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {tSheet("rangeCompact", {
+                      low: event.liftRangeLowPct,
+                      high: event.liftRangeHighPct,
+                    })}
+                  </span>
+                </div>
+              </div>
+
+              {isOperator && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5 bg-card text-xs shadow-none"
+                  onClick={() => {
+                    onOpenChange(false);
+                    router.push(`/forecasts?tab=impact&event=${event.id}`);
+                  }}
+                >
+                  {tSheet("viewImpact")}
+                  <ArrowRightIcon aria-hidden="true" className="size-3.5" />
+                </Button>
+              )}
+            </div>
+          )}
+
+          {/* Inline reject box (when opened outside EventsView) */}
+          {inlineRejectOpen && (
+            <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface-subtle/50 p-3">
+              <label
+                htmlFor="event-dialog-reject-reason"
+                className="text-xs font-medium text-foreground"
+              >
+                {tApprovals("rejectCommentLabel")}
+              </label>
+              <Textarea
+                id="event-dialog-reject-reason"
+                value={inlineRejectReason}
+                onChange={(e) => setInlineRejectReason(e.target.value)}
+                placeholder={tApprovals("rejectCommentPlaceholder")}
+                rows={2}
+                className="bg-card text-xs"
+              />
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setInlineRejectOpen(false)}
+                >
+                  {tApprovals("cancel")}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  disabled={!inlineRejectReason.trim()}
+                  onClick={handleConfirmInlineReject}
+                >
+                  {tApprovals("rejectConfirm")}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* Collapsible Audit History */}
+          {!event.sharedOnly && (
+            <details
+              key={event.id}
+              className="group/audit border-t border-border/80 pt-2"
+            >
+              <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-md px-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                <span className="flex items-center gap-2">
+                  {tSheet("historyTitle")}
+                  {history.length > 0 && (
+                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground tabular-nums">
+                      {history.length}
+                    </span>
+                  )}
+                </span>
+                <ChevronDownIcon
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open/audit:rotate-180"
+                />
+              </summary>
+              {history.length ? (
+                <ol className="mt-2 divide-y divide-border/70 px-1.5">
+                  {history.map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex flex-col gap-0.5 py-2.5 first:pt-1 last:pb-0"
+                    >
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                        <span className="text-xs font-medium text-foreground">
+                          {tEvents(`history.${item.action}`)}
+                        </span>
+                        <time
+                          dateTime={item.timestamp}
+                          className="text-[11px] text-muted-foreground tabular-nums"
+                        >
+                          {format.dateTime(new Date(item.timestamp), {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            hour12: false,
+                            timeZone: PAYMENT_TIME_ZONE,
+                          })}
+                        </time>
+                      </div>
+                      <p className="wrap-anywhere text-[11px] text-muted-foreground">
+                        {item.actorEmail}
+                      </p>
+                      {(item.customComment || item.commentKey) && (
+                        <ExpandableText
+                          text={
+                            item.customComment ??
+                            tEvents(`history.${item.commentKey}`)
+                          }
+                          className="mt-0.5 text-xs text-foreground"
+                        />
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="mt-2 px-1.5 text-xs text-muted-foreground">
+                  {tSheet("historyEmpty")}
+                </p>
+              )}
             </details>
-          </>}
+          )}
         </div>
 
-        {event.status === "pending_approval" && account.role === "OPERATOR" && (
-          <div className="border-t border-border bg-surface-subtle/60 px-6 py-4">
-            <Button
-              className="star-action w-full"
-              onClick={() => {
-                approveEvent(event.id);
-                const primaryChannel = event.channels[0] ?? "all";
-                toast.success(tCommon("toasts.eventApproved"), {
-                  action: {
-                    label: tCommon("actions.viewForecast"),
-                    onClick: () =>
-                      router.push(
-                        `/forecasts?channel=${primaryChannel}&horizon=24h`
-                      ),
-                  },
-                });
-              }}
-            >
-              {tCommon("actions.approveEvent")}
-            </Button>
-          </div>
-        )}
-      </SheetContent>
-    </Sheet>
+        {/* Footer actions */}
+        {(isPendingOperator || (event.status === "approved" && !event.sharedOnly)) &&
+          !inlineRejectOpen && (
+            <DialogFooter>
+              {isPendingOperator ? (
+                <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="gap-1.5 bg-card shadow-none"
+                    onClick={handleRejectClick}
+                  >
+                    <XMarkIcon aria-hidden="true" className="size-4" />
+                    {tApprovals("rejectShort")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="star-action gap-1.5"
+                    onClick={handleApprove}
+                  >
+                    <CheckIcon aria-hidden="true" className="size-4" />
+                    {tApprovals("approveShort")}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5 bg-card shadow-none"
+                  onClick={() => {
+                    onOpenChange(false);
+                    router.push(
+                      `/forecasts?channel=${primaryChannel}&horizon=24h`
+                    );
+                  }}
+                >
+                  {tCommon("actions.viewForecast")}
+                  <ArrowRightIcon aria-hidden="true" className="size-3.5" />
+                </Button>
+              )}
+            </DialogFooter>
+          )}
+      </DialogContent>
+    </Dialog>
   );
 }

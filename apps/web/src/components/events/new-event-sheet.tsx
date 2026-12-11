@@ -451,7 +451,7 @@ export function NewEventSheet({
                     {EVENT_CATEGORIES.map((category) => (
                       <SelectItem key={category} value={category}>
                         <span className="flex items-center gap-2">
-                          <CategoryIcon category={category} className="size-3.5 text-muted-foreground" />
+                          <CategoryIcon category={category} colored className="size-3.5" />
                           {common(`categories.${category}`)}
                         </span>
                       </SelectItem>
