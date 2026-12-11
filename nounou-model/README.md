@@ -4,17 +4,24 @@ Two models for the SATIM "Transaction Forecast" challenge, ready for Islam to te
 
 | Model | What it does | Files |
 |---|---|---|
-| **Count model v2** | LightGBM (Tweedie). Predicts transactions per hour for every bank x channel, at leads 1 to 168 h. Quantile models give an 80% interval. | `models/volume_*` |
+| **Count model v2** | LightGBM (Tweedie). Predicts transactions per hour for every bank x channel, at leads 1 to 168 h. Quantile models give an 80% interval. | `models/volume/` |
 | **Peak classifier v2** | LightGBM classifier trained on the official labels. Says whether an hour is a peak (cutoff 0.3). | `models/peaks/` |
 
-## Two sets of models: use the right one
+## The model the jury tests
 
-| Folder | Trained on | Use it to |
-|---|---|---|
-| `models/volume_eval/`, `models/peaks/peak_models_eval_test.joblib` | Jan 2025 to **Aug 2026** (September = early stopping) | **Test on September or October.** These never saw those months. |
-| `models/volume_deploy/`, `models/peaks/peak_models.joblib` | Jan 2025 to **Oct 2026** | Forecast **November**. Do not score them on October, because that data was in training. |
+| File | What it is |
+|---|---|
+| `models/volume/lightgbm_volume_v2_deploy.txt` | Count model (996 trees, 106 inputs) |
+| `models/volume/lightgbm_volume_v2_deploy_q10.txt`, `_q90.txt` | Lower and upper bound of the 80% range |
+| `models/volume/deploy.json` | Settings and the 106 inputs, in order |
+| `models/peaks/peak_models.joblib` | Peak classifier (64 inputs, cutoff 0.3) |
 
-## October results (eval models, official labels)
+Trained on every hour from **Jan 2025 to Oct 31, 2026**. It forecasts **November 2026**, the month kept for the jury.
+Don't score it on October: October was part of its training.
+
+## How we know it is accurate (October test)
+
+Before the final training we trained the **same recipe** on data up to Aug 31, 2026 only, and scored it on October 2026, a month it had never seen (official labels):
 
 | Lead | Count error (WAPE) | Peak F1 |
 |---|---|---|
@@ -22,7 +29,8 @@ Two models for the SATIM "Transaction Forecast" challenge, ready for Islam to te
 | +24 h | 9.16% | .962 |
 | +7 days | 9.53% | .988 |
 
-The comparison with Islam's branch is in `comparison/README.md`. Metrics are in `results/`.
+Same-hour-last-week baseline: about 16.6% WAPE. Those test models are not in this folder (they are kept in the tag `nounou-jury-v1`). Their results are in `results/`, and their settings in `results/volume_test_run.json`.
+The comparison with Islam's branch is in `comparison/README.md`.
 
 ## The data is NOT in this branch
 
@@ -43,14 +51,14 @@ macOS: LightGBM needs libomp. If the import fails, set `DYLD_FALLBACK_LIBRARY_PA
 ```python
 import lightgbm as lgb, joblib, json, pandas as pd
 
-cols = json.load(open("models/volume_eval/run.json"))["feature_columns"]   # 106 inputs, in order
-model = lgb.Booster(model_file="models/volume_eval/lightgbm_volume_v2_seed42.txt")
-q10   = lgb.Booster(model_file="models/volume_eval/lightgbm_volume_v2_q10.txt")
-q90   = lgb.Booster(model_file="models/volume_eval/lightgbm_volume_v2_q90.txt")
+cols = json.load(open("models/volume/deploy.json"))["feature_columns"]   # 106 inputs, in order
+model = lgb.Booster(model_file="models/volume/lightgbm_volume_v2_deploy.txt")
+q10   = lgb.Booster(model_file="models/volume/lightgbm_volume_v2_deploy_q10.txt")
+q90   = lgb.Booster(model_file="models/volume/lightgbm_volume_v2_deploy_q90.txt")
 # rows = forecast_features.parquet joined with volume_extra_features.parquet (bank_id, channel as categories)
 # forecast = model.predict(rows[cols])
 
-bundle = joblib.load("models/peaks/peak_models_eval_test.joblib")
+bundle = joblib.load("models/peaks/peak_models.joblib")
 # keys: models, feature_columns, categories, thresholds ({1: .3, 24: .3, 168: .3}), structure_file
 ```
 
