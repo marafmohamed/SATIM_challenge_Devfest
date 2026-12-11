@@ -115,6 +115,7 @@ def load(splits: tuple[str, ...], stride: int, anchors_only: bool, columns: list
 
 
 AUGMENT_DIRS: list[Path] = []
+AUGMENT_KEEP_ALL = False  # keep every augmented row instead of 1/stride of the issue origins
 
 
 def _load_pairs(base, extra, splits, stride, anchors_only, columns, eval_all_leads, read_base, read_extra,
@@ -128,7 +129,7 @@ def _load_pairs(base, extra, splits, stride, anchors_only, columns, eval_all_lea
         is_train = left["split"].eq("train").to_numpy()
         anchor = left["lead_hours"].isin(ANCHOR_LEADS).to_numpy()
         if stride > 1:
-            keep &= ~is_train | _origin_sample(left["issued_at"], stride)
+            keep &= ~is_train | _origin_sample(left["issued_at"], stride) | (augmented and AUGMENT_KEEP_ALL)
         if eval_all_leads:  # deploy: September/October rows are training rows too
             keep &= anchor | (not anchors_only)
         else:

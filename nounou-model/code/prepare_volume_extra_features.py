@@ -45,31 +45,6 @@ class History:
         self.series = pd.MultiIndex.from_arrays([base.banks, base.channels])
         self.mean24 = base.recent_means[24].astype(np.float64)
         self.mean168 = base.recent_means[WEEK_HOURS].astype(np.float64)
-        # Normal level of every hour: median of the same hour over the 12 previous weeks
-        # (reads only hours at least one week earlier).
-        lagged = np.full((MAX_WEEKS, *self.counts.shape), np.nan)
-        for k in range(1, MAX_WEEKS + 1):
-            lagged[k - 1, k * WEEK_HOURS:] = self.counts[:-k * WEEK_HOURS]
-        with np.errstate(all="ignore"):
-            import warnings
-
-            warnings.simplefilter("ignore", RuntimeWarning)
-            self.normal12 = np.nanmedian(lagged, axis=0)
-            ratio = self.counts / np.where(self.normal12 >= 5, self.normal12, np.nan)
-        del lagged
-        # Consecutive abnormal hours ending at each hour (an unknown hour breaks the run).
-        self.run_high = np.zeros(self.counts.shape, dtype=np.float32)
-        self.run_low = np.zeros(self.counts.shape, dtype=np.float32)
-        for h in range(len(ratio)):
-            prev_high = self.run_high[h - 1] if h else 0
-            prev_low = self.run_low[h - 1] if h else 0
-            self.run_high[h] = np.where(ratio[h] > 1.4, prev_high + 1, 0)
-            self.run_low[h] = np.where(ratio[h] < 0.6, prev_low + 1, 0)
-        valid = np.isfinite(self.counts) & np.isfinite(self.normal12)
-        self.cum_count = np.vstack([np.zeros((1, self.counts.shape[1])),
-                                    np.cumsum(np.where(valid, self.counts, 0.0), axis=0)])
-        self.cum_normal = np.vstack([np.zeros((1, self.counts.shape[1])),
-                                     np.cumsum(np.where(valid, self.normal12, 0.0), axis=0)])
 
     def at(self, values, hours, series):
         valid = (hours >= 0) & (hours < len(values))
@@ -169,40 +144,6 @@ def transaction_features(history: History, issue, target, series, lead, launch_a
             out["last_3h_ratio"], 0.25, 4.0
         )
     out["channel_age_days"] = launch_age_days
-    return {name: np.asarray(values, dtype=np.float32) for name, values in out.items()}
-
-
-def nowcast_features(history: History, issue, series, lead, since_start, columns) -> dict:
-    """What is happening right now, from hours that finished before issuance.
-
-    - nowcast_last_hour_vs_12w: last finished hour / its 12-week normal
-    - nowcast_run_high_h / nowcast_run_low_h: consecutive finished hours above 1.4x / below 0.6x normal
-    - event_running_ratio: actual / normal over the finished hours of the event active at the
-      target (at most the last 48), NaN when the event has not started yet at issuance
-    - products with the usual level, which trees cannot rebuild from ratios
-    """
-    last = issue - 1
-    out = {}
-    with np.errstate(all="ignore"):
-        normal_last = history.at(history.normal12, last, series)
-        out["nowcast_last_hour_vs_12w"] = _safe_ratio(
-            history.at(history.counts, last, series), np.where(normal_last >= 5, normal_last, np.nan))
-        out["nowcast_run_high_h"] = np.minimum(history.at(history.run_high, last, series), 24)
-        out["nowcast_run_low_h"] = np.minimum(history.at(history.run_low, last, series), 24)
-        done = np.floor(since_start.astype(np.float64)) - (lead - 1)
-        width = np.clip(np.nan_to_num(done, nan=0.0), 0, 48).astype(np.int64)
-        hi, lo = last + 1, last + 1 - width
-        ok = (width >= 1) & (lo >= 0) & (hi < len(history.cum_count))
-        c = np.full(len(issue), np.nan)
-        n = np.full(len(issue), np.nan)
-        c[ok] = history.cum_count[hi[ok], series[ok]] - history.cum_count[lo[ok], series[ok]]
-        n[ok] = history.cum_normal[hi[ok], series[ok]] - history.cum_normal[lo[ok], series[ok]]
-        out["event_running_ratio"] = _safe_ratio(c, np.where(n > 0, n, np.nan), 0.0, 10.0)
-        out["event_running_hours"] = np.where(ok, width, 0).astype(np.float32)
-        out["median_4w_x_last1h"] = columns["same_hour_median_4w"] * np.clip(
-            np.nan_to_num(columns["last_hour_ratio"], nan=1.0), 0.05, 4.0)
-        out["median_12w_x_event_running"] = columns["same_hour_median_12w"] * np.clip(
-            np.nan_to_num(out["event_running_ratio"], nan=1.0), 0.2, 4.0)
     return {name: np.asarray(values, dtype=np.float32) for name, values in out.items()}
 
 
@@ -388,7 +329,6 @@ def build(data_dir: Path, features_path: Path, output: Path) -> dict:
     banks = keys["bank_id"].map(events.bank_masks).to_numpy(dtype=np.int64)
     channels = keys["channel"].map(CHANNEL_MASKS).to_numpy(dtype=np.int64)
     columns.update(events.target_features(target_ns, origin_ns, banks, channels))
-    columns.update(nowcast_features(history, issue, series, lead, columns["event_hours_since_start"], columns))
     for label, offset in (
         ("lag168", WEEK_HOURS), ("lag336", 2 * WEEK_HOURS), ("last_year", YEAR_WEEKS * WEEK_HOURS)
     ):

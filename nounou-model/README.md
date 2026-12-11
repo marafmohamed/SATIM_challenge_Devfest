@@ -32,7 +32,7 @@ Islam has the pack, so rebuild the tables from it (about 5 minutes in total). Ru
 ```bash
 pip install pandas pyarrow lightgbm joblib scikit-learn shap
 python code/prepare_forecast_data.py --data-dir . --output-dir .    # hourly_transactions.parquet, forecast_features.parquet
-python code/prepare_volume_extra_features.py --data-dir .           # retraining_data/volume_extra_features.parquet (56 extra inputs, +7 nowcast)
+python code/prepare_volume_extra_features.py --data-dir .           # retraining_data/volume_extra_features.parquet (the 56 extra inputs)
 python code/peak_event_structure.py --data-dir .                    # retraining_data/peak_event_structure_features.parquet
 ```
 
@@ -59,7 +59,3 @@ bundle = joblib.load("models/peaks/peak_models_eval_test.joblib")
 - Events are replayed from `event_audit_log.csv` as they stood at `issued_at`, so nothing from the future leaks in.
 - `code/explain_peaks_v2.py` produces the "what drives this peak" explanation.
 - `code/train_volume_v2.py` and `code/train_peaks_v2.py` retrain everything.
-
-## Not done yet
-
-See `CHANTIER_A_FAIRE.md`. The extra training data (spikes, outages, scaled events) is generated but **not used** by these models.
