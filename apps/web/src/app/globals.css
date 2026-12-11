@@ -250,7 +250,32 @@
   to { opacity: 1; translate: 0 0; }
 }
 
+@keyframes ai-badge-sheen {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+.ai-badge-sheen {
+  background-image: linear-gradient(
+    110deg,
+    rgba(239, 246, 255, 0.95) 0%,
+    rgba(219, 234, 254, 0.95) 45%,
+    rgba(238, 242, 255, 0.95) 55%,
+    rgba(239, 246, 255, 0.95) 100%
+  );
+  background-size: 220% 100%;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .ai-badge-sheen {
+    animation: ai-badge-sheen 4.5s ease-in-out infinite;
+  }
+
   .chart-skeleton::after {
     animation: chart-light 1.8s ease-in-out infinite;
   }

@@ -1,0 +1,207 @@
+"use client";
+
+import * as React from "react";
+import {
+  ArrowRightIcon,
+  ChevronDownIcon,
+  SparklesIcon,
+} from "@heroicons/react/20/solid";
+import { useFormatter, useTranslations } from "next-intl";
+import { Link } from "@/i18n/navigation";
+import {
+  resolveEventTitle,
+  type AlertItem,
+  type EventItem,
+} from "@/lib/data";
+import { cn } from "@/lib/utils";
+
+interface AiRecommendedCheckProps {
+  featuredAlert?: AlertItem;
+  activeAlertsCount: number;
+  topPendingEvent?: EventItem;
+  pendingCount: number;
+  isOperator: boolean;
+  /** When true, renders as a flush top section inside a shared parent card */
+  connected?: boolean;
+}
+
+/**
+ * Explainable AI-assisted operational brief (human-in-the-loop, read-only).
+ * Formats the top verification check clearly and reveals grounded forecast evidence on demand.
+ */
+export function AiRecommendedCheck({
+  featuredAlert,
+  activeAlertsCount,
+  topPendingEvent,
+  pendingCount,
+  isOperator,
+  connected = false,
+}: AiRecommendedCheckProps) {
+  const t = useTranslations("pages.overview");
+  const common = useTranslations("common");
+  const alertsCopy = useTranslations("alertsData");
+  const eventsCopy = useTranslations("eventsData");
+  const format = useFormatter();
+  const [expanded, setExpanded] = React.useState(false);
+
+  const compact = (value: number) =>
+    format.number(value, { notation: "compact", maximumFractionDigits: 2 });
+
+  const overPct = featuredAlert
+    ? Math.round(
+        ((featuredAlert.forecastVolume - featuredAlert.thresholdValue) /
+          Math.max(1, featuredAlert.thresholdValue)) *
+          100
+      )
+    : 0;
+
+  return (
+    <section
+      className={cn(
+        "flex flex-col bg-surface-subtle/85",
+        !connected && "overflow-hidden rounded-xl border border-border"
+      )}
+    >
+      {/* Subtle gray top header band */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 className="truncate text-sm font-semibold text-foreground">
+            {t("recommendedCheck")}
+          </h2>
+          <span className="ai-badge-sheen inline-flex shrink-0 items-center gap-1 rounded-full border border-accent-blue/25 px-2 py-0.5 text-[11px] font-semibold text-accent-blue">
+            <SparklesIcon aria-hidden="true" className="size-3" />
+            {t("aiBriefBadge")}
+          </span>
+        </div>
+
+        {featuredAlert ? (
+          <Link
+            href="/alerts"
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-primary transition-colors hover:text-brand-dark"
+          >
+            {t("allAlertsCount", { count: activeAlertsCount })}
+            <ArrowRightIcon aria-hidden="true" className="size-3.5" />
+          </Link>
+        ) : isOperator && topPendingEvent ? (
+          <Link
+            href="/events?status=pending"
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-status-warn transition-colors hover:text-amber-700"
+          >
+            {common("actions.reviewApprovals")}
+            <ArrowRightIcon aria-hidden="true" className="size-3.5" />
+          </Link>
+        ) : null}
+      </div>
+
+      {/* Curved-top pure-white body */}
+      <div className="flex flex-col gap-2.5 rounded-t-xl border-t border-border bg-card p-4">
+        <p className="text-sm leading-relaxed text-foreground">
+          {featuredAlert
+            ? alertsCopy(featuredAlert.suggestedActionKey)
+            : isOperator && topPendingEvent
+              ? t("pendingHeroBody", {
+                  bank: common(`banks.${topPendingEvent.bankId ?? "global"}`),
+                  event: resolveEventTitle(topPendingEvent, eventsCopy),
+                  pct: topPendingEvent.estimatedLiftPct,
+                })
+              : t("allClearDesc")}
+        </p>
+
+        {(featuredAlert || (isOperator && topPendingEvent)) && (
+          <div>
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setExpanded((prev) => !prev)}
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-subtle/70 px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              {t("aiExplainToggle")}
+              <ChevronDownIcon
+                aria-hidden="true"
+                className={cn(
+                  "size-3.5 transition-transform duration-150",
+                  expanded && "rotate-180"
+                )}
+              />
+            </button>
+          </div>
+        )}
+
+        {/* Expandable grounded explanation (compact stacked rows for right rail) */}
+        {expanded && (featuredAlert || (isOperator && topPendingEvent)) && (
+          <div className="flex flex-col gap-2 border-t border-border/70 pt-2.5">
+            {featuredAlert ? (
+              <dl className="flex flex-col gap-1.5 text-xs">
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-muted-foreground">
+                    {t("aiEvidenceTrigger")}
+                  </dt>
+                  <dd className="font-semibold text-foreground tabular-nums">
+                    {common(`channels.${featuredAlert.channel}`)} ·{" "}
+                    {compact(featuredAlert.forecastVolume)} /{" "}
+                    {compact(featuredAlert.thresholdValue)}{" "}
+                    <span className="text-brand-primary">(+{overPct}%)</span>
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-muted-foreground">
+                    {t("aiEvidenceDriver")}
+                  </dt>
+                  <dd className="truncate font-semibold text-foreground">
+                    {eventsCopy(featuredAlert.eventTitleKey)}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-muted-foreground">
+                    {t("aiEvidenceRange")}
+                  </dt>
+                  <dd className="font-semibold text-foreground tabular-nums">
+                    {compact(featuredAlert.lowerBound)} –{" "}
+                    {compact(featuredAlert.upperBound)}
+                  </dd>
+                </div>
+              </dl>
+            ) : (
+              topPendingEvent && (
+                <dl className="flex flex-col gap-1.5 text-xs">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-muted-foreground">
+                      {t("aiEvidencePending")}
+                    </dt>
+                    <dd className="font-semibold text-foreground tabular-nums">
+                      {pendingCount} ·{" "}
+                      {common(`banks.${topPendingEvent.bankId ?? "global"}`)}
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-muted-foreground">
+                      {t("aiEvidenceDriver")}
+                    </dt>
+                    <dd className="truncate font-semibold text-foreground">
+                      {resolveEventTitle(topPendingEvent, eventsCopy)}
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-muted-foreground">
+                      {t("aiEvidenceLift")}
+                    </dt>
+                    <dd className="font-semibold text-status-warn tabular-nums">
+                      +{topPendingEvent.estimatedLiftPct}% (+
+                      {topPendingEvent.liftRangeLowPct}% – +
+                      {topPendingEvent.liftRangeHighPct}%)
+                    </dd>
+                  </div>
+                </dl>
+              )
+            )}
+
+            <p className="text-[11px] leading-snug text-muted-foreground">
+              {t("aiHumanInLoopNote")}
+            </p>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+

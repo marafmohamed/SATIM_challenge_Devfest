@@ -16,7 +16,6 @@ import {
   ChartZoomButtons,
   useChartZoom,
 } from "@/components/console/chart-card";
-import { EventRow } from "@/components/console/event-row";
 import { EventSheet } from "@/components/console/event-sheet";
 import {
   ForecastChart,
@@ -24,7 +23,9 @@ import {
   useSeriesFocus,
 } from "@/components/console/forecast-chart";
 import { ChannelIcon } from "@/components/console/icons";
-import { SeverityDot } from "@/components/console/status-badges";
+import { NewEventSheet } from "@/components/events/new-event-sheet";
+import { AiRecommendedCheck } from "@/components/overview/ai-recommended-check";
+import { MiniEventsCalendar } from "@/components/overview/mini-events-calendar";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { Button } from "@/components/ui/button";
@@ -39,29 +40,62 @@ const PEAK_TIME = {
   month: "short",
   hour: "2-digit",
   minute: "2-digit",
-  timeZone: "UTC",
+  hour12: false,
+  timeZone: "Africa/Algiers",
 } as const;
 
 export function OverviewView() {
   const t = useTranslations("pages.overview");
   const common = useTranslations("common");
-  const alertsCopy = useTranslations("alertsData");
   const format = useFormatter();
   const { account } = useDemoSession();
   const { queryContext } = useDemoReplay();
   const [selectedEventId, setSelectedEventId] = React.useState<string | null>(
     null
   );
+  const [newEventOpen, setNewEventOpen] = React.useState(false);
   const detailsRef = React.useRef<HTMLDivElement>(null);
   const detailsInView = useInView(detailsRef, { once: true, amount: "some" });
   const chartFocus = useSeriesFocus();
   const chartZoom = useChartZoom();
 
   const isOperator = account.role === "OPERATOR";
+  const canCreate = account.role !== "BANK_USER";
+
+  const forecast1h = React.useMemo(
+    () => dataSource.getOverviewForecast(queryContext, "1h"),
+    [queryContext]
+  );
   const forecast = React.useMemo(
     () => dataSource.getOverviewForecast(queryContext, "24h"),
     [queryContext]
   );
+  const forecast7d = React.useMemo(
+    () => dataSource.getOverviewForecast(queryContext, "7d"),
+    [queryContext]
+  );
+
+  const horizonGlances = React.useMemo(
+    () => [
+      {
+        horizon: "1h" as const,
+        total: forecast1h.summary.totalForecast,
+        deltaPct: forecast1h.summary.deltaPct,
+      },
+      {
+        horizon: "24h" as const,
+        total: forecast.summary.totalForecast,
+        deltaPct: forecast.summary.deltaPct,
+      },
+      {
+        horizon: "7d" as const,
+        total: forecast7d.summary.totalForecast,
+        deltaPct: forecast7d.summary.deltaPct,
+      },
+    ],
+    [forecast1h.summary, forecast.summary, forecast7d.summary]
+  );
+
   const events = React.useMemo(
     () => dataSource.getEvents(queryContext),
     [queryContext]
@@ -101,15 +135,16 @@ export function OverviewView() {
   const nextEvent = events
     .filter(
       (event) =>
+        event.status !== "rejected" &&
         Date.parse(event.startAt) >= now &&
         Date.parse(event.startAt) <= now + 7 * DAY_MS
     )
     .sort((a, b) => a.startAt.localeCompare(b.startAt))[0];
-  const eventToShow = relatedEvent ?? pendingEvents[0] ?? nextEvent;
+  const defaultEvent = relatedEvent ?? pendingEvents[0] ?? nextEvent;
   const selectedEvent =
     events.find((event) => event.id === selectedEventId) ?? null;
   const number = (value: number) =>
-    format.number(value, { notation: "compact", maximumFractionDigits: 2 });
+    format.number(value, { notation: "compact", maximumFractionDigits: 1 });
 
   const peakHref = featured
     ? `/forecasts?channel=${featured.channel}&horizon=${featured.horizon}&focus=${encodeURIComponent(featured.peakAt)}`
@@ -119,7 +154,7 @@ export function OverviewView() {
     <div className="flex flex-col gap-6">
       {/* Open-canvas 4-KPI strip directly on canvas (clickable titles, colored icons) */}
       <dl className="grid grid-cols-2 gap-x-5 gap-y-6 border-b border-border pb-6 lg:grid-cols-4 lg:gap-x-8">
-        {/* 1. Expected peak (replaces bulky top alert card; title click inspects peak) */}
+        {/* 1. Expected peak */}
         <div className="relative min-w-0 rounded-sm">
           <dt className="flex items-center gap-1.5 text-xs leading-tight sm:text-sm">
             {featured ? (
@@ -209,7 +244,7 @@ export function OverviewView() {
           </dd>
         </div>
 
-        {/* 3. Pending approvals (bank names only, no event title) */}
+        {/* 3. Pending approvals (bank names only) */}
         <div className="relative min-w-0 rounded-sm">
           <dt className="flex items-center gap-1.5 text-xs leading-tight sm:text-sm">
             <ClockIcon
@@ -287,7 +322,7 @@ export function OverviewView() {
         </div>
       </dl>
 
-      {/* Main Overview Chart (2/3) + Recommended check & Associated event (1/3) */}
+      {/* Balanced 2/3 Left (Chart + Horizon Glance) & 1/3 Right (Connected AI Check + Mini Calendar) */}
       <div
         ref={detailsRef}
         className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
@@ -335,6 +370,63 @@ export function OverviewView() {
               </p>
             ) : undefined
           }
+          fullViewFooter={
+            <div className="flex flex-col gap-3">
+              {/* Short-term Horizon glance (1h · 24h · 7d) — shown in expanded full view */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  {t("horizonGlanceLabel")}
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {horizonGlances.map((item) => (
+                    <Link
+                      key={item.horizon}
+                      href={`/forecasts?horizon=${item.horizon}`}
+                      className="group inline-flex items-center gap-2 rounded-lg border border-border/80 bg-surface-subtle/60 px-2.5 py-1 text-xs transition-colors hover:border-accent-blue/40 hover:bg-accent-blue-tint/50"
+                    >
+                      <span className="font-mono font-semibold text-muted-foreground group-hover:text-foreground">
+                        {common(`horizon.${item.horizon}`)}
+                      </span>
+                      <span className="font-semibold text-foreground tabular-nums">
+                        {number(item.total)}
+                      </span>
+                      <span
+                        className={cn(
+                          "font-medium tabular-nums",
+                          item.deltaPct >= 20
+                            ? "text-brand-primary"
+                            : item.deltaPct > 0
+                              ? "text-accent-blue"
+                              : "text-status-ok"
+                        )}
+                      >
+                        {format.number(item.deltaPct / 100, {
+                          style: "percent",
+                          signDisplay: "exceptZero",
+                        })}
+                      </span>
+                      <ChevronRightIcon
+                        aria-hidden="true"
+                        className="size-3 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+                      />
+                    </Link>
+                  ))}
+                </div>
+              </div>
+
+              {forecast.summary.eventDayAccuracyPct !== undefined && (
+                <p className="inline-flex items-center gap-1.5 text-sm font-medium text-status-ok tabular-nums">
+                  <CheckCircleIcon
+                    aria-hidden="true"
+                    className="size-4 shrink-0"
+                  />
+                  {t("eventDayBanner", {
+                    pct: forecast.summary.eventDayAccuracyPct,
+                  })}
+                </p>
+              )}
+            </div>
+          }
           renderFullView={(modalZoom) => (
             <ForecastChart
               series={forecast.series}
@@ -359,54 +451,39 @@ export function OverviewView() {
             focusedSeriesKey={chartFocus.hoveredSeries}
             hiddenSeriesKeys={chartFocus.hiddenSeries}
             externalZoom={chartZoom}
-            height={300}
+            height={360}
             onSelectEvent={setSelectedEventId}
           />
         </ChartCard>
 
-        <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5">
-          {featured && (
-            <div className="flex flex-col gap-2 border-b border-border pb-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 text-xs font-semibold text-foreground">
-                  <SeverityDot
-                    severity={featured.severity}
-                    pulse={featured.severity === "high"}
-                  />
-                  {t("recommendedCheck")}
-                </span>
-                <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs">
-                  <Link href="/alerts">{t("viewAllAlerts")}</Link>
-                </Button>
-              </div>
-              <p className="text-sm leading-relaxed text-foreground">
-                {alertsCopy(featured.suggestedActionKey)}
-              </p>
-            </div>
-          )}
-
-          <div>
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold">
-                {t(relatedEvent ? "associatedEvent" : "upcomingTitle")}
-              </h2>
-              <Button asChild variant="ghost" size="sm">
-                <Link href="/events">{t("viewAllEvents")}</Link>
-              </Button>
-            </div>
-            {eventToShow ? (
-              <EventRow
-                event={eventToShow}
-                onSelect={() => setSelectedEventId(eventToShow.id)}
-              />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {t("noUpcomingEvents")}
-              </p>
-            )}
-          </div>
-        </section>
+        {/* Connected right-rail panel: AI Recommended Check seamlessly on top of Events Calendar */}
+        <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-surface-subtle/85">
+          <AiRecommendedCheck
+            connected
+            featuredAlert={featured}
+            activeAlertsCount={activeAlerts.length}
+            topPendingEvent={pendingEvents[0]}
+            pendingCount={pendingCount}
+            isOperator={isOperator}
+          />
+          <MiniEventsCalendar
+            connected
+            events={events}
+            nowIso={forecast.nowIso}
+            defaultEvent={defaultEvent}
+            associatedEventId={relatedEvent?.id}
+            canCreate={canCreate}
+            onSelectEvent={setSelectedEventId}
+            onCreateEvent={() => setNewEventOpen(true)}
+          />
+        </div>
       </div>
+
+      <NewEventSheet
+        open={newEventOpen}
+        onOpenChange={setNewEventOpen}
+        onCreated={(id) => setSelectedEventId(id)}
+      />
 
       <EventSheet
         event={selectedEvent}

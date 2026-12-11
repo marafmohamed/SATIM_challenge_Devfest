@@ -101,6 +101,8 @@ interface ChartCardProps {
   /** Show zoom buttons inside the full-view modal header */
   fullViewZoomable?: boolean;
   footer?: React.ReactNode;
+  /** Optional footer shown only inside the full-view modal (falls back to `footer` if omitted) */
+  fullViewFooter?: React.ReactNode;
   className?: string;
   bodyClassName?: string;
 }
@@ -120,6 +122,7 @@ export function ChartCard({
   renderFullView,
   fullViewZoomable = false,
   footer,
+  fullViewFooter,
   className,
   bodyClassName,
 }: ChartCardProps) {
@@ -216,8 +219,10 @@ export function ChartCard({
 
             <div className="min-w-0">{renderFullView(modalZoom)}</div>
 
-            {footer && (
-              <div className="border-t border-border/70 pt-3">{footer}</div>
+            {(fullViewFooter ?? footer) && (
+              <div className="border-t border-border/70 pt-3">
+                {fullViewFooter ?? footer}
+              </div>
             )}
           </DialogContent>
         </Dialog>
