@@ -1,7 +1,11 @@
-import 'dotenv/config';
+import { resolve } from 'node:path';
+import { config as loadEnv } from 'dotenv';
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+
+loadEnv();
+loadEnv({ path: resolve(process.cwd(), '../../.env') });
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
@@ -17,6 +21,8 @@ async function bootstrap(): Promise<void> {
     origin: origins,
     credentials: true,
   });
+
+  app.enableShutdownHooks();
 
   const port = Number(process.env.API_PORT ?? 4000);
   await app.listen(port);

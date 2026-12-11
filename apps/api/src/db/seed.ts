@@ -1,9 +1,13 @@
-import 'dotenv/config';
+import { resolve } from 'node:path';
+import { config as loadEnv } from 'dotenv';
 import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from './schema';
+
+loadEnv();
+loadEnv({ path: resolve(process.cwd(), '../../.env') });
 
 const DEMO_PASSWORD = process.env.DEMO_ACCOUNT_PASSWORD ?? 'demo1234';
 

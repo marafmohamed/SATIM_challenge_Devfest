@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
-import { getMessages, setRequestLocale } from "next-intl/server";
+import { setRequestLocale } from "next-intl/server";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { AppShell } from "@/components/layout/app-shell";
 import { DemoSessionProvider } from "@/components/providers/demo-session-provider";
@@ -45,7 +45,6 @@ export default async function LocaleLayout({
   }
 
   setRequestLocale(locale);
-  const messages = await getMessages();
 
   return (
     <html
@@ -53,7 +52,7 @@ export default async function LocaleLayout({
       className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}
     >
       <body className="min-h-screen bg-background font-sans text-foreground">
-        <NextIntlClientProvider messages={messages}>
+        <NextIntlClientProvider>
           <TooltipProvider>
             <DemoSessionProvider>
               <AppShell>{children}</AppShell>

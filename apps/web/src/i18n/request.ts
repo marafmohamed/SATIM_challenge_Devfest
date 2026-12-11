@@ -10,6 +10,7 @@ export default getRequestConfig(async ({ requestLocale }) => {
 
   return {
     locale,
+    timeZone: "Africa/Algiers",
     messages: (await import(`../../messages/${locale}.json`)).default,
   };
 });

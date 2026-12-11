@@ -47,7 +47,6 @@ docker compose up -d postgres
 ### 2. Configure Environment
 ```bash
 cp .env.example .env
-cp .env.example apps/api/.env
 ```
 
 ### 3. Install Dependencies

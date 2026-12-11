@@ -1,5 +1,9 @@
-import 'dotenv/config';
+import { resolve } from 'node:path';
+import { config as loadEnv } from 'dotenv';
 import { defineConfig } from 'drizzle-kit';
+
+loadEnv();
+loadEnv({ path: resolve(process.cwd(), '../../.env') });
 
 export default defineConfig({
   schema: './src/db/schema.ts',
