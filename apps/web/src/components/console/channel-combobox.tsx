@@ -26,10 +26,10 @@ export const ALL_CHANNEL_IDS: ChannelId[] = [
 
 const CHANNEL_DOT: Record<ChannelId, string> = {
   cards: "#2563EB",
-  internet: "#0EA5E9",
-  mobile: "#14B8A6",
-  pos: "#EAB308",
-  atm: "#64748B",
+  internet: "#8B5CF6",
+  mobile: "#10B981",
+  pos: "#F59E0B",
+  atm: "#EC4899",
 };
 
 interface ChannelComboboxProps {

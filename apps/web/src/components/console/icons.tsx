@@ -60,15 +60,32 @@ export const CATEGORY_TONES: Record<EventCategory, { icon: string }> = {
   other: { icon: "text-stone-500" },
 };
 
+export const CHANNEL_TONES: Record<ChannelFilter, { icon: string }> = {
+  all: { icon: "text-muted-foreground" },
+  cards: { icon: "text-blue-600" },
+  internet: { icon: "text-violet-600" },
+  mobile: { icon: "text-emerald-600" },
+  pos: { icon: "text-amber-500" },
+  atm: { icon: "text-pink-600" },
+};
+
 export function ChannelIcon({
   channel,
   className = "size-4",
+  colored = false,
 }: {
   channel: ChannelFilter;
   className?: string;
+  colored?: boolean;
 }) {
   const Icon = CHANNEL_ICONS[channel] ?? Squares2X2Icon;
-  return <Icon className={className} aria-hidden="true" />;
+  const toneClass = colored ? CHANNEL_TONES[channel]?.icon ?? "" : "";
+  return (
+    <Icon
+      className={toneClass ? `${toneClass} ${className}` : className}
+      aria-hidden="true"
+    />
+  );
 }
 
 export function CategoryIcon({

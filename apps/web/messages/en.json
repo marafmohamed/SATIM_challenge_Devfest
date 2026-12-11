@@ -630,6 +630,11 @@
           "7d": "Last 7 days",
           "30d": "Last 30 days"
         },
+        "periodsShort": {
+          "24h": "24h",
+          "7d": "7d",
+          "30d": "30d"
+        },
         "priority": { "high": "High", "medium": "Medium", "low": "Low" },
         "detected": "First detected",
         "empty": "No alerts first detected in this period.",
@@ -668,7 +673,8 @@
         "allCategories": "All categories",
         "horizon": "Forecast horizon",
         "allSeverities": "All priorities",
-        "allHorizons": "All horizons"
+        "allHorizons": "All horizons",
+        "horizonAll": "All"
       },
       "bar": {
         "forecast": "{volume} forecast",

@@ -9,20 +9,24 @@ import { SeverityDot } from "@/components/console/status-badges";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { AiButton } from "@/components/ui/ai-button";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import {
-  Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { API_BASE_URL, requestDemoToken } from "@/lib/demo-accounts";
-import { DEMO_STEPS, dataSource, getDemoStepMeta, resolveEventTitle, type AlertItem, type DataQueryContext, type DemoStepId } from "@/lib/data";
+import { DEMO_STEPS, dataSource, getDemoStepMeta, resolveEventTitle, type AlertItem, type ChannelId, type DataQueryContext, type DemoStepId } from "@/lib/data";
 import { PAYMENT_TIME_ZONE } from "@/lib/payment-time";
 
 const PRIORITIES = ["high", "medium", "low"] as const;
-const PRIORITY_COLOR = { high: "#B51B13", medium: "#C27615", low: "#64748B" };
+const PRIORITY_COLOR = { high: "#E1251B", medium: "#D97706", low: "#94A3B8" };
 const PERIODS = { "24h": 1, "7d": 7, "30d": 30 } as const;
 type HistoryPeriod = keyof typeof PERIODS;
 const DAY_MS = 86_400_000;
 
-export function AlertsHistory({ context }: { context: DataQueryContext }) {
+export function AlertsHistory({
+  context,
+  selectedChannels = [],
+}: {
+  context: DataQueryContext;
+  selectedChannels?: ChannelId[];
+}) {
   const t = useTranslations("pages.alerts.history");
   const alertsCopy = useTranslations("pages.alerts");
   const eventsCopy = useTranslations("eventsData");
@@ -37,6 +41,9 @@ export function AlertsHistory({ context }: { context: DataQueryContext }) {
   const records = new Map<string, { alert: AlertItem; firstSeen: DemoStepId }>();
   for (const phase of phases) {
     for (const alert of dataSource.getAlerts({ ...context, demoStep: phase.id })) {
+      if (selectedChannels.length > 0 && !selectedChannels.includes(alert.channel)) {
+        continue;
+      }
       records.set(alert.id, { alert, firstSeen: records.get(alert.id)?.firstSeen ?? phase.id });
     }
   }
@@ -74,8 +81,8 @@ export function AlertsHistory({ context }: { context: DataQueryContext }) {
     yAxis: { type: "value", min: 0, minInterval: 1, axisLabel: { color: "#475569" }, splitLine: { lineStyle: { color: "#E2E8F0" } } },
     tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, confine: true, renderMode: "richText" },
     series: priorityRows.map(({ level, label }, index) => ({
-      type: "bar", name: label, stack: "alerts", barMaxWidth: 44,
-      itemStyle: { color: PRIORITY_COLOR[level] },
+      type: "bar", name: label, stack: "alerts", barMaxWidth: 36,
+      itemStyle: { color: PRIORITY_COLOR[level], borderRadius: [2, 2, 0, 0] },
       data: phaseRows.map(({ counts }) => counts[index]),
     })),
   };
@@ -86,18 +93,28 @@ export function AlertsHistory({ context }: { context: DataQueryContext }) {
         title={t("title")}
         infoTooltip={t("source")}
         headerActions={
-          <Select value={period} onValueChange={(value) => setPeriod(value as HistoryPeriod)}>
-            <SelectTrigger aria-label={t("periodLabel")} size="sm" className="bg-card">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="end">
-              <SelectGroup>
-                {(Object.keys(PERIODS) as HistoryPeriod[]).map((option) => (
-                  <SelectItem key={option} value={option}>{t(`periods.${option}`)}</SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          <ToggleGroup
+            type="single"
+            spacing={0}
+            aria-label={t("periodLabel")}
+            value={period}
+            onValueChange={(value) => {
+              if (value) setPeriod(value as HistoryPeriod);
+            }}
+            className="h-8 rounded-lg bg-card/75 p-0.5 ring-1 ring-border/80"
+          >
+            {(Object.keys(PERIODS) as HistoryPeriod[]).map((option) => (
+              <ToggleGroupItem
+                key={option}
+                value={option}
+                title={t(`periods.${option}`)}
+                aria-label={t(`periods.${option}`)}
+                className="h-7 rounded-md px-2 text-xs font-medium text-muted-foreground tabular-nums hover:bg-transparent hover:text-foreground data-[state=on]:bg-surface-subtle data-[state=on]:font-semibold data-[state=on]:text-foreground data-[state=on]:shadow-2xs"
+              >
+                {t(`periodsShort.${option}`)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
         }
       >
         {entries.length === 0 ? (
@@ -219,23 +236,22 @@ function HistoryAnalysis({ through, period, entries, factors }: {
 
   return (
     <section className="flex flex-col items-start gap-2 border-t border-border pt-3">
-      <AiButton onClick={analyze} loading={result.status === "loading"}>
+      <AiButton size="sm" onClick={analyze} loading={result.status === "loading"}>
         {t(result.status === "loading" ? "loading" : result.status === "unavailable" ? "retry" : "analyze")}
       </AiButton>
       <div aria-live="polite" aria-busy={result.status === "loading"} className="w-full empty:hidden">
         {result.status === "unavailable" && <p className="pb-2 text-xs text-muted-foreground">{t("unavailable")}</p>}
         {analysis && (
-          <dl className="grid gap-3 border-t border-border py-3">
+          <dl className="grid gap-2.5 border-t border-border/80 pt-3">
             {(["assessment", "drivers", "nextCheck"] as const).map((field) => (
               <div key={field}>
-                <dt className="text-sm font-semibold">{t(field)}</dt>
-                <dd className="mt-1 text-sm leading-relaxed text-muted-foreground">{analysis[field]}</dd>
+                <dt className="text-xs font-semibold text-foreground">{t(field)}</dt>
+                <dd className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{analysis[field]}</dd>
               </div>
             ))}
           </dl>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">{t("evidenceLimit")}</p>
     </section>
   );
 }

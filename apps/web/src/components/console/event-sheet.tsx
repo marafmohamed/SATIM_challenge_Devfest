@@ -770,7 +770,7 @@ export function EventSheet({
                   <Button
                     type="button"
                     size="sm"
-                    className="star-action gap-1.5"
+                    className="gap-1.5 bg-status-ok text-white hover:bg-emerald-700"
                     onClick={handleApprove}
                   >
                     <CheckIcon aria-hidden="true" className="size-4" />

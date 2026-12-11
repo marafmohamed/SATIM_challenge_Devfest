@@ -10,13 +10,13 @@ import { EChart } from "./echart";
 import { ChannelIcon } from "./icons";
 import { cn } from "@/lib/utils";
 
-/** Harmonized complementary palette anchored around SATIM red (#E1251B) + teal + cobalt blue. */
+/** Distinct 5-hue channel palette (no duplicate blues, no gray/black/white; SATIM red #E1251B reserved for peaks). */
 const CHANNEL_COLORS: Record<ChannelShare["channel"], string> = {
   cards: "#2563EB",
-  internet: "#0EA5E9",
-  mobile: "#14B8A6",
-  pos: "#EAB308",
-  atm: "#64748B",
+  internet: "#8B5CF6",
+  mobile: "#10B981",
+  pos: "#F59E0B",
+  atm: "#EC4899",
 };
 
 function escapeHtml(value: string) {

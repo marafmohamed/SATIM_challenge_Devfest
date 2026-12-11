@@ -12,7 +12,15 @@ type Explanation = Record<(typeof sections)[number], string>;
 type ExplanationState = { status: "idle" | "loading" | "fallback" } |
   { status: "generated"; explanation: Explanation };
 
-export function AlertExplanation({ alert, children }: { alert: AlertItem; children: React.ReactNode }) {
+export function AlertExplanation({
+  alert,
+  children,
+  className,
+}: {
+  alert: AlertItem;
+  children?: React.ReactNode;
+  className?: string;
+}) {
   const t = useTranslations("pages.alerts.explanation");
   const alertCopy = useTranslations("pages.alerts");
   const common = useTranslations("common");
@@ -83,25 +91,50 @@ export function AlertExplanation({ alert, children }: { alert: AlertItem; childr
       : undefined;
 
   return (
-    <section className="flex flex-col gap-3 px-3 py-4 sm:px-4">
+    <section
+      className={
+        className ??
+        "flex flex-col gap-3 rounded-lg border border-border/80 bg-surface-subtle/50 px-4 py-3.5"
+      }
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">{alertCopy("contextTitle")}</h3>
-        <AiButton onClick={explain} loading={state.status === "loading"}>
-          {t(state.status === "loading" ? "loading" : state.status === "fallback" ? "retry" : "generate")}
+        <h3 className="text-xs font-semibold text-foreground">
+          {alertCopy("contextTitle")}
+        </h3>
+        <AiButton
+          size="sm"
+          onClick={explain}
+          loading={state.status === "loading"}
+        >
+          {t(
+            state.status === "loading"
+              ? "loading"
+              : state.status === "fallback"
+                ? "retry"
+                : "generate"
+          )}
         </AiButton>
       </div>
       {children}
-      <div aria-live="polite" aria-busy={state.status === "loading"} className="border-t border-border pt-3 empty:hidden">
+      <div
+        aria-live="polite"
+        aria-busy={state.status === "loading"}
+        className="border-t border-border/80 pt-3 empty:hidden"
+      >
         {explanation && (
           <>
-            <p className="mb-3 text-xs text-muted-foreground">
+            <p className="mb-2.5 text-[11px] text-muted-foreground">
               {t(state.status === "generated" ? "generated" : "fallback")}
             </p>
-            <dl className="grid gap-x-7 gap-y-3 sm:grid-cols-2">
+            <dl className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
               {sections.map((field) => (
                 <div key={field}>
-                  <dt className="text-sm font-medium">{t(field)}</dt>
-                  <dd className="mt-0.5 text-sm leading-relaxed text-muted-foreground">{explanation[field]}</dd>
+                  <dt className="text-xs font-semibold text-foreground">
+                    {t(field)}
+                  </dt>
+                  <dd className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+                    {explanation[field]}
+                  </dd>
                 </div>
               ))}
             </dl>

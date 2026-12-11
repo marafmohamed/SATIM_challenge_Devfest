@@ -1,7 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { CheckCircleIcon, ChevronDownIcon } from "@heroicons/react/20/solid";
+import {
+  ArrowRightIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  PencilSquareIcon,
+} from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Link } from "@/i18n/navigation";
@@ -14,7 +19,6 @@ import {
   resolveEventTitle,
   type AlertItem,
   type AlertSeverity,
-  type ChannelFilter,
   type ChannelId,
   type ChannelThreshold,
   type EventCategory,
@@ -23,8 +27,6 @@ import {
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Empty,
   EmptyDescription,
@@ -50,23 +52,21 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  BankCombobox,
+  type ConcreteBankId,
+} from "@/components/console/bank-combobox";
+import { ChannelCombobox } from "@/components/console/channel-combobox";
 import { EventSheet } from "@/components/console/event-sheet";
-import { ChannelIcon } from "@/components/console/icons";
+import { CategoryIcon, ChannelIcon } from "@/components/console/icons";
 import { SeverityDot } from "@/components/console/status-badges";
 import { cn } from "@/lib/utils";
 import { ThresholdBar } from "@/components/console/threshold-bar";
-import { AlertExplanation } from "./alert-explanation";
+import { AlertDetailDialog } from "./alert-detail-dialog";
 import { AlertsHistory } from "./alerts-history";
 
 const PRIORITY: Record<AlertSeverity, number> = { high: 0, medium: 1, low: 2 };
-const CHANNELS: ChannelFilter[] = [
-  "all",
-  "internet",
-  "mobile",
-  "cards",
-  "pos",
-  "atm",
-];
 const SEVERITIES: Array<"all" | AlertSeverity> = [
   "all",
   "high",
@@ -83,6 +83,9 @@ const PEAK_TIME_FORMAT = {
   hourCycle: "h23",
   timeZone: PAYMENT_TIME_ZONE,
 } as const;
+
+const FILTER_TRIGGER_CLASS =
+  "h-9 rounded-md border-border/80 bg-card px-2.5 text-xs font-medium shadow-none hover:bg-surface-subtle sm:px-3";
 
 export function AlertsView() {
   const t = useTranslations("pages.alerts");
@@ -103,13 +106,22 @@ export function AlertsView() {
   const [severityFilter, setSeverityFilter] = React.useState<
     "all" | AlertSeverity
   >("all");
-  const [channelFilter, setChannelFilter] =
-    React.useState<ChannelFilter>("all");
+  const [selectedChannels, setSelectedChannels] = React.useState<ChannelId[]>(
+    []
+  );
+  const [selectedBanks, setSelectedBanks] = React.useState<ConcreteBankId[]>(
+    []
+  );
   const [horizonFilter, setHorizonFilter] = React.useState<
     "all" | ForecastHorizon
   >("all");
-  const [categoryFilter, setCategoryFilter] = React.useState<"all" | EventCategory>("all");
+  const [categoryFilter, setCategoryFilter] = React.useState<
+    "all" | EventCategory
+  >("all");
   const [selectedEventId, setSelectedEventId] = React.useState<string | null>(
+    null
+  );
+  const [selectedAlertId, setSelectedAlertId] = React.useState<string | null>(
     null
   );
   const [linkedAlertId, setLinkedAlertId] = React.useState("");
@@ -121,30 +133,55 @@ export function AlertsView() {
   const [draftVolume, setDraftVolume] = React.useState<string>("");
   const [draftSurge, setDraftSurge] = React.useState<string>("");
 
+  const scopedCtx = React.useMemo(
+    () => ({
+      ...queryContext,
+      bankIds: isOperator ? selectedBanks : undefined,
+      channels: selectedChannels,
+      channel: "all" as const,
+    }),
+    [queryContext, isOperator, selectedBanks, selectedChannels]
+  );
+
   const allAlerts = React.useMemo(
     () =>
       dataSource
-        .getAlerts(queryContext)
+        .getAlerts(scopedCtx)
         .sort(
           (a, b) =>
             PRIORITY[a.severity] - PRIORITY[b.severity] ||
             a.peakAt.localeCompare(b.peakAt)
         ),
-    [queryContext]
+    [scopedCtx]
   );
 
   const allEvents = React.useMemo(
-    () => dataSource.getEvents(queryContext),
-    [queryContext]
+    () => dataSource.getEvents(scopedCtx),
+    [scopedCtx]
   );
   const selectedEvent =
     allEvents.find((e) => e.id === selectedEventId) ?? null;
+  const selectedAlert =
+    allAlerts.find((a) => a.id === selectedAlertId) ?? null;
+  const selectedAlertEvent = selectedAlert
+    ? (allEvents.find((e) => e.id === selectedAlert.eventId) ?? null)
+    : null;
+
   const eventCategories = React.useMemo(() => {
     const ids = new Set(allAlerts.map((alert) => alert.eventId));
-    return [...new Set(allEvents.filter((event) => ids.has(event.id)).map((event) => event.category))];
+    return [
+      ...new Set(
+        allEvents
+          .filter((event) => ids.has(event.id))
+          .map((event) => event.category)
+      ),
+    ];
   }, [allAlerts, allEvents]);
-  const selectedCategory = categoryFilter !== "all" && eventCategories.includes(categoryFilter)
-    ? categoryFilter : "all";
+
+  const selectedCategory =
+    categoryFilter !== "all" && eventCategories.includes(categoryFilter)
+      ? categoryFilter
+      : "all";
 
   const filterList = React.useCallback(
     (items: AlertItem[]) =>
@@ -152,19 +189,43 @@ export function AlertsView() {
         if (severityFilter !== "all" && a.severity !== severityFilter) {
           return false;
         }
-        if (channelFilter !== "all" && a.channel !== channelFilter) {
+        if (
+          selectedChannels.length > 0 &&
+          !selectedChannels.includes(a.channel)
+        ) {
+          return false;
+        }
+        if (
+          isOperator &&
+          selectedBanks.length > 0 &&
+          a.bankId !== null &&
+          !selectedBanks.includes(a.bankId)
+        ) {
           return false;
         }
         if (horizonFilter !== "all" && a.horizon !== horizonFilter) {
           return false;
         }
-        if (selectedCategory !== "all" && !allEvents.some((event) =>
-          event.id === a.eventId && event.category === selectedCategory)) {
+        if (
+          selectedCategory !== "all" &&
+          !allEvents.some(
+            (event) =>
+              event.id === a.eventId && event.category === selectedCategory
+          )
+        ) {
           return false;
         }
         return true;
       }),
-    [severityFilter, channelFilter, horizonFilter, selectedCategory, allEvents]
+    [
+      severityFilter,
+      selectedChannels,
+      isOperator,
+      selectedBanks,
+      horizonFilter,
+      selectedCategory,
+      allEvents,
+    ]
   );
 
   const activeAlerts = React.useMemo(
@@ -172,8 +233,14 @@ export function AlertsView() {
     [allAlerts, bankNow]
   );
   const ackedAlerts = React.useMemo(
-    () => allAlerts.filter((alert) => !isActiveAlert(alert, bankNow)).sort((a, b) =>
-      (b.acknowledgedAt ?? b.peakAt).localeCompare(a.acknowledgedAt ?? a.peakAt)),
+    () =>
+      allAlerts
+        .filter((alert) => !isActiveAlert(alert, bankNow))
+        .sort((a, b) =>
+          (b.acknowledgedAt ?? b.peakAt).localeCompare(
+            a.acknowledgedAt ?? a.peakAt
+          )
+        ),
     [allAlerts, bankNow]
   );
 
@@ -187,8 +254,8 @@ export function AlertsView() {
   );
   const visibleAlerts = activeTab === "active" ? filteredActive : filteredAcked;
   const isAlertList = activeTab === "active" || activeTab === "acknowledged";
-  const showLinkedAlert = isAlertList &&
-    visibleAlerts.some((alert) => alert.id === linkedAlertId);
+  const showLinkedAlert =
+    isAlertList && visibleAlerts.some((alert) => alert.id === linkedAlertId);
 
   React.useEffect(() => {
     function readAlertHash() {
@@ -200,7 +267,11 @@ export function AlertsView() {
   }, []);
 
   React.useEffect(() => {
-    if (showLinkedAlert) document.getElementById(linkedAlertId)?.scrollIntoView({ block: "nearest" });
+    if (showLinkedAlert) {
+      document
+        .getElementById(linkedAlertId)
+        ?.scrollIntoView({ block: "nearest" });
+    }
   }, [linkedAlertId, showLinkedAlert]);
 
   const thresholds = React.useMemo(
@@ -247,259 +318,357 @@ export function AlertsView() {
   function renderAlert(alert: AlertItem) {
     const active = isActiveAlert(alert, bankNow);
     const event = allEvents.find((item) => item.id === alert.eventId);
-    const forecastsHref = isOperator ? "/forecasts" : BANK_PAGE_ROUTES["/forecasts"];
+    const forecastsHref = isOperator
+      ? "/forecasts"
+      : BANK_PAGE_ROUTES["/forecasts"];
     const titleId = `${alert.id}-heading`;
     const channel = common(`channels.${alert.channel}`);
     const urgent = active && alert.severity === "high";
     const elevated = active && alert.severity === "medium";
     const horizon = common(`horizon.${alert.horizon}`);
 
+    const priorityChipClass = urgent
+      ? "border-brand-primary/25 bg-brand-tint text-brand-primary"
+      : elevated
+        ? "border-amber-200/80 bg-amber-50 text-status-warn"
+        : "border-border bg-surface-subtle text-muted-foreground";
+
     return (
       <article
         key={alert.id}
         id={alert.id}
         aria-labelledby={titleId}
-        className={cn("scroll-mt-20", alert.id === linkedAlertId && "bg-accent-blue-tint/60")}
+        onClick={() => setSelectedAlertId(alert.id)}
+        className={cn(
+          "group cursor-pointer scroll-mt-20 transition-colors hover:bg-surface-subtle/50",
+          alert.id === linkedAlertId && "bg-accent-blue-tint/60"
+        )}
       >
-        <Collapsible>
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] items-start gap-x-4 gap-y-3 px-3 pt-4 sm:px-4 xl:grid-cols-[minmax(0,.85fr)_minmax(0,1fr)_minmax(0,1.5fr)] xl:items-center xl:gap-x-5">
-            <div className="flex min-w-0 flex-col items-start gap-1.5">
-              <h2 id={titleId} className="flex items-center gap-2 text-base font-semibold leading-tight tracking-tight sm:text-lg">
-                <ChannelIcon channel={alert.channel} aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] items-start gap-x-4 gap-y-3 px-4 pt-4 sm:px-5 xl:grid-cols-[minmax(0,.85fr)_minmax(0,1fr)_minmax(0,1.5fr)] xl:items-center xl:gap-x-5">
+          <div className="flex min-w-0 flex-col items-start gap-1.5">
+            <h2
+              id={titleId}
+              className="flex items-center gap-2 text-base leading-tight font-semibold tracking-tight"
+            >
+              <ChannelIcon
+                channel={alert.channel}
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-foreground"
+              />
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelectedAlertId(alert.id);
+                }}
+                className="rounded-sm text-left group-hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+              >
                 {channel}
-              </h2>
-              <Badge variant={urgent ? "destructive" : "secondary"} className={cn("gap-1.5", elevated && "bg-amber-100/70 text-amber-900")}>
-                <SeverityDot severity={alert.severity} className="size-1.5" />
-                {t("priorityLevel", { level: alert.severity })}
-              </Badge>
-            </div>
-
-            <div className="flex min-w-0 flex-col gap-1">
-              <span className="text-xs font-medium text-muted-foreground">{t("peakTime")}</span>
-              <time dateTime={alert.peakAt} className="text-sm font-semibold tabular-nums">
-                {format.dateTime(new Date(alert.peakAt), PEAK_TIME_FORMAT)}
-              </time>
-              <span className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-                {t("horizon", { duration: horizon })}
-                {isOperator && alert.bankId && (
-                  <><span aria-hidden="true">·</span><span>{common(`banks.${alert.bankId}`)}</span></>
-                )}
-              </span>
-            </div>
-
-            <div className="col-span-2 min-w-0 xl:col-span-1">
-              <ThresholdBar forecastVolume={alert.forecastVolume} thresholdValue={alert.thresholdValue} />
-              {alert.trigger === "surge" && alert.forecastVolume <= alert.thresholdValue && (
-                <p className="mt-1 text-xs font-medium text-brand-dark">{t("triggerLabel.surge")}</p>
+              </button>
+            </h2>
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap",
+                priorityChipClass
               )}
-            </div>
-
+            >
+              <SeverityDot
+                severity={alert.severity}
+                pulse={urgent}
+                className="size-1.5"
+              />
+              {t("priorityLevel", { level: alert.severity })}
+            </span>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-3 pt-2 sm:px-4">
-            <CollapsibleTrigger asChild>
-              <Button type="button" variant="ghost" size="sm" aria-label={t("detailsFor", { channel })} className="group/alert-details -ml-1.5">
-                {t("details")}
-                <ChevronDownIcon data-icon="inline-end" aria-hidden="true" className="motion-safe:transition-transform group-aria-expanded/alert-details:rotate-180" />
-              </Button>
-            </CollapsibleTrigger>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button asChild variant="outline" size="sm">
-                <Link href={`${forecastsHref}?channel=${alert.channel}&horizon=${alert.horizon}&focus=${encodeURIComponent(alert.peakAt)}`}>
-                  {isOperator ? common("actions.inspectPeak") : common("actions.viewForecast")}
-                </Link>
-              </Button>
-              {active && isOperator && (
-                <Button size="sm" onClick={() => {
+
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="text-xs font-medium text-muted-foreground">
+              {t("peakTime")}
+            </span>
+            <time
+              dateTime={alert.peakAt}
+              className="text-sm font-semibold tabular-nums"
+            >
+              {format.dateTime(new Date(alert.peakAt), PEAK_TIME_FORMAT)}
+            </time>
+            <span className="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground">
+              <span>{t("horizon", { duration: horizon })}</span>
+              {isOperator && alert.bankId && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{common(`banks.${alert.bankId}`)}</span>
+                </>
+              )}
+            </span>
+          </div>
+
+          <div className="col-span-2 min-w-0 xl:col-span-1">
+            <ThresholdBar
+              forecastVolume={alert.forecastVolume}
+              thresholdValue={alert.thresholdValue}
+            />
+            {alert.trigger === "surge" &&
+              alert.forecastVolume <= alert.thresholdValue && (
+                <p className="mt-1 text-xs font-medium text-brand-dark">
+                  {t("triggerLabel.surge")}
+                </p>
+              )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-2.5 pb-3.5 sm:px-5">
+          <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+            {event ? (
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <CategoryIcon
+                  category={event.category}
+                  colored
+                  className="size-3.5 shrink-0"
+                />
+                <span className="truncate font-medium text-foreground/80">
+                  {resolveEventTitle(event, eventsCopy)}
+                </span>
+              </span>
+            ) : (
+              <span>{t(`triggerLabel.${alert.trigger}`)}</span>
+            )}
+          </div>
+
+          <div
+            className="flex flex-wrap items-center gap-2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="gap-1.5 bg-card text-xs shadow-none"
+            >
+              <Link
+                href={`${forecastsHref}?channel=${alert.channel}&horizon=${alert.horizon}&focus=${encodeURIComponent(alert.peakAt)}`}
+              >
+                {isOperator
+                  ? common("actions.inspectPeak")
+                  : common("actions.viewForecast")}
+                <ArrowRightIcon aria-hidden="true" className="size-3.5" />
+              </Link>
+            </Button>
+            {active && isOperator && (
+              <Button
+                size="sm"
+                className="gap-1.5 bg-status-ok text-xs text-white hover:bg-emerald-700"
+                onClick={() => {
                   acknowledgeAlert(alert.id);
                   toast.success(common("toasts.alertAcknowledged"));
-                }}>
-                  {common("actions.acknowledge")}
-                </Button>
-              )}
-            </div>
+                }}
+              >
+                <CheckIcon aria-hidden="true" className="size-4" />
+                {common("actions.acknowledge")}
+              </Button>
+            )}
           </div>
-
-          <CollapsibleContent className="mx-3 mb-4 rounded-lg border border-border bg-surface-subtle/45 sm:mx-4">
-            <AlertExplanation
-              key={`${account.id}:${queryContext.demoStep}:${alert.forecastVolume}:${alert.thresholdValue}:${alert.absoluteThresholdValue}:${alert.surgeThresholdPct}`}
-              alert={alert}
-            >
-              <div className="flex min-w-0 flex-col items-start gap-2 text-sm text-muted-foreground">
-                <p>{t(`triggerLabel.${alert.trigger}`)}</p>
-                <p className="tabular-nums">
-                  {t("bar.range", { low: format.number(alert.lowerBound), high: format.number(alert.upperBound) })}
-                </p>
-                {event && (
-                  <p>
-                    {t.rich("eventContext", {
-                      title: resolveEventTitle(event, eventsCopy),
-                      eventLink: (label) => (
-                        <button type="button" aria-haspopup="dialog" onClick={() => setSelectedEventId(event.id)} className="rounded-sm text-left font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-ring">
-                          {label}
-                        </button>
-                      ),
-                    })}
-                  </p>
-                )}
-                {alert.acknowledgedBy && alert.acknowledgedAt && (
-                  <p className="wrap-anywhere tabular-nums">
-                    {t("ackedBy", {
-                      email: alert.acknowledgedBy,
-                      time: format.dateTime(new Date(alert.acknowledgedAt), PEAK_TIME_FORMAT),
-                    })}
-                  </p>
-                )}
-              </div>
-            </AlertExplanation>
-          </CollapsibleContent>
-        </Collapsible>
+        </div>
       </article>
     );
   }
 
   return (
-    <div className="flex flex-col gap-4 sm:gap-5">
+    <div className="flex flex-col gap-4">
       <Tabs
         value={activeTab}
         onValueChange={(v) =>
           setActiveTab(v as "active" | "acknowledged" | "thresholds")
         }
-        className="flex flex-col gap-3 sm:gap-4"
+        className="flex flex-col gap-4"
       >
-        <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
-          <TabsList className="max-w-full max-sm:h-auto max-sm:flex-wrap max-sm:justify-start">
-            <TabsTrigger value="active">{t("tabs.active")}</TabsTrigger>
+        {/* Full-bleed Tabs strip matching Forecasts & Events */}
+        <div className="-mx-4 -mt-5 flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
+          <TabsList className="max-w-full">
+            <TabsTrigger value="active">
+              <span>{t("tabs.active")}</span>
+              {activeAlerts.length > 0 && (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-tint px-1.5 py-0.5 text-[11px] font-semibold text-brand-primary tabular-nums">
+                  {activeAlerts.length}
+                </span>
+              )}
+            </TabsTrigger>
             <TabsTrigger value="acknowledged">
               {isOperator ? t("tabs.acknowledged") : tBank("recentAlerts")}
             </TabsTrigger>
             {isOperator && (
-              <TabsTrigger value="thresholds">{t("tabs.thresholds")}</TabsTrigger>
+              <TabsTrigger value="thresholds">
+                {t("tabs.thresholds")}
+              </TabsTrigger>
             )}
           </TabsList>
+        </div>
 
-          {isAlertList && (
-            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+        {/* Dedicated Filter bar below Tabs (shared ChannelCombobox & BankCombobox) */}
+        {isAlertList && (
+          <div className="flex flex-wrap items-center gap-2">
+            <ChannelCombobox
+              selected={selectedChannels}
+              onChange={setSelectedChannels}
+            />
+
+            <Select
+              value={severityFilter}
+              onValueChange={(v) =>
+                setSeverityFilter(v as "all" | AlertSeverity)
+              }
+            >
+              <SelectTrigger
+                aria-label={t("filters.priority")}
+                className={FILTER_TRIGGER_CLASS}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="start">
+                <SelectGroup>
+                  {SEVERITIES.map((sev) => (
+                    <SelectItem key={sev} value={sev}>
+                      {sev === "all" ? (
+                        t("filters.allSeverities")
+                      ) : (
+                        <span className="flex items-center gap-2">
+                          <SeverityDot severity={sev} className="size-1.5" />
+                          {t("priorityLevel", { level: sev })}
+                        </span>
+                      )}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+
+            {eventCategories.length > 0 && (
               <Select
-                value={severityFilter}
-                onValueChange={(v) =>
-                  setSeverityFilter(v as "all" | AlertSeverity)
+                value={selectedCategory}
+                onValueChange={(value) =>
+                  setCategoryFilter(value as "all" | EventCategory)
                 }
               >
-                <SelectTrigger aria-label={t("filters.priority")} className="h-8 w-full min-w-0 bg-card text-xs max-sm:gap-1 max-sm:px-2 sm:h-9 sm:w-fit sm:text-sm">
+                <SelectTrigger
+                  aria-label={t("filters.category")}
+                  className={FILTER_TRIGGER_CLASS}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent align="start">
                   <SelectGroup>
-                    {SEVERITIES.map((sev) => (
-                      <SelectItem key={sev} value={sev}>
-                        {sev === "all" ? t("filters.allSeverities") : t("priorityLevel", { level: sev })}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-
-              <Select
-                value={channelFilter}
-                onValueChange={(v) => setChannelFilter(v as ChannelFilter)}
-              >
-                <SelectTrigger aria-label={common("filters.channel")} className="h-8 w-full min-w-0 bg-card text-xs max-sm:gap-1 max-sm:px-2 sm:h-9 sm:w-fit sm:text-sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="start">
-                  <SelectGroup>
-                    {CHANNELS.map((ch) => (
-                      <SelectItem key={ch} value={ch}>
+                    <SelectItem value="all">
+                      {t("filters.allCategories")}
+                    </SelectItem>
+                    {eventCategories.map((category) => (
+                      <SelectItem key={category} value={category}>
                         <span className="flex items-center gap-2">
-                          <ChannelIcon channel={ch} aria-hidden="true" className="size-3.5 text-muted-foreground" />
-                          {common(`channels.${ch}`)}
+                          <CategoryIcon
+                            category={category}
+                            colored
+                            className="size-3.5"
+                          />
+                          {common(`categories.${category}`)}
                         </span>
                       </SelectItem>
                     ))}
                   </SelectGroup>
                 </SelectContent>
               </Select>
+            )}
 
-              {eventCategories.length > 0 && (
-                <Select value={selectedCategory} onValueChange={(value) => setCategoryFilter(value as "all" | EventCategory)}>
-                  <SelectTrigger aria-label={t("filters.category")} className="h-8 w-full min-w-0 bg-card text-xs max-sm:gap-1 max-sm:px-2 sm:h-9 sm:w-fit sm:text-sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent align="start">
-                    <SelectGroup>
-                      <SelectItem value="all">{t("filters.allCategories")}</SelectItem>
-                      {eventCategories.map((category) => (
-                        <SelectItem key={category} value={category}>
-                          {common(`categories.${category}`)}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              )}
+            {isOperator && (
+              <BankCombobox
+                multiple
+                inlineSearch
+                selected={selectedBanks}
+                onChange={setSelectedBanks}
+              />
+            )}
 
-              <Select
-                value={horizonFilter}
-                onValueChange={(v) =>
-                  setHorizonFilter(v as "all" | ForecastHorizon)
-                }
-              >
-                <SelectTrigger aria-label={t("filters.horizon")} className="h-8 w-full min-w-0 bg-card text-xs max-sm:gap-1 max-sm:px-2 sm:h-9 sm:w-fit sm:text-sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="start">
-                  <SelectGroup>
-                    {HORIZONS.map((h) => (
-                      <SelectItem key={h} value={h}>
-                        {h === "all" ? t("filters.allHorizons") : t("horizon", { duration: common(`horizon.${h}`) })}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-        </div>
+            <ToggleGroup
+              type="single"
+              spacing={0}
+              aria-label={t("filters.horizon")}
+              value={horizonFilter}
+              onValueChange={(next) => {
+                if (next) setHorizonFilter(next as "all" | ForecastHorizon);
+              }}
+              className="h-9 rounded-lg bg-surface-subtle p-1 ring-1 ring-border/70 sm:ml-auto"
+            >
+              {HORIZONS.map((h) => (
+                <ToggleGroupItem
+                  key={h}
+                  value={h}
+                  className="h-7 rounded-md px-2.5 text-xs font-medium text-muted-foreground tabular-nums hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:font-semibold data-[state=on]:text-foreground data-[state=on]:shadow-2xs data-[state=on]:ring-1 data-[state=on]:ring-border/80"
+                >
+                  {h === "all" ? t("filters.horizonAll") : common(`horizon.${h}`)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+        )}
 
-        {/* TAB 1: ACTIVE ALERTS */}
-        <TabsContent value="active" className="mt-0 grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          {filteredActive.length === 0 ? (
-            <Empty className="rounded-xl border border-border bg-card py-10">
-              <EmptyHeader>
-                {activeAlerts.length === 0 && (
-                  <EmptyMedia variant="icon"><CheckCircleIcon className="size-6 text-status-ok" /></EmptyMedia>
-                )}
-                <EmptyTitle>{activeAlerts.length ? t("empty") : t("emptyActive")}</EmptyTitle>
-                {!activeAlerts.length && <EmptyDescription>{t("emptyActiveDesc")}</EmptyDescription>}
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <div className="overflow-hidden divide-y divide-border rounded-xl border border-border bg-card">
-              {filteredActive.map(renderAlert)}
-            </div>
-          )}
-          <AlertsHistory key={account.id + queryContext.demoStep} context={queryContext} />
+        {/* TAB 1: ACTIVE ALERTS (8/4 grid matching Overview & Forecasts) */}
+        <TabsContent
+          value="active"
+          className="mt-0 grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-12"
+        >
+          <div className="min-w-0 lg:col-span-8">
+            {filteredActive.length === 0 ? (
+              <Empty className="rounded-xl border border-border bg-card py-10">
+                <EmptyHeader>
+                  {activeAlerts.length === 0 && (
+                    <EmptyMedia variant="icon">
+                      <CheckCircleIcon className="size-6 text-status-ok" />
+                    </EmptyMedia>
+                  )}
+                  <EmptyTitle>
+                    {activeAlerts.length ? t("empty") : t("emptyActive")}
+                  </EmptyTitle>
+                  {!activeAlerts.length && (
+                    <EmptyDescription>{t("emptyActiveDesc")}</EmptyDescription>
+                  )}
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+                {filteredActive.map(renderAlert)}
+              </div>
+            )}
+          </div>
+
+          <div className="min-w-0 lg:col-span-4">
+            <AlertsHistory
+              key={`${account.id}:${queryContext.demoStep}:${selectedBanks.join(",")}:${selectedChannels.join(",")}`}
+              context={scopedCtx}
+              selectedChannels={selectedChannels}
+            />
+          </div>
         </TabsContent>
 
         {/* TAB 2: ACKNOWLEDGED ALERTS */}
-        <TabsContent
-          value="acknowledged"
-          className="mt-0"
-        >
+        <TabsContent value="acknowledged" className="mt-0">
           {filteredAcked.length === 0 ? (
-            <Empty className="py-10">
+            <Empty className="rounded-xl border border-border bg-card py-10">
               <EmptyHeader>
-                <EmptyTitle>{ackedAlerts.length ? t("empty") : isOperator ? t("emptyAck") : tBank("emptyRecentAlerts")}</EmptyTitle>
+                <EmptyTitle>
+                  {ackedAlerts.length
+                    ? t("empty")
+                    : isOperator
+                      ? t("emptyAck")
+                      : tBank("emptyRecentAlerts")}
+                </EmptyTitle>
               </EmptyHeader>
             </Empty>
           ) : (
-            <div className="overflow-hidden divide-y divide-border rounded-xl border border-border bg-card">
+            <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
               {filteredAcked.map(renderAlert)}
             </div>
           )}
         </TabsContent>
 
-        {/* Operator thresholds configuration */}
+        {/* TAB 3: OPERATOR THRESHOLDS CONFIGURATION */}
         {isOperator && (
           <TabsContent value="thresholds" className="mt-0 flex flex-col gap-4">
             {editingChannel && (
@@ -543,7 +712,8 @@ export function AlertsView() {
                           <span className="inline-flex items-center gap-2 font-medium text-foreground">
                             <ChannelIcon
                               channel={row.channel}
-                              className="size-4 text-muted-foreground"
+                              colored
+                              className="size-4"
                             />
                             {common(`channels.${row.channel}`)}
                           </span>
@@ -601,15 +771,20 @@ export function AlertsView() {
                               <Button
                                 variant="outline"
                                 size="sm"
+                                className="bg-card text-xs shadow-none"
                                 onClick={() => setEditingChannel(null)}
                               >
                                 {t("thresholds.cancel")}
                               </Button>
                               <Button
                                 size="sm"
-                                className="bg-brand-primary text-white hover:bg-brand-dark"
+                                className="star-action gap-1.5 text-xs"
                                 onClick={saveEdit}
                               >
+                                <CheckIcon
+                                  aria-hidden="true"
+                                  className="size-4"
+                                />
                                 {t("thresholds.save")}
                               </Button>
                             </div>
@@ -617,8 +792,13 @@ export function AlertsView() {
                             <Button
                               variant="outline"
                               size="sm"
+                              className="gap-1.5 bg-card text-xs shadow-none"
                               onClick={() => startEdit(row)}
                             >
+                              <PencilSquareIcon
+                                aria-hidden="true"
+                                className="size-3.5"
+                              />
                               {t("thresholds.edit")}
                             </Button>
                           )}
@@ -632,6 +812,17 @@ export function AlertsView() {
           </TabsContent>
         )}
       </Tabs>
+
+      <AlertDetailDialog
+        alert={selectedAlert}
+        event={selectedAlertEvent}
+        bankNow={bankNow}
+        open={selectedAlert !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedAlertId(null);
+        }}
+        onOpenEvent={(eventId) => setSelectedEventId(eventId)}
+      />
 
       <EventSheet
         event={selectedEvent}

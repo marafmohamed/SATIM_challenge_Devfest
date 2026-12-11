@@ -1449,7 +1449,7 @@ export function ForecastsView() {
                         isOperator && (
                           <Button
                             size="sm"
-                            className="star-action h-8 px-2.5 text-xs"
+                            className="h-8 bg-status-ok px-2.5 text-xs text-white hover:bg-emerald-700"
                             onClick={() => {
                               approveEvent(activeImpact.event.id);
                               toast.success(tCommon("toasts.eventApproved"), {
