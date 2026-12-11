@@ -90,7 +90,9 @@
       "channel": "Payment channel",
       "bank": "Bank scope",
       "searchBank": "Search bank…",
-      "noBankFound": "No bank matches that search."
+      "addBank": "Add bank…",
+      "noBankFound": "No bank matches that search.",
+      "channelsSelected": "{count} channels"
     },
     "loadingForecast": "Loading forecast",
     "showMore": "Show more",
@@ -243,6 +245,28 @@
     "paydayMobileReason": "Projected 24h volume of {volume} exceeds the {threshold} threshold. The forecast accounts for the monthly salary payout window.",
     "paydayMobileAction": "Check mobile gateway queue depth ahead of morning payout opening."
   },
+  "aiAssistant": {
+    "buttonLabel": "Ask AI",
+    "title": "Forecast AI Assistant",
+    "subtitle": "Read-only analyst copilot · human approval required",
+    "intro": "Ask about expected peaks, forecast drivers, model accuracy, or describe an upcoming event in plain text to draft it for review.",
+    "suggestedLabel": "Try asking",
+    "quickNextPeak": "What is the next expected peak?",
+    "quickWhySpike": "Why is volume spiking on Dec 17?",
+    "quickDraftEvent": "Draft an AADL event for Dec 19 on Internet & Mobile",
+    "replyNextPeak": "The next expected peak is on {channel} at {time} (GMT+1), projected at {volume} transactions vs. the {threshold} threshold — associated with {event}.",
+    "replySpike": "{event} is associated with an estimated +{lift}% lift (80% uncertainty range +{low}% to +{high}%). This is a model estimate, not proven causation.",
+    "replyAccuracy": "On the held-out test window, our event-aware model tracks at {model} MAPE versus {baseline} for the 7-day seasonal baseline, catching {caught} of {total} true peaks.",
+    "replyDraft": "I prepared a structured event draft below. Nothing has been published — open it in the event form to review and submit.",
+    "replyNoPeaks": "No channels are currently projected to cross their volume thresholds in the active 7-day forecast window.",
+    "draftTag": "Draft · Review required",
+    "openInForm": "Review in event form",
+    "actionEventImpact": "Open event impact",
+    "actionModelQuality": "View model quality",
+    "inputPlaceholder": "Ask a question or describe an event…",
+    "send": "Send",
+    "disclaimer": "Read-only assistant grounded in platform data · never publishes or alters forecasts without human approval."
+  },
   "eventSheet": {
     "confidence": "Event confidence",
     "estimatedEffect": "Estimated volume impact",
@@ -318,7 +342,13 @@
     "forecasts": {
       "title": "Forecasts",
       "chartTitle": "Volume forecast",
-      "chartInfo": "Projected volume for the active horizon and filters, with 80% prediction interval and peak threshold.",
+      "chartInfo": "Projected volume for the active horizon and filters (up to 7 days ahead), with 80% prediction interval and peak threshold.",
+      "breakdownButton": "Breakdown",
+      "backToForecasts": "Back to forecasts",
+      "maxHorizonNote": "Forecast horizon capped at +7 days (168h)",
+      "aiSummaryTitle": "AI forecast summary",
+      "aiSummaryPeak": "Across {scope} ({horizon}), projected volume reaches {peak} with {peaks, plural, one {1 expected peak} other {# expected peaks}} above threshold — led by {topChannel}.",
+      "aiSummaryCalm": "Across {scope} ({horizon}), projected volume stays within thresholds (peak {peak}, led by {topChannel}).",
       "channelMix": {
         "title": "Channel mix",
         "info": "Projected transaction share by payment channel. Channels exceeding their threshold highlight in SATIM red.",
@@ -330,8 +360,21 @@
       },
       "tabs": {
         "forecast": "Forecast",
+        "history": "History",
         "quality": "Model quality",
         "impact": "Event impact"
+      },
+      "history": {
+        "chartTitle": "Observed transaction volume",
+        "chartInfo": "Historical observed volumes across past months alongside past forecast estimates and calendar peak events.",
+        "totalObserved": "Observed, selected period",
+        "totalObservedTip": "Cumulative observed transactions over the selected historical range.",
+        "peakDay": "Highest observed day",
+        "peakDayTip": "Peak single-day observed transaction volume in the selected historical range.",
+        "historicalPeaks": "Historical peaks",
+        "historicalPeaksTip": "Days that exceeded the configured volume threshold in the selected period.",
+        "avgDaily": "Daily average",
+        "avgDailyTip": "Average daily observed transaction volume across the selected range."
       },
       "kpi": {
         "totalSelected": "Forecast, selected period",

@@ -83,6 +83,7 @@ function subscribeToCompactChart(onChange: () => void) {
 }
 
 export function ForecastChartLegend({
+  showActual = true,
   showBaseline = false,
   showPeakZone = true,
   showUncertainty = true,
@@ -91,6 +92,7 @@ export function ForecastChartLegend({
   hiddenSeries,
   onToggleSeries,
 }: {
+  showActual?: boolean;
   showBaseline?: boolean;
   showPeakZone?: boolean;
   showUncertainty?: boolean;
@@ -143,14 +145,15 @@ export function ForecastChartLegend({
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      {renderInteractiveItem(
-        "actual",
-        t("actual"),
-        <span
-          aria-hidden="true"
-          className="w-3.5 border-t-2 border-foreground"
-        />
-      )}
+      {showActual &&
+        renderInteractiveItem(
+          "actual",
+          t("actual"),
+          <span
+            aria-hidden="true"
+            className="w-3.5 border-t-2 border-foreground"
+          />
+        )}
       {renderInteractiveItem(
         "forecast",
         t("forecast"),

@@ -5,45 +5,31 @@ import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
-  ArrowsUpDownIcon,
-  ArrowUpIcon,
-  ArrowDownIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
+  ArrowRightIcon,
+  InformationCircleIcon,
+  SparklesIcon,
+  TableCellsIcon,
 } from "@heroicons/react/20/solid";
-import { flexRender, type SortingState } from "@tanstack/react-table";
-import {
-  getCoreRowModel,
-  getPaginationRowModel,
-  getSortedRowModel,
-  useLegacyTable,
-  type LegacyColumnDef,
-} from "@tanstack/react-table/legacy";
 import type { EChartsCoreOption } from "echarts/core";
-import { usePathname, useRouter } from "@/i18n/navigation";
+import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import {
   dataSource,
   getDemoStepMeta,
   resolveEventTitle,
-  type BankFilter,
-  type ChannelFilter,
-  type EventCategory,
+  type ChannelId,
   type EventItem,
   type ForecastPoint,
 } from "@/lib/data";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { useAiAssistant } from "@/components/layout/ai-assistant-sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Button } from "@/components/ui/button";
 import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import {
   Table,
   TableBody,
@@ -52,8 +38,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  ALL_BANK_IDS,
+  BankCombobox,
+  type ConcreteBankId,
+} from "@/components/console/bank-combobox";
+import {
+  ALL_CHANNEL_IDS,
+  ChannelCombobox,
+} from "@/components/console/channel-combobox";
 import { MetricRow, type BareMetricItem } from "@/components/console/metric-row";
-import { FilterBar } from "@/components/console/filter-bar";
 import { TimelineRangeScrubber } from "@/components/console/timeline-range-scrubber";
 import {
   ChartCard,
@@ -76,23 +70,41 @@ import {
   StatusBadge,
 } from "@/components/console/status-badges";
 import { cn } from "@/lib/utils";
-import { PAYMENT_TIME_ZONE, paymentDate } from "@/lib/payment-time";
 
-type ForecastTab = "forecast" | "quality" | "impact";
+type ForecastTab = "forecast" | "history" | "quality" | "impact";
 type HorizonMode = "1h" | "24h" | "7d" | "custom";
 
-const BREAKDOWN_PAGE_SIZE = 10;
-const HOUR_MS = 3_600_000;
+function parseChannelsParam(raw: string | null): ChannelId[] {
+  if (!raw) return [];
+  const valid = raw
+    .split(",")
+    .filter((c): c is ChannelId => (ALL_CHANNEL_IDS as string[]).includes(c));
+  return valid.length >= ALL_CHANNEL_IDS.length ? [] : valid;
+}
+
+function parseBanksParam(raw: string | null): ConcreteBankId[] {
+  if (!raw) return [];
+  const valid = raw
+    .split(",")
+    .filter((b): b is ConcreteBankId =>
+      (ALL_BANK_IDS as string[]).includes(b)
+    );
+  return valid.length >= ALL_BANK_IDS.length ? [] : valid;
+}
 
 export function ForecastsView() {
   const t = useTranslations("pages.forecasts");
   const tCommon = useTranslations("common");
   const tEvents = useTranslations("eventsData");
-  const tBank = useTranslations("pages.bankSpace");
+  const tAi = useTranslations("aiAssistant");
   const format = useFormatter();
   const formatPercent = React.useCallback(
     (value: number, signDisplay?: "always") =>
-      format.number(value / 100, { style: "percent", maximumFractionDigits: 1, signDisplay }),
+      format.number(value / 100, {
+        style: "percent",
+        maximumFractionDigits: 1,
+        signDisplay,
+      }),
     [format]
   );
   const router = useRouter();
@@ -100,210 +112,276 @@ export function ForecastsView() {
   const searchParams = useSearchParams();
 
   const { account } = useDemoSession();
-  const isBank = account.bankId !== null;
   const { queryContext, approveEvent } = useDemoReplay();
+  const { openAssistant } = useAiAssistant();
+  const isOperator = account.role === "OPERATOR";
 
   const initialTab = ((): ForecastTab => {
     const raw = searchParams.get("tab");
-    if (raw === "quality" || raw === "impact") return raw;
+    if (raw === "history" || raw === "quality" || raw === "impact") return raw;
     return "forecast";
-  })();
-
-  const initialChannel = ((): ChannelFilter => {
-    const raw = searchParams.get("channel");
-    if (
-      raw === "cards" ||
-      raw === "internet" ||
-      raw === "mobile" ||
-      raw === "pos" ||
-      raw === "atm"
-    ) {
-      return raw;
-    }
-    return "all";
   })();
 
   const initialHorizon = ((): HorizonMode => {
     const raw = searchParams.get("horizon");
-    if (raw === "1h" || raw === "24h" || raw === "7d") return raw;
-    return isBank ? "24h" : "custom";
+    if (raw === "1h" || raw === "24h" || raw === "7d" || raw === "custom") {
+      return raw;
+    }
+    return "7d";
   })();
 
   const focusParam = searchParams.get("focus");
   const [tab, setTab] = React.useState<ForecastTab>(initialTab);
-  const [channel, setChannel] = React.useState<ChannelFilter>(initialChannel);
-  const [bank, setBank] = React.useState<BankFilter>("all");
+  const [selectedChannels, setSelectedChannels] = React.useState<ChannelId[]>(
+    () =>
+      parseChannelsParam(
+        searchParams.get("channels") ?? searchParams.get("channel")
+      )
+  );
+  const [selectedBanks, setSelectedBanks] = React.useState<ConcreteBankId[]>(
+    () => parseBanksParam(searchParams.get("banks"))
+  );
   const [horizonMode, setHorizonMode] =
     React.useState<HorizonMode>(initialHorizon);
-  const [tableFilter, setTableFilter] = React.useState<"all" | "peaks">("all");
-  const [eventCategory, setEventCategory] = React.useState<EventCategory | "all">("all");
-  const breakdownTitleId = React.useId();
   const [highlightedTs, setHighlightedTs] = React.useState<string | null>(
     focusParam
   );
-  React.useEffect(() => {
-    setChannel(initialChannel);
-    setHorizonMode(initialHorizon);
-  }, [initialChannel, initialHorizon]);
-  const [sorting, setSorting] = React.useState<SortingState>([
-    { id: "timestamp", desc: true },
-  ]);
   const [selectedEventSheetId, setSelectedEventSheetId] = React.useState<
     string | null
   >(null);
+
   const forecastFocus = useSeriesFocus();
+  const historyFocus = useSeriesFocus();
   const qualityFocus = useSeriesFocus();
   const impactFocus = useSeriesFocus();
   const forecastZoom = useChartZoom();
+  const historyZoom = useChartZoom();
   const qualityZoom = useChartZoom();
   const impactZoom = useChartZoom();
-
-  const effectiveBank: BankFilter =
-    account.role === "OPERATOR"
-      ? bank
-      : queryContext.bankId ?? "all";
 
   const scopedCtx = React.useMemo(
     () => ({
       ...queryContext,
-      channel,
-      bankId: effectiveBank,
+      channel:
+        selectedChannels.length === 1
+          ? selectedChannels[0]
+          : ("all" as const),
+      channels: selectedChannels.length > 0 ? selectedChannels : undefined,
+      bankId: isOperator
+        ? selectedBanks.length === 1
+          ? selectedBanks[0]
+          : ("all" as const)
+        : ((account.bankId as ConcreteBankId) ?? "bank_a"),
+      bankIds:
+        isOperator && selectedBanks.length > 0 ? selectedBanks : undefined,
     }),
-    [queryContext, channel, effectiveBank]
+    [queryContext, selectedChannels, selectedBanks, isOperator, account.bankId]
   );
 
-  // Full 7-month daily timeline for the TimelineRangeScrubber
+  // Full daily historical timeline for the dedicated History & Model quality tabs
   const fullTimeline = React.useMemo(
     () => dataSource.getTimelineSeries(scopedCtx),
     [scopedCtx]
   );
-  const nowDate = paymentDate(getDemoStepMeta(queryContext.demoStep).nowIso);
 
-  const defaultDailyRange = React.useMemo(() => {
-    const nowIdx = fullTimeline.findIndex((p) => p.date >= nowDate);
-    const anchor = nowIdx >= 0 ? nowIdx : fullTimeline.length - 20;
-    if (initialHorizon === "7d") {
-      return {
-        start: Math.max(0, anchor - 5),
-        end: Math.min(fullTimeline.length - 1, anchor + 7),
-      };
-    }
-    return {
-      start: Math.max(0, anchor - 14),
-      end: Math.min(fullTimeline.length - 1, anchor + 14),
-    };
-  }, [fullTimeline, nowDate, initialHorizon]);
-
-  const [rangeStart, setRangeStart] = React.useState<number>(
-    defaultDailyRange.start
+  // Coming 7 days (168 hourly buckets from Now onward) for the future-only Forecast tab
+  const hourly7d = React.useMemo(
+    () => dataSource.getOverviewForecast(scopedCtx, "7d"),
+    [scopedCtx]
   );
-  const [rangeEnd, setRangeEnd] = React.useState<number>(defaultDailyRange.end);
 
-  // Historical backtest scrubber (Model quality tab) — default Aug 15 → Dec 16 so Mawlid & Back-to-School peaks appear immediately!
+  const futureHourlySeries: ForecastPoint[] = React.useMemo(() => {
+    const nowMs = Date.parse(getDemoStepMeta(queryContext.demoStep).nowIso);
+    const future = hourly7d.series.filter(
+      (p) => Date.parse(p.timestamp) >= nowMs
+    );
+    const source = future.length >= 2 ? future : hourly7d.series.slice(-169);
+    // Keep Forecast tab strictly future-focused (no past actual series)
+    return source.map((p) => ({
+      ...p,
+      actual: undefined,
+    }));
+  }, [hourly7d.series, queryContext.demoStep]);
+
+  const maxFutureIdx = Math.max(1, futureHourlySeries.length - 1);
+
+  const [futureStart, setFutureStart] = React.useState<number>(0);
+  const [futureEnd, setFutureEnd] = React.useState<number>(() => {
+    if (initialHorizon === "1h") return Math.min(1, maxFutureIdx);
+    if (initialHorizon === "24h") return Math.min(24, maxFutureIdx);
+    return maxFutureIdx;
+  });
+
+  React.useEffect(() => {
+    setFutureEnd((prev) => Math.min(prev, maxFutureIdx));
+    setFutureStart((prev) => Math.min(prev, Math.max(0, maxFutureIdx - 1)));
+  }, [maxFutureIdx]);
+
   const historicalTimeline = React.useMemo(
     () => fullTimeline.filter((p) => p.actual !== undefined),
     [fullTimeline]
   );
-
-  const [histStart, setHistStart] = React.useState<number>(() => {
-    const aug15 = historicalTimeline.findIndex((p) => p.date >= "2026-08-15");
-    return aug15 >= 0 ? aug15 : Math.max(0, historicalTimeline.length - 120);
-  });
+  // Dedicated range for History tab (defaults to last 90 observed days)
+  const [historyViewStart, setHistoryViewStart] = React.useState<number>(() =>
+    Math.max(0, historicalTimeline.length - 90)
+  );
+  const [historyViewEnd, setHistoryViewEnd] = React.useState<number>(() =>
+    Math.max(1, historicalTimeline.length - 1)
+  );
+  // Separate range for Model quality backtest tab
+  const [histStart, setHistStart] = React.useState<number>(() =>
+    Math.max(0, historicalTimeline.length - 125)
+  );
   const [histEnd, setHistEnd] = React.useState<number>(() =>
     Math.max(1, historicalTimeline.length - 1)
   );
 
   React.useEffect(() => {
-    const maxH = Math.max(1, historicalTimeline.length - 1);
-    setHistEnd((prev) => Math.min(prev, maxH));
-    setHistStart((prev) => Math.min(prev, Math.max(0, maxH - 14)));
+    const maxHist = Math.max(1, historicalTimeline.length - 1);
+    setHistoryViewEnd((prev) => Math.min(prev, maxHist));
+    setHistoryViewStart((prev) => Math.min(prev, Math.max(0, maxHist - 5)));
+    setHistEnd((prev) => Math.min(prev, maxHist));
+    setHistStart((prev) => Math.min(prev, Math.max(0, maxHist - 5)));
   }, [historicalTimeline.length]);
 
   const events = React.useMemo(
-    () => dataSource.getEvents({ ...scopedCtx, channel: "all" }),
+    () => dataSource.getEvents(scopedCtx),
     [scopedCtx]
   );
 
   const [selectedImpactEventId, setSelectedImpactEventId] =
     React.useState<string>("evt-aadl-dec17");
-  const impactEvents = events.filter((event) => !event.sharedOnly);
-  const impactEventId = impactEvents.find((event) => event.id === selectedImpactEventId)?.id ?? impactEvents[0]?.id;
+
+  const impactEventId = events.some((e) => e.id === selectedImpactEventId)
+    ? selectedImpactEventId
+    : (events[0]?.id ?? "");
 
   const activeImpact = React.useMemo(
-    () => impactEventId ? dataSource.getEventImpact(scopedCtx, impactEventId) : null,
+    () =>
+      impactEventId ? dataSource.getEventImpact(scopedCtx, impactEventId) : null,
     [scopedCtx, impactEventId]
   );
 
   function handleTabChange(next: string) {
-    const nextTab = next as ForecastTab;
-    setTab(nextTab);
+    const typed = next as ForecastTab;
+    setTab(typed);
     const params = new URLSearchParams(searchParams.toString());
-    if (nextTab === "forecast") params.delete("tab");
-    else params.set("tab", nextTab);
+    if (typed === "forecast") params.delete("tab");
+    else params.set("tab", typed);
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }
 
   function handleHorizonModeChange(mode: HorizonMode) {
     setHorizonMode(mode);
-    setHighlightedTs(null);
-    if (mode === "7d") {
-      const nowIdx = fullTimeline.findIndex((p) => p.date >= nowDate);
-      const anchor = nowIdx >= 0 ? nowIdx : fullTimeline.length - 15;
-      setRangeStart(Math.max(0, anchor - 5));
-      setRangeEnd(Math.min(fullTimeline.length - 1, anchor + 7));
+    if (mode === "1h") {
+      setFutureStart(0);
+      setFutureEnd(Math.min(1, maxFutureIdx));
+    } else if (mode === "24h") {
+      setFutureStart(0);
+      setFutureEnd(Math.min(24, maxFutureIdx));
+    } else if (mode === "7d") {
+      setFutureStart(0);
+      setFutureEnd(maxFutureIdx);
     } else if (mode === "custom") {
-      const nowIdx = fullTimeline.findIndex((p) => p.date >= nowDate);
-      const anchor = nowIdx >= 0 ? nowIdx : fullTimeline.length - 15;
-      setRangeStart(Math.max(0, anchor - 14));
-      setRangeEnd(Math.min(fullTimeline.length - 1, anchor + 14));
+      setFutureStart(Math.min(12, Math.max(0, maxFutureIdx - 48)));
+      setFutureEnd(Math.min(72, maxFutureIdx));
     }
   }
 
-  const isHourly = horizonMode === "1h" || horizonMode === "24h" || (isBank && horizonMode === "7d");
-
-  // Hourly response for 1h / 24h modes + ChannelMix source
-  const hourlyForecast = React.useMemo(
-    () =>
-      dataSource.getOverviewForecast(
-        scopedCtx,
-        horizonMode === "1h" ? "1h" : isBank && horizonMode === "7d" ? "7d" : "24h"
-      ),
-    [scopedCtx, horizonMode, isBank]
+  const activeSeries: ForecastPoint[] = React.useMemo(
+    () => futureHourlySeries.slice(futureStart, futureEnd + 1),
+    [futureHourlySeries, futureStart, futureEnd]
   );
 
-  // Daily slice for 7d / Custom modes
-  const slicedDaily = React.useMemo(
-    () => fullTimeline.slice(rangeStart, rangeEnd + 1),
-    [fullTimeline, rangeStart, rangeEnd]
-  );
-
-  const activeSeries: ForecastPoint[] = React.useMemo(() => {
-    if (isHourly) return hourlyForecast.series;
-    return slicedDaily.map((d) => ({
-      timestamp: d.timestamp,
-      actual: d.actual,
-      forecast: d.forecast,
-      lowerBound: d.lowerBound,
-      upperBound: d.upperBound,
-      baseline: d.baseline,
-      threshold: d.threshold,
-      isPeak: d.isPeak,
-      eventId: d.eventId,
+  // Reconcile channel mix volumes to the active future window total
+  const scopedChannelMix = React.useMemo(() => {
+    const windowTotal = activeSeries.reduce((acc, p) => acc + p.forecast, 0);
+    const baseTotal = hourly7d.channelMix.reduce((acc, c) => acc + c.volume, 0);
+    if (baseTotal <= 0) return hourly7d.channelMix;
+    return hourly7d.channelMix.map((item) => ({
+      ...item,
+      volume: Math.round((item.volume / baseTotal) * windowTotal),
     }));
-  }, [isHourly, hourlyForecast.series, slicedDaily]);
+  }, [activeSeries, hourly7d.channelMix]);
 
-  const focusedAlertTime = isBank && channel === initialChannel && horizonMode === initialHorizon
-    && focusParam && Number.isFinite(Date.parse(focusParam)) ? focusParam : null;
+  // History tab sliced series + stats
+  const slicedHistorySeries: ForecastPoint[] = React.useMemo(
+    () =>
+      historicalTimeline
+        .slice(historyViewStart, historyViewEnd + 1)
+        .map((d) => ({
+          timestamp: d.timestamp,
+          actual: d.actual,
+          forecast: d.forecast,
+          lowerBound: d.lowerBound,
+          upperBound: d.upperBound,
+          baseline: d.baseline,
+          threshold: d.threshold,
+          isPeak: d.isPeak,
+          eventId: d.eventId,
+        })),
+    [historicalTimeline, historyViewStart, historyViewEnd]
+  );
 
-  // Resolve `?focus=` peak timestamp to the closest point in the active series
+  const historyMetrics: BareMetricItem[] = React.useMemo(() => {
+    const totalObserved = slicedHistorySeries.reduce(
+      (acc, p) => acc + (p.actual ?? 0),
+      0
+    );
+    const peakPt = slicedHistorySeries.reduce<ForecastPoint | undefined>(
+      (best, p) =>
+        !best || (p.actual ?? 0) > (best.actual ?? 0) ? p : best,
+      undefined
+    );
+    const peaksCount = slicedHistorySeries.filter(
+      (p) => (p.actual ?? 0) >= p.threshold * 0.96
+    ).length;
+    const avgDaily =
+      slicedHistorySeries.length > 0
+        ? Math.round(totalObserved / slicedHistorySeries.length)
+        : 0;
+
+    return [
+      {
+        id: "hist-total",
+        label: t("history.totalObserved"),
+        tooltip: t("history.totalObservedTip"),
+        numericValue: totalObserved,
+        hero: true,
+        compact: totalObserved >= 100_000_000,
+      },
+      {
+        id: "hist-peak-day",
+        label: t("history.peakDay"),
+        tooltip: t("history.peakDayTip"),
+        numericValue: peakPt?.actual ?? 0,
+        tone: peakPt && (peakPt.actual ?? 0) >= peakPt.threshold * 0.96 ? "alert" : "default",
+        subline: peakPt
+          ? format.dateTime(new Date(peakPt.timestamp), {
+              day: "2-digit",
+              month: "short",
+              timeZone: "Africa/Algiers",
+            })
+          : undefined,
+      },
+      {
+        id: "hist-peaks",
+        label: t("history.historicalPeaks"),
+        tooltip: t("history.historicalPeaksTip"),
+        numericValue: peaksCount,
+        tone: peaksCount > 0 ? "alert" : "positive",
+      },
+      {
+        id: "hist-avg",
+        label: t("history.avgDaily"),
+        tooltip: t("history.avgDailyTip"),
+        numericValue: avgDaily,
+      },
+    ];
+  }, [slicedHistorySeries, t, format]);
+
   React.useEffect(() => {
-    if (isBank) {
-      if (!focusedAlertTime) return;
-      const target = activeSeries.find((point) => Date.parse(point.timestamp) === Date.parse(focusedAlertTime));
-      setHighlightedTs(target?.timestamp ?? null);
-      return;
-    }
     if (!focusParam || activeSeries.length === 0) return;
     const targetMs = Date.parse(focusParam);
     if (Number.isNaN(targetMs)) return;
@@ -317,246 +395,113 @@ export function ForecastsView() {
       }
     }
     setHighlightedTs(bestTs);
-  }, [focusParam, focusedAlertTime, activeSeries, isBank]);
+  }, [focusParam, activeSeries]);
 
-  const showMix = channel === "all" && (!isBank || isHourly);
-  const highlightedPoint = activeSeries.find((row) => row.timestamp === highlightedTs);
-  const chartThreshold = isBank && channel !== "all" && isHourly ? undefined : activeSeries[0]?.threshold;
-
-  // Live metrics for active horizon / scrubbed range
-  const forecastMetrics: BareMetricItem[] = React.useMemo(() => {
-    const metricSeries = isBank && isHourly ? activeSeries.filter((point) => point.actual === undefined) : activeSeries;
-    const total = metricSeries.reduce((acc, p) => acc + p.forecast, 0);
-    const peakPt = metricSeries.reduce(
+  const peakStats = React.useMemo(() => {
+    const total = activeSeries.reduce((acc, p) => acc + p.forecast, 0);
+    const peakPt = activeSeries.reduce(
       (best, p) => (p.forecast > best.forecast ? p : best),
-      metricSeries[0]
+      activeSeries[0]
     );
-    const peaksInRange = metricSeries.filter((p) => p.isPeak).length;
+    const peaksInRange = activeSeries.filter((p) => p.isPeak).length;
     const avgUnc =
-      metricSeries.length > 0
+      activeSeries.length > 0
         ? Number(
             (
-              (metricSeries.reduce(
+              (activeSeries.reduce(
                 (acc, p) =>
                   acc +
                   (p.upperBound - p.lowerBound) / (2 * Math.max(1, p.forecast)),
                 0
               ) /
-              metricSeries.length) *
+                activeSeries.length) *
               100
             ).toFixed(1)
           )
         : 0;
+    return { total, peakPt, peaksInRange, avgUnc };
+  }, [activeSeries]);
 
-    return [
+  const forecastMetrics: BareMetricItem[] = React.useMemo(
+    () => [
       {
         id: "total-selected",
         label: t("kpi.totalSelected"),
         tooltip: t("kpi.totalSelectedTip"),
-        numericValue: total,
+        numericValue: peakStats.total,
         hero: true,
-        compact: total >= 100_000_000,
+        compact: peakStats.total >= 100_000_000,
       },
       {
         id: "peak-volume",
         label: t("kpi.peakVolume"),
         tooltip: t("kpi.peakVolumeTip"),
-        numericValue: peakPt?.forecast ?? 0,
-        tone: peakPt?.isPeak ? "alert" : "default",
-        subline: peakPt
-          ? format.dateTime(
-              new Date(peakPt.timestamp),
-              isHourly
-                ? {
-                    day: "2-digit",
-                    month: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    timeZone: PAYMENT_TIME_ZONE,
-                  }
-                : { day: "2-digit", month: "short", timeZone: PAYMENT_TIME_ZONE }
-            )
+        numericValue: peakStats.peakPt?.forecast ?? 0,
+        tone: peakStats.peakPt?.isPeak ? "alert" : "default",
+        subline: peakStats.peakPt
+          ? format.dateTime(new Date(peakStats.peakPt.timestamp), {
+              day: "2-digit",
+              month: "short",
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: false,
+              timeZone: "Africa/Algiers",
+            })
           : undefined,
       },
       {
         id: "peaks-in-range",
         label: t("kpi.peaksInRange"),
         tooltip: t("kpi.peaksInRangeTip"),
-        numericValue: peaksInRange,
-        tone: peaksInRange > 0 ? "alert" : "positive",
+        numericValue: peakStats.peaksInRange,
+        tone: peakStats.peaksInRange > 0 ? "alert" : "positive",
       },
       {
         id: "avg-uncertainty",
         label: t("kpi.uncertainty"),
         tooltip: t("kpi.uncertaintyTip"),
-        displayValue: `±${formatPercent(avgUnc)}`,
-      },
-    ];
-  }, [activeSeries, isBank, isHourly, t, format, formatPercent]);
-
-  const categoryEvents = React.useMemo(
-    () => events.filter((event) => event.status !== "rejected" && (
-      channel === "all" || event.channels.includes(channel)
-    )),
-    [events, channel]
-  );
-  const eventCategories = React.useMemo(
-    () => Array.from(new Set(categoryEvents.map((event) => event.category))),
-    [categoryEvents]
-  );
-  const activeCategory = eventCategory !== "all" && eventCategories.includes(eventCategory)
-    ? eventCategory
-    : "all";
-  const allRows = React.useMemo(() => {
-    if (activeCategory === "all") return activeSeries;
-
-    const windows = categoryEvents
-      .filter((event) => event.category === activeCategory)
-      .map((event) => ({ start: Date.parse(event.startAt), end: Date.parse(event.endAt) }));
-    const interval = isHourly ? HOUR_MS : 24 * HOUR_MS;
-
-    return activeSeries.filter((point) => {
-      const timestamp = Date.parse(point.timestamp);
-      // Daily chart points are stamped at noon, but represent the full UTC day.
-      const start = isHourly ? timestamp : Math.floor(timestamp / interval) * interval;
-      return windows.some((event) => event.start < start + interval && event.end > start);
-    });
-  }, [activeCategory, activeSeries, categoryEvents, isHourly]);
-  const peaksCount = React.useMemo(
-    () => allRows.filter((r) => r.isPeak).length,
-    [allRows]
-  );
-
-  const filteredRows = React.useMemo(
-    () => (tableFilter === "peaks" ? allRows.filter((r) => r.isPeak) : allRows),
-    [allRows, tableFilter]
-  );
-
-  const columns = React.useMemo<LegacyColumnDef<ForecastPoint>[]>(
-    () => [
-      {
-        accessorKey: "timestamp",
-        header: t("table.time"),
-        cell: ({ row }) => (
-          <span className="font-mono text-xs text-foreground tabular-nums">
-            {format.dateTime(
-              new Date(row.original.timestamp),
-              isHourly
-                ? {
-                    day: "2-digit",
-                    month: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    timeZone: PAYMENT_TIME_ZONE,
-                  }
-                : {
-                    weekday: "short",
-                    day: "2-digit",
-                    month: "short",
-                    timeZone: PAYMENT_TIME_ZONE,
-                  }
-            )}
-          </span>
-        ),
-      },
-      {
-        accessorKey: "forecast",
-        header: t("table.forecast"),
-        cell: ({ row }) => (
-          <span
-            className={cn(
-              "font-semibold tabular-nums",
-              row.original.isPeak ? "text-brand-primary" : "text-foreground"
-            )}
-          >
-            {format.number(row.original.forecast)}
-          </span>
-        ),
-      },
-      {
-        id: "range",
-        accessorFn: (row) => row.upperBound - row.lowerBound,
-        header: t("table.range"),
-        cell: ({ row }) => (
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {format.number(row.original.lowerBound, { notation: "compact" })}
-            {" – "}
-            {format.number(row.original.upperBound, { notation: "compact" })}
-          </span>
-        ),
-      },
-      {
-        accessorKey: "actual",
-        header: t("table.actual"),
-        cell: ({ row }) =>
-          row.original.actual !== undefined ? (
-            <span className="tabular-nums text-foreground">
-              {format.number(row.original.actual)}
-            </span>
-          ) : (
-            <span className="text-muted-foreground">—</span>
-          ),
-      },
-      {
-        id: "gap",
-        accessorFn: (row) =>
-          row.actual !== undefined
-            ? ((row.actual - row.forecast) / Math.max(1, row.forecast)) * 100
-            : null,
-        header: t("table.gap"),
-        cell: ({ row }) => {
-          if (row.original.actual === undefined) {
-            return <span className="text-muted-foreground">—</span>;
-          }
-          const pct =
-            ((row.original.actual - row.original.forecast) /
-              Math.max(1, row.original.forecast)) *
-            100;
-          return (
-            <span className="font-mono text-xs text-muted-foreground tabular-nums">
-              {formatPercent(pct, "always")}
-            </span>
-          );
-        },
-      },
-      {
-        accessorKey: "isPeak",
-        header: t("table.status"),
-        cell: ({ row }) =>
-          row.original.isPeak ? (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-primary">
-              <span className="size-1.5 rounded-full bg-brand-primary" />
-              {t("table.peak")}
-            </span>
-          ) : (
-            <span className="text-xs text-muted-foreground">
-              {t("table.normal")}
-            </span>
-          ),
+        displayValue: `±${formatPercent(peakStats.avgUnc)}`,
       },
     ],
-    [t, format, formatPercent, isHourly]
+    [peakStats, t, format, formatPercent]
   );
 
-  const table = useLegacyTable({
-    data: filteredRows,
-    columns,
-    getRowId: (row) => row.timestamp,
-    initialState: { pagination: { pageSize: BREAKDOWN_PAGE_SIZE, pageIndex: 0 } },
-    state: { sorting },
-    onSortingChange: setSorting,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    autoResetPageIndex: true,
-  });
-  const { pageIndex, pageSize } = table.getState().pagination;
-  const pageCount = table.getPageCount();
-  const pageNumbers = table.getPageOptions().filter(
-    (index) => index === 0 || index === pageCount - 1 || Math.abs(index - pageIndex) <= 1
-  );
+  const scopeSummaryLabel = React.useMemo(() => {
+    const chPart =
+      selectedChannels.length === 0
+        ? tCommon("channels.all")
+        : selectedChannels.map((c) => tCommon(`channels.${c}`)).join(" + ");
+    const bkPart = !isOperator
+      ? tCommon(`banks.${account.bankId ?? "bank_a"}`)
+      : selectedBanks.length === 0
+        ? tCommon("banks.all")
+        : selectedBanks.map((b) => tCommon(`banks.${b}`)).join(" + ");
+    return `${chPart} · ${bkPart}`;
+  }, [selectedChannels, selectedBanks, isOperator, account.bankId, tCommon]);
 
-  // Model quality data synced to historical scrubber (default Aug 15 → Dec 16)
+  const topMixChannel = React.useMemo(() => {
+    if (scopedChannelMix.length === 0) return tCommon("channels.all");
+    const best = scopedChannelMix.reduce((a, b) =>
+      b.volume > a.volume ? b : a
+    );
+    return tCommon(`channels.${best.channel}`);
+  }, [scopedChannelMix, tCommon]);
+
+  const breakdownHref = React.useMemo(() => {
+    const params = new URLSearchParams();
+    params.set("horizon", horizonMode);
+    if (selectedChannels.length > 0) {
+      params.set("channels", selectedChannels.join(","));
+    }
+    if (isOperator && selectedBanks.length > 0) {
+      params.set("banks", selectedBanks.join(","));
+    }
+    return `/forecasts/breakdown?${params.toString()}`;
+  }, [horizonMode, selectedChannels, isOperator, selectedBanks]);
+
+  const showChannelMix = selectedChannels.length !== 1;
+
+  // Model quality data synced to historical scrubber
   const qualityMetrics = React.useMemo(() => {
     const sDate = historicalTimeline[histStart]?.date;
     const eDate = historicalTimeline[histEnd]?.date;
@@ -586,14 +531,18 @@ export function ForecastsView() {
         caught: qualityMetrics.peaksCaught,
         total: qualityMetrics.peaksTotal,
       }),
-      subline: t("quality.ratePct", { pct: formatPercent(qualityMetrics.peakDetectionRate) }),
+      subline: t("quality.ratePct", {
+        pct: formatPercent(qualityMetrics.peakDetectionRate),
+      }),
     },
     {
       id: "false-alarms",
       label: t("quality.falseAlarms"),
       tooltip: t("quality.falseAlarmsTip"),
       numericValue: qualityMetrics.falseAlarms,
-      subline: t("quality.ratePct", { pct: formatPercent(qualityMetrics.falseAlarmRate) }),
+      subline: t("quality.ratePct", {
+        pct: formatPercent(qualityMetrics.falseAlarmRate),
+      }),
     },
   ];
 
@@ -658,95 +607,177 @@ export function ForecastsView() {
       >
         <div className="-mx-4 -mt-5 border-b border-border px-4 py-2.5 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
           <TabsList className="w-full sm:w-fit">
-            <TabsTrigger value="forecast" className="max-sm:px-2 max-sm:text-xs">{t("tabs.forecast")}</TabsTrigger>
-            <TabsTrigger value="quality" className="max-sm:px-2 max-sm:text-xs">{t("tabs.quality")}</TabsTrigger>
-            <TabsTrigger value="impact" className="max-sm:px-2 max-sm:text-xs">{t("tabs.impact")}</TabsTrigger>
+            <TabsTrigger value="forecast">{t("tabs.forecast")}</TabsTrigger>
+            <TabsTrigger value="history">{t("tabs.history")}</TabsTrigger>
+            <TabsTrigger value="quality">{t("tabs.quality")}</TabsTrigger>
+            <TabsTrigger value="impact">{t("tabs.impact")}</TabsTrigger>
           </TabsList>
         </div>
 
         {/* ============================================================ */}
-        {/* TAB 1: FORECAST + HORIZONS + SCRUBBER + CONTAINED CHART/TABLE*/}
+        {/* TAB 1: FUTURE FORECAST (+7d HOURLY) + INLINE BANK SEARCH     */}
         {/* ============================================================ */}
-        <TabsContent value="forecast" className="mt-0 flex flex-col gap-6">
-          <FilterBar
-            channel={channel}
-            onChannelChange={(next) => {
-              setChannel(next);
-              setHighlightedTs(null);
-            }}
-            bank={effectiveBank}
-            onBankChange={setBank}
-            showBankFilter={account.role === "OPERATOR"}
-            trailing={
-              <ToggleGroup
-                type="single"
-                spacing={0}
-                value={horizonMode}
-                onValueChange={(v) => {
-                  if (v) handleHorizonModeChange(v as HorizonMode);
-                }}
+        <TabsContent value="forecast" className="mt-0 flex flex-col gap-5">
+          {/* Toolbar: Multi-select Channels & Always-visible Bank Search (left) · Horizon + Tooltip + Breakdown (right) */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <ChannelCombobox
+                selected={selectedChannels}
+                onChange={setSelectedChannels}
+              />
+              {isOperator && (
+                <BankCombobox
+                  multiple
+                  inlineSearch
+                  selected={selectedBanks}
+                  onChange={setSelectedBanks}
+                />
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Neutral lower-hierarchy horizon segmented pill + horizon cap info tooltip */}
+              <div className="inline-flex items-center gap-1.5">
+                <div
+                  role="group"
+                  aria-label={t("title")}
+                  className="inline-flex h-9 items-center gap-0.5 rounded-lg bg-surface-subtle p-1 ring-1 ring-border/70"
+                >
+                  {(["1h", "24h", "7d", "custom"] as const).map((h) => {
+                    const active = horizonMode === h;
+                    return (
+                      <button
+                        key={h}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => handleHorizonModeChange(h)}
+                        className={cn(
+                          "h-full rounded-md px-2.5 text-xs font-medium tabular-nums transition-all",
+                          active
+                            ? "bg-card font-semibold text-foreground shadow-2xs ring-1 ring-border/80"
+                            : "text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {tCommon(`horizon.${h}`)}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={t("maxHorizonNote")}
+                      className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                    >
+                      <InformationCircleIcon className="size-4" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">
+                    {t("maxHorizonNote")}
+                  </TooltipContent>
+                </Tooltip>
+              </div>
+
+              {/* Clean link button to the dedicated Forecast Breakdown page */}
+              <Button
+                asChild
                 variant="outline"
                 size="sm"
+                className="h-9 gap-1.5 bg-card px-3 text-xs shadow-2xs"
               >
-                {(["1h", "24h", "7d", "custom"] as const).map((h) => (
-                  <ToggleGroupItem
-                    key={h}
-                    value={h}
-                    className="px-2.5 text-xs font-medium tabular-nums data-[state=on]:bg-foreground data-[state=on]:text-background"
-                  >
-                    {tCommon(`horizon.${h}`)}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            }
+                <Link href={breakdownHref}>
+                  <TableCellsIcon className="size-3.5 text-muted-foreground" />
+                  {t("breakdownButton")}
+                  <ArrowRightIcon className="size-3.5 text-muted-foreground" />
+                </Link>
+              </Button>
+            </div>
+          </div>
+
+          {/* Coming 7-day hourly timeline scrubber (1-hour minimum resolution) */}
+          <TimelineRangeScrubber
+            granularity="hourly"
+            minSpan={1}
+            points={futureHourlySeries.map((p) => ({
+              date: p.timestamp,
+              isPeak: p.isPeak,
+            }))}
+            startIndex={futureStart}
+            endIndex={futureEnd}
+            onChange={(nextStart, nextEnd) => {
+              setFutureStart(nextStart);
+              setFutureEnd(nextEnd);
+              setHorizonMode("custom");
+            }}
           />
 
-          {focusedAlertTime && (
-            <p className="rounded-lg border border-border bg-card px-3 py-2.5 text-sm font-medium text-foreground">
-              {highlightedPoint ? tBank("focusedPeak", {
-                time: format.dateTime(new Date(highlightedPoint.timestamp), {
-                  day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: PAYMENT_TIME_ZONE,
-                }),
-                forecast: format.number(highlightedPoint.forecast),
-                threshold: format.number(highlightedPoint.threshold),
-              }) : tBank("timeNotInRange")}
-            </p>
-          )}
+          {/* KPI stats (left) + AI forecast summary filling the space on the right above the chart */}
+          <div className="grid grid-cols-1 items-center gap-5 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <MetricRow items={forecastMetrics} />
+            </div>
 
-          {/* Timeline range scrubber shown for daily multi-day/custom horizons (bare on canvas) */}
-          {!isHourly && (
-            <TimelineRangeScrubber
-              points={fullTimeline}
-              startIndex={rangeStart}
-              endIndex={rangeEnd}
-              nowDate={nowDate}
-              onChange={(nextStart, nextEnd) => {
-                setRangeStart(nextStart);
-                setRangeEnd(nextEnd);
-                setHorizonMode("custom");
-              }}
-            />
-          )}
+            <section className="flex flex-col gap-2 rounded-xl border border-accent-blue/25 bg-card px-4 py-3 lg:col-span-5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="ai-badge-sheen inline-flex items-center gap-1 rounded-full border border-accent-blue/25 px-2.5 py-0.5 text-[11px] font-semibold text-accent-blue">
+                  <SparklesIcon aria-hidden="true" className="size-3" />
+                  {t("aiSummaryTitle")}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => openAssistant()}
+                  className="h-7 gap-1 px-2 text-xs font-medium text-accent-blue hover:bg-accent-blue-tint/60 hover:text-accent-blue"
+                >
+                  <SparklesIcon className="size-3.5" />
+                  {tAi("buttonLabel")}
+                </Button>
+              </div>
+              <p className="text-xs leading-relaxed text-foreground">
+                {peakStats.peaksInRange > 0
+                  ? t("aiSummaryPeak", {
+                      scope: scopeSummaryLabel,
+                      horizon: tCommon(`horizon.${horizonMode}`),
+                      peak: format.number(peakStats.peakPt?.forecast ?? 0, {
+                        notation: "compact",
+                        maximumFractionDigits: 1,
+                      }),
+                      peaks: peakStats.peaksInRange,
+                      topChannel: topMixChannel,
+                    })
+                  : t("aiSummaryCalm", {
+                      scope: scopeSummaryLabel,
+                      horizon: tCommon(`horizon.${horizonMode}`),
+                      peak: format.number(peakStats.peakPt?.forecast ?? 0, {
+                        notation: "compact",
+                        maximumFractionDigits: 1,
+                      }),
+                      topChannel: topMixChannel,
+                    })}
+              </p>
+            </section>
+          </div>
 
-          {/* Bare KPI row synced to active horizon or scrubbed range */}
-          <MetricRow items={forecastMetrics} />
-
-          {/* Main chart + Channel Mix side-by-side when viewing All channels */}
+          {/* Main hourly future forecast chart + synced Channel Mix */}
           <div
             className={cn(
               "grid grid-cols-1 gap-5",
-              showMix && "xl:grid-cols-12"
+              showChannelMix && "lg:grid-cols-12"
             )}
           >
             <ChartCard
               title={t("chartTitle")}
-              titleMeta={`${tCommon(`horizon.${horizonMode}`)} · ${tCommon(`channels.${channel}`)}`}
+              titleMeta={`${tCommon(`horizon.${horizonMode}`)} · ${scopeSummaryLabel}`}
               infoTooltip={t("chartInfo")}
               fullViewZoomable
-              className={cn("min-w-0", showMix && "xl:col-span-8")}
+              className={cn(showChannelMix && "lg:col-span-8")}
               headerActions={<ChartZoomButtons zoom={forecastZoom} />}
               legend={
                 <ForecastChartLegend
+                  showActual={false}
                   showUncertainty
                   hoveredSeries={forecastFocus.hoveredSeries}
                   onHoverSeries={forecastFocus.setHoveredSeries}
@@ -757,9 +788,8 @@ export function ForecastsView() {
               renderFullView={(modalZoom) => (
                 <ForecastChart
                   series={activeSeries}
-                  granularity={isHourly ? "hourly" : "daily"}
-                  nowIso={getDemoStepMeta(queryContext.demoStep).nowIso}
-                  thresholdValue={chartThreshold}
+                  granularity="hourly"
+                  thresholdValue={activeSeries[0]?.threshold}
                   events={events}
                   highlightedTimestamp={
                     activeSeries.some((row) => row.timestamp === highlightedTs)
@@ -776,9 +806,8 @@ export function ForecastsView() {
             >
               <ForecastChart
                 series={activeSeries}
-                granularity={isHourly ? "hourly" : "daily"}
-                nowIso={getDemoStepMeta(queryContext.demoStep).nowIso}
-                thresholdValue={chartThreshold}
+                granularity="hourly"
+                thresholdValue={activeSeries[0]?.threshold}
                 events={events}
                 highlightedTimestamp={
                   activeSeries.some((row) => row.timestamp === highlightedTs)
@@ -793,250 +822,137 @@ export function ForecastsView() {
               />
             </ChartCard>
 
-            {showMix && (
+            {showChannelMix && (
               <ChartCard
                 title={t("channelMix.title")}
                 titleMeta={tCommon(`horizon.${horizonMode}`)}
                 infoTooltip={t("channelMix.info")}
-                className="min-w-0 xl:col-span-4"
+                className="lg:col-span-4"
                 renderFullView={() => (
                   <ChannelMixChart
-                    items={hourlyForecast.channelMix}
+                    items={scopedChannelMix}
                     periodLabel={tCommon(`horizon.${horizonMode}`)}
                     layout="horizontal"
                     hideHeader
                     chartHeight={270}
-                    onSelectChannel={(ch) => setChannel(ch)}
+                    onSelectChannel={(ch) => setSelectedChannels([ch])}
                   />
                 )}
               >
                 <ChannelMixChart
-                  items={hourlyForecast.channelMix}
+                  items={scopedChannelMix}
                   periodLabel={tCommon(`horizon.${horizonMode}`)}
                   layout="stacked"
                   hideHeader
-                  onSelectChannel={(ch) => setChannel(ch)}
+                  onSelectChannel={(ch) => setSelectedChannels([ch])}
                 />
               </ChartCard>
             )}
           </div>
-
-          <section aria-labelledby={breakdownTitleId} className="overflow-hidden rounded-xl border border-border bg-card">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-subtle/60 px-4 py-3">
-              <h2 id={breakdownTitleId} className="text-sm font-semibold">
-                {t("table.title")}
-              </h2>
-              <div className="flex flex-wrap items-center gap-2">
-                <Select
-                  value={activeCategory}
-                  onValueChange={(value) => setEventCategory(value as EventCategory | "all")}
-                >
-                  <SelectTrigger aria-label={t("table.eventCategory")} size="sm" className="bg-background">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent position="popper" align="start">
-                    <SelectGroup>
-                      <SelectItem value="all">{t("table.allCategories")}</SelectItem>
-                      {eventCategories.map((category) => (
-                        <SelectItem key={category} value={category}>
-                          {tCommon(`categories.${category}`)}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-                <ToggleGroup
-                  aria-label={t("table.peakFilter")}
-                  type="single"
-                  spacing={0}
-                  value={tableFilter}
-                  onValueChange={(v) => {
-                    if (v) setTableFilter(v as "all" | "peaks");
-                  }}
-                  variant="outline"
-                  size="sm"
-                >
-                  <ToggleGroupItem
-                    value="all"
-                    className="bg-background px-3 text-xs font-medium tabular-nums data-[state=on]:bg-foreground data-[state=on]:text-background"
-                  >
-                    {t("table.allPeriods", { count: allRows.length })}
-                  </ToggleGroupItem>
-                  <ToggleGroupItem
-                    value="peaks"
-                    className="bg-background px-3 text-xs font-medium tabular-nums data-[state=on]:bg-brand-primary data-[state=on]:text-white"
-                  >
-                    {t("table.peaksOnly", { count: peaksCount })}
-                  </ToggleGroupItem>
-                </ToggleGroup>
-              </div>
-            </div>
-
-            {filteredRows.length === 0 ? (
-              <div className="px-6 py-10 text-center text-sm text-muted-foreground">
-                {t(tableFilter === "peaks" && activeCategory === "all" ? "table.noPeaksInRange" : "table.noMatchingPeriods")}
-              </div>
-            ) : (
-              <Table aria-labelledby={breakdownTitleId}>
-                <TableHeader>
-                  {table.getHeaderGroups().map((headerGroup) => (
-                    <TableRow
-                      key={headerGroup.id}
-                      className="bg-surface-subtle/30 hover:bg-surface-subtle/30"
-                    >
-                      {headerGroup.headers.map((header) => {
-                        const sorted = header.column.getIsSorted();
-                        return (
-                          <TableHead
-                            key={header.id}
-                            aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined}
-                            className="px-4 text-xs text-muted-foreground"
-                          >
-                            <button
-                              type="button"
-                              onClick={header.column.getToggleSortingHandler()}
-                              className="inline-flex items-center gap-1 font-medium transition-colors hover:text-foreground"
-                            >
-                              {flexRender(
-                                header.column.columnDef.header,
-                                header.getContext()
-                              )}
-                              {sorted === "asc" ? (
-                                <ArrowUpIcon className="size-3.5 text-foreground" />
-                              ) : sorted === "desc" ? (
-                                <ArrowDownIcon className="size-3.5 text-foreground" />
-                              ) : (
-                                <ArrowsUpDownIcon className="size-3.5 opacity-40" />
-                              )}
-                            </button>
-                          </TableHead>
-                        );
-                      })}
-                    </TableRow>
-                  ))}
-                </TableHeader>
-                <TableBody>
-                  {table.getRowModel().rows.map((row) => {
-                    const isHighlighted =
-                      highlightedTs === row.original.timestamp;
-                    return (
-                      <TableRow
-                        key={row.id}
-                        onClick={() =>
-                          setHighlightedTs((prev) =>
-                            prev === row.original.timestamp
-                              ? null
-                              : row.original.timestamp
-                          )
-                        }
-                        className={cn(
-                          "h-10 cursor-pointer",
-                          isHighlighted &&
-                            "bg-brand-tint/60 hover:bg-brand-tint/80"
-                        )}
-                      >
-                        {row.getVisibleCells().map((cell) => {
-                          const content = flexRender(cell.column.columnDef.cell, cell.getContext());
-                          return (
-                            <TableCell key={cell.id} className="px-4">
-                              {cell.column.id === "timestamp" ? (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  aria-pressed={isHighlighted}
-                                  title={t("table.clickHint")}
-                                  className="-mx-2 px-2"
-                                >
-                                  {content}
-                                </Button>
-                              ) : content}
-                            </TableCell>
-                          );
-                        })}
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            )}
-            {filteredRows.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2.5">
-                <p role="status" className="text-xs tabular-nums text-muted-foreground">
-                  {t("table.resultRange", {
-                    first: pageIndex * pageSize + 1,
-                    last: Math.min((pageIndex + 1) * pageSize, filteredRows.length),
-                    total: filteredRows.length,
-                  })}
-                </p>
-                {pageCount > 1 && (
-                  <nav aria-label={t("table.pagination")} className="flex items-center gap-1">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon-sm"
-                      aria-label={t("table.previousPage")}
-                      disabled={!table.getCanPreviousPage()}
-                      onClick={() => table.previousPage()}
-                    >
-                      <ChevronLeftIcon aria-hidden="true" />
-                    </Button>
-                    {pageNumbers.map((index, position) => (
-                      <React.Fragment key={index}>
-                        {position > 0 && index - pageNumbers[position - 1] > 1 && (
-                          <span aria-hidden="true" className="px-0.5 text-xs text-muted-foreground">…</span>
-                        )}
-                        <Button
-                          type="button"
-                          variant={index === pageIndex ? "secondary" : "ghost"}
-                          size="icon-sm"
-                          aria-label={t("table.pageNumber", { page: index + 1 })}
-                          aria-current={index === pageIndex ? "page" : undefined}
-                          onClick={() => table.setPageIndex(index)}
-                          className="tabular-nums aria-[current=page]:border-border"
-                        >
-                          {format.number(index + 1)}
-                        </Button>
-                      </React.Fragment>
-                    ))}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon-sm"
-                      aria-label={t("table.nextPage")}
-                      disabled={!table.getCanNextPage()}
-                      onClick={() => table.nextPage()}
-                    >
-                      <ChevronRightIcon aria-hidden="true" />
-                    </Button>
-                  </nav>
-                )}
-              </div>
-            )}
-          </section>
         </TabsContent>
 
         {/* ============================================================ */}
-        {/* TAB 2: MODEL QUALITY + HISTORICAL SCRUBBER + HORIZON MATRIX  */}
+        {/* TAB 2: HISTORY (PAST OBSERVED TRANSACTIONS & PEAK EVENTS)    */}
         {/* ============================================================ */}
-        <TabsContent value="quality" className="mt-0 flex flex-col gap-6">
-          <div className="flex flex-wrap items-baseline justify-between gap-4">
-            <FilterBar
-              channel={channel}
-              onChannelChange={setChannel}
-              bank={effectiveBank}
-              onBankChange={setBank}
-              showBankFilter={account.role === "OPERATOR"}
+        <TabsContent value="history" className="mt-0 flex flex-col gap-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <ChannelCombobox
+              selected={selectedChannels}
+              onChange={setSelectedChannels}
             />
+            {isOperator && (
+              <BankCombobox
+                multiple
+                inlineSearch
+                selected={selectedBanks}
+                onChange={setSelectedBanks}
+              />
+            )}
           </div>
 
-          {/* Bold 1-line model-vs-baseline verdict for immediate comprehension */}
+          <TimelineRangeScrubber
+            granularity="daily"
+            points={historicalTimeline}
+            startIndex={historyViewStart}
+            endIndex={historyViewEnd}
+            onChange={(s, e) => {
+              setHistoryViewStart(s);
+              setHistoryViewEnd(e);
+            }}
+          />
+
+          <MetricRow items={historyMetrics} />
+
+          <ChartCard
+            title={t("history.chartTitle")}
+            titleMeta={scopeSummaryLabel}
+            infoTooltip={t("history.chartInfo")}
+            fullViewZoomable
+            headerActions={<ChartZoomButtons zoom={historyZoom} />}
+            legend={
+              <ForecastChartLegend
+                showActual
+                showUncertainty
+                hoveredSeries={historyFocus.hoveredSeries}
+                onHoverSeries={historyFocus.setHoveredSeries}
+                hiddenSeries={historyFocus.hiddenSeries}
+                onToggleSeries={historyFocus.toggleSeries}
+              />
+            }
+            renderFullView={(modalZoom) => (
+              <ForecastChart
+                series={slicedHistorySeries}
+                granularity="daily"
+                thresholdValue={slicedHistorySeries[0]?.threshold}
+                events={events}
+                focusedSeriesKey={historyFocus.hoveredSeries}
+                hiddenSeriesKeys={historyFocus.hiddenSeries}
+                externalZoom={modalZoom}
+                height={460}
+                onSelectEvent={(id) => setSelectedEventSheetId(id)}
+              />
+            )}
+          >
+            <ForecastChart
+              series={slicedHistorySeries}
+              granularity="daily"
+              thresholdValue={slicedHistorySeries[0]?.threshold}
+              events={events}
+              focusedSeriesKey={historyFocus.hoveredSeries}
+              hiddenSeriesKeys={historyFocus.hiddenSeries}
+              externalZoom={historyZoom}
+              height={365}
+              onSelectEvent={(id) => setSelectedEventSheetId(id)}
+            />
+          </ChartCard>
+        </TabsContent>
+
+        {/* ============================================================ */}
+        {/* TAB 3: MODEL QUALITY + HISTORICAL SCRUBBER + HORIZON MATRIX  */}
+        {/* ============================================================ */}
+        <TabsContent value="quality" className="mt-0 flex flex-col gap-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <ChannelCombobox
+              selected={selectedChannels}
+              onChange={setSelectedChannels}
+            />
+            {isOperator && (
+              <BankCombobox
+                multiple
+                inlineSearch
+                selected={selectedBanks}
+                onChange={setSelectedBanks}
+              />
+            )}
+          </div>
+
           <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-4 py-3 text-sm font-medium text-emerald-950">
             <span className="size-2 shrink-0 rounded-full bg-status-ok" />
             <span className="tabular-nums">
               {t("quality.verdict", {
                 ratio: (
-                  qualityMetrics.baselineMape / Math.max(0.1, qualityMetrics.mape)
+                  qualityMetrics.baselineMape /
+                  Math.max(0.1, qualityMetrics.mape)
                 ).toFixed(1),
                 model: formatPercent(qualityMetrics.mape),
                 baseline: formatPercent(qualityMetrics.baselineMape),
@@ -1056,7 +972,6 @@ export function ForecastsView() {
 
           <MetricRow items={qualityKpis} />
 
-          {/* Framed backtest chart container */}
           <ChartCard
             title={t("quality.chartTitle")}
             infoTooltip={t("quality.chartInfo")}
@@ -1115,7 +1030,6 @@ export function ForecastsView() {
             />
           </ChartCard>
 
-          {/* Framed horizon accuracy matrix */}
           <section className="overflow-hidden rounded-xl border border-border bg-card">
             <div className="border-b border-border bg-surface-subtle/60 px-4 py-3">
               <h2 className="text-sm font-semibold text-foreground">
@@ -1168,11 +1082,10 @@ export function ForecastsView() {
         </TabsContent>
 
         {/* ============================================================ */}
-        {/* TAB 3: EVENT IMPACT + DRIVER ATTRIBUTION (CONTAINED CARDS)   */}
+        {/* TAB 3: EVENT IMPACT + DRIVER ATTRIBUTION                     */}
         {/* ============================================================ */}
         <TabsContent value="impact" className="mt-0">
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-            {/* Master event list container (4 cols) */}
             <aside className="overflow-hidden rounded-xl border border-border bg-card lg:col-span-4">
               <div className="border-b border-border bg-surface-subtle/60 px-4 py-3">
                 <h2 className="text-sm font-semibold text-foreground">
@@ -1180,7 +1093,7 @@ export function ForecastsView() {
                 </h2>
               </div>
               <ul className="divide-y divide-border/70">
-                {impactEvents.map((evt) => {
+                {events.map((evt) => {
                   const selected = evt.id === impactEventId;
                   return (
                     <li key={evt.id}>
@@ -1213,7 +1126,7 @@ export function ForecastsView() {
                               {format.dateTime(new Date(evt.startAt), {
                                 day: "2-digit",
                                 month: "short",
-                                timeZone: "UTC",
+                                timeZone: "Africa/Algiers",
                               })}
                               <ConfidenceMark confidence={evt.confidence} />
                               {evt.status === "pending_approval" && (
@@ -1241,10 +1154,8 @@ export function ForecastsView() {
               </ul>
             </aside>
 
-            {/* Detail pane (8 cols) — framed chart + driver cards */}
             {activeImpact && (
               <div className="flex flex-col gap-5 lg:col-span-8">
-                {/* Summary header directly on canvas + direct approval action if pending */}
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2.5">
@@ -1279,7 +1190,7 @@ export function ForecastsView() {
 
                   <div className="flex items-center gap-2">
                     {activeImpact.event.status === "pending_approval" &&
-                      account.role === "OPERATOR" && (
+                      isOperator && (
                         <Button
                           size="sm"
                           className="star-action"
@@ -1289,7 +1200,9 @@ export function ForecastsView() {
                               action: {
                                 label: tCommon("actions.viewForecast"),
                                 onClick: () => {
-                                  setChannel(activeImpact.primaryChannel);
+                                  setSelectedChannels([
+                                    activeImpact.primaryChannel,
+                                  ]);
                                   handleTabChange("forecast");
                                 },
                               },
@@ -1311,7 +1224,6 @@ export function ForecastsView() {
                   </div>
                 </div>
 
-                {/* Framed With vs without event chart */}
                 <ChartCard
                   title={t("impact.chartTitle")}
                   infoTooltip={t("impact.chartInfo")}
@@ -1348,7 +1260,6 @@ export function ForecastsView() {
                   />
                 </ChartCard>
 
-                {/* Framed Factor attribution card */}
                 <ChartCard
                   title={t("impact.driversTitle")}
                   infoTooltip={t("impact.driversInfo")}

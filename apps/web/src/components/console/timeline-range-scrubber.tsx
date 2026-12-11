@@ -5,7 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 
 export interface ScrubberTickPoint {
-  date: string; // YYYY-MM-DD
+  date: string; // YYYY-MM-DD (daily) or full ISO timestamp (hourly)
   isPeak?: boolean;
 }
 
@@ -14,7 +14,8 @@ interface TimelineRangeScrubberProps {
   startIndex: number;
   endIndex: number;
   onChange: (nextStart: number, nextEnd: number) => void;
-  nowDate?: string; // YYYY-MM-DD
+  nowDate?: string; // YYYY-MM-DD or ISO timestamp
+  granularity?: "daily" | "hourly";
   minSpan?: number;
   className?: string;
 }
@@ -32,6 +33,7 @@ export function TimelineRangeScrubber({
   endIndex,
   onChange,
   nowDate,
+  granularity = "daily",
   minSpan = 5,
   className,
 }: TimelineRangeScrubberProps) {
@@ -54,14 +56,42 @@ export function TimelineRangeScrubber({
   const rightPct = (safeEnd / maxIdx) * 100;
   const widthPct = Math.max(2, rightPct - leftPct);
 
-  // Month markers positioned at the 1st day of each month present in points
-  const months = React.useMemo(() => {
+  // Major labels: months in daily mode, local days in hourly 7-day mode
+  const majorMarkers = React.useMemo(() => {
     const list: {
       index: number;
       pct: number;
       label: string;
       yearLabel?: string;
     }[] = [];
+
+    if (granularity === "hourly") {
+      let lastDay = "";
+      const dayFmt = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Africa/Algiers",
+      });
+      points.forEach((pt, idx) => {
+        const d = new Date(pt.date);
+        const dayKey = dayFmt.format(d);
+        const pct = (idx / maxIdx) * 100;
+        if (dayKey !== lastDay) {
+          lastDay = dayKey;
+          if (pct <= 92) {
+            list.push({
+              index: idx,
+              pct,
+              label: format.dateTime(d, {
+                weekday: "short",
+                day: "2-digit",
+                timeZone: "Africa/Algiers",
+              }),
+            });
+          }
+        }
+      });
+      return list;
+    }
+
     let lastMonth = "";
     let lastYear = "";
 
@@ -73,7 +103,7 @@ export function TimelineRangeScrubber({
         list.push({
           index: idx,
           pct: (idx / maxIdx) * 100,
-          label: format.dateTime(d, { month: "short", timeZone: "UTC" }),
+          label: format.dateTime(d, { month: "short", timeZone: "Africa/Algiers" }),
           yearLabel: yr !== lastYear ? yr : undefined,
         });
         lastMonth = ym;
@@ -81,7 +111,7 @@ export function TimelineRangeScrubber({
       }
     });
     return list;
-  }, [points, maxIdx, format]);
+  }, [points, maxIdx, format, granularity]);
 
   const nowPct = React.useMemo(() => {
     if (!nowDate) return null;
@@ -97,11 +127,28 @@ export function TimelineRangeScrubber({
     const startPt = points[safeStart];
     const endPt = points[safeEnd];
     if (!startPt || !endPt) return "";
+    if (granularity === "hourly") {
+      const d1 = new Date(startPt.date);
+      const d2 = new Date(endPt.date);
+      const fmtOpts = {
+        month: "short",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+        timeZone: "Africa/Algiers",
+      } as const;
+      return `${format.dateTime(d1, fmtOpts)} – ${format.dateTime(d2, fmtOpts)}`;
+    }
     const d1 = new Date(`${startPt.date}T12:00:00Z`);
     const d2 = new Date(`${endPt.date}T12:00:00Z`);
-    const fmtOpts = { month: "short", day: "2-digit", timeZone: "UTC" } as const;
+    const fmtOpts = {
+      month: "short",
+      day: "2-digit",
+      timeZone: "Africa/Algiers",
+    } as const;
     return `${format.dateTime(d1, fmtOpts)} – ${format.dateTime(d2, fmtOpts)}`;
-  }, [points, safeStart, safeEnd, format]);
+  }, [points, safeStart, safeEnd, format, granularity]);
 
   function beginDrag(e: React.PointerEvent, mode: Exclude<DragMode, null>) {
     e.stopPropagation();
@@ -200,9 +247,9 @@ export function TimelineRangeScrubber({
         onPointerCancel={endDrag}
         className="relative h-14 w-full cursor-pointer"
       >
-        {/* Month & year labels */}
+        {/* Major labels (days in hourly mode, months in daily mode) */}
         <div className="pointer-events-none absolute inset-x-0 top-0 h-8">
-          {months.map((m) => (
+          {majorMarkers.map((m) => (
             <div
               key={m.index}
               style={{ left: `${m.pct}%` }}

@@ -28,7 +28,13 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type { ChannelId, EventCategory, EventVisibility } from "@/lib/data/types";
+import type {
+  ChannelId,
+  EventCategory,
+  EventConfidence,
+  EventImpact,
+  EventVisibility,
+} from "@/lib/data/types";
 import {
   DRAFT_TEXT_LIMIT,
   EVENT_CATEGORIES,
@@ -207,13 +213,30 @@ function EventChoice<Value extends string>({ label, value, onChange, options, de
   );
 }
 
+export interface EventDraftValues {
+  title?: string;
+  category?: EventCategory;
+  startAt?: string;
+  endAt?: string;
+  channels?: ChannelId[];
+  expectedImpact?: EventImpact;
+  confidence?: EventConfidence;
+  description?: string;
+}
+
 interface NewEventSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated?: (eventId: string) => void;
+  initialDraft?: EventDraftValues | null;
 }
 
-export function NewEventSheet({ open, onOpenChange, onCreated }: NewEventSheetProps) {
+export function NewEventSheet({
+  open,
+  onOpenChange,
+  onCreated,
+  initialDraft = null,
+}: NewEventSheetProps) {
   const t = useTranslations("pages.events.form");
   const common = useTranslations("common");
   const tBank = useTranslations("pages.bankSpace");
@@ -231,6 +254,37 @@ export function NewEventSheet({ open, onOpenChange, onCreated }: NewEventSheetPr
   const pendingDraft = React.useRef<AbortController | null>(null);
 
   React.useEffect(() => () => pendingDraft.current?.abort(), []);
+
+  React.useEffect(() => {
+    if (!open || !initialDraft) return;
+    setFields((previous) => {
+      const next: EventDraftFields = { ...previous };
+      if (initialDraft.title !== undefined) next.title = initialDraft.title;
+      if (initialDraft.category) next.category = initialDraft.category;
+      if (initialDraft.startAt) {
+        const [datePart, timePart] = initialDraft.startAt.split("T");
+        if (datePart) next.startDate = datePart;
+        if (timePart) next.startTime = timePart.slice(0, 5);
+      }
+      if (initialDraft.endAt) {
+        const [datePart, timePart] = initialDraft.endAt.split("T");
+        if (datePart) next.endDate = datePart;
+        if (timePart) next.endTime = timePart.slice(0, 5);
+      }
+      if (initialDraft.channels && initialDraft.channels.length > 0) {
+        next.channels = initialDraft.channels;
+      }
+      if (initialDraft.expectedImpact) {
+        next.expectedImpact = initialDraft.expectedImpact;
+      }
+      if (initialDraft.confidence) next.confidence = initialDraft.confidence;
+      if (initialDraft.description !== undefined) {
+        next.description = initialDraft.description;
+      }
+      return next;
+    });
+    setError(null);
+  }, [open, initialDraft]);
 
   function update<K extends keyof EventDraftFields>(key: K, value: EventDraftFields[K]) {
     setFields((previous) => ({ ...previous, [key]: value }));

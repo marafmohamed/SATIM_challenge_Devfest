@@ -11,6 +11,7 @@ import {
   ClipboardDocumentListIcon,
   Squares2X2Icon,
 } from "@heroicons/react/24/outline";
+import { SparklesIcon } from "@heroicons/react/20/solid";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -23,6 +24,10 @@ import {
 } from "@/components/ui/sheet";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
+import {
+  AiAssistantProvider,
+  useAiAssistant,
+} from "@/components/layout/ai-assistant-sheet";
 import { LocaleSwitcher } from "@/components/layout/locale-switcher";
 import { TenantSwitcher } from "@/components/layout/tenant-switcher";
 import { DemoTimelineSwitcher } from "@/components/layout/demo-timeline-switcher";
@@ -201,7 +206,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+function AppShellInner({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const pathname = usePathname();
   const router = useRouter();
@@ -209,6 +214,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const tNav = useTranslations("nav");
   const tPages = useTranslations("pages");
   const tBanks = useTranslations("common.banks");
+  const tAi = useTranslations("aiAssistant");
+  const { openAssistant } = useAiAssistant();
 
   const bankPath = pathname === BANK_OVERVIEW || pathname.startsWith(`${BANK_OVERVIEW}/`);
   const pagePath = bankPath ? pathname.slice(BANK_OVERVIEW.length) || "/" : pathname;
@@ -233,6 +240,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [account.id, bankAccount, isReady, needsRedirect, pathname, router]);
 
   const pageTitle = React.useMemo(() => {
+    if (pagePath.startsWith("/forecasts/breakdown")) {
+      return tPages("forecasts.table.title");
+    }
     if (pagePath.startsWith("/forecasts")) return tPages("forecasts.title");
     if (pagePath.startsWith("/events")) return tPages("events.title");
     if (pagePath.startsWith("/alerts")) return bankPath ? tNav("alerts") : tPages("alerts.title");
@@ -288,8 +298,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          {/* Right: Language selector */}
+          {/* Right: Cloudflare-style Ask AI button + Language selector */}
           <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => openAssistant()}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border/80 bg-card px-2.5 text-xs font-medium text-foreground shadow-2xs transition-colors hover:border-accent-blue/40 hover:bg-accent-blue-tint/50 focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <SparklesIcon
+                aria-hidden="true"
+                className="size-3.5 text-accent-blue"
+              />
+              <span>{tAi("buttonLabel")}</span>
+            </button>
             <LocaleSwitcher />
           </div>
         </header>
@@ -303,5 +324,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
     </div>
+  );
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  return (
+    <AiAssistantProvider>
+      <AppShellInner>{children}</AppShellInner>
+    </AiAssistantProvider>
   );
 }

@@ -123,6 +123,58 @@ function isAadlApproved(ctx: DataQueryContext): boolean {
   return stepOrder >= 2 || ctx.approvedEventIds.includes("evt-aadl-dec17");
 }
 
+const ALL_CHANNELS: ChannelId[] = ["cards", "internet", "mobile", "pos", "atm"];
+const ALL_BANKS: Array<Exclude<BankFilter, "all">> = ["bank_a", "bank_b"];
+
+function resolveChannels(ctx: DataQueryContext): ChannelId[] {
+  if (ctx.channels && ctx.channels.length > 0) {
+    return ctx.channels;
+  }
+  if (ctx.channel && ctx.channel !== "all") {
+    return [ctx.channel];
+  }
+  return ALL_CHANNELS;
+}
+
+function resolveBanks(ctx: DataQueryContext): Array<Exclude<BankFilter, "all">> {
+  if (ctx.viewerBankId) return [ctx.viewerBankId];
+  if (ctx.bankIds && ctx.bankIds.length > 0) return ctx.bankIds;
+  if (ctx.bankId && ctx.bankId !== "all") return [ctx.bankId];
+  return ALL_BANKS;
+}
+
+function channelWeightSum(channels: ChannelId[]): number {
+  if (channels.length >= ALL_CHANNELS.length) return 1;
+  return channels.reduce((acc, ch) => acc + CHANNEL_WEIGHTS[ch], 0);
+}
+
+function bankWeightSum(banks: Array<Exclude<BankFilter, "all">>): number {
+  if (banks.length >= ALL_BANKS.length) return 1;
+  return banks.reduce((acc, bk) => acc + BANK_WEIGHTS[bk], 0);
+}
+
+function scaleFactorMulti(
+  channels: ChannelId[],
+  banks: Array<Exclude<BankFilter, "all">>
+): number {
+  return channelWeightSum(channels) * bankWeightSum(banks);
+}
+
+function thresholdForMulti(
+  channels: ChannelId[],
+  banks: Array<Exclude<BankFilter, "all">>,
+  granularity: "hourly" | "daily"
+): number {
+  const dailyBase =
+    channels.length >= ALL_CHANNELS.length
+      ? ALL_CHANNEL_DAILY_THRESHOLD
+      : channels.reduce((acc, ch) => acc + CHANNEL_DAILY_THRESHOLDS[ch], 0);
+  const bankAdjusted = Math.round(dailyBase * bankWeightSum(banks));
+  if (granularity === "daily") return bankAdjusted;
+  const scale = scaleFactorMulti(channels, banks);
+  return Math.round(395_000 * scale);
+}
+
 function scaleFactor(channel: ChannelFilter, bank: BankFilter): number {
   const ch = channel === "all" ? 1 : CHANNEL_WEIGHTS[channel];
   const bk = BANK_WEIGHTS[bank];
@@ -134,19 +186,16 @@ function thresholdFor(
   bank: BankFilter,
   granularity: "hourly" | "daily"
 ): number {
-  const dailyBase =
-    channel === "all"
-      ? ALL_CHANNEL_DAILY_THRESHOLD
-      : CHANNEL_DAILY_THRESHOLDS[channel];
-  const bankAdjusted = Math.round(dailyBase * BANK_WEIGHTS[bank]);
-  if (granularity === "daily") return bankAdjusted;
-  // Diurnal peak hour sits around ~365K network-wide; threshold at 395K catches surge windows cleanly
-  const scale = scaleFactor(channel, bank);
-  return Math.round(395_000 * scale);
+  const channels = channel === "all" ? ALL_CHANNELS : [channel];
+  const banks = bank === "all" ? ALL_BANKS : [bank];
+  return thresholdForMulti(channels, banks, granularity);
 }
 
 function scopedBank(ctx: DataQueryContext): BankFilter {
-  return ctx.viewerBankId ?? ctx.bankId ?? "all";
+  if (ctx.viewerBankId) return ctx.viewerBankId;
+  if (ctx.bankIds && ctx.bankIds.length === 1) return ctx.bankIds[0];
+  if (ctx.bankIds && ctx.bankIds.length >= ALL_BANKS.length) return "all";
+  return ctx.bankId ?? "all";
 }
 
 function buildEvents(ctx: DataQueryContext): EventItem[] {
@@ -470,16 +519,19 @@ function buildEvents(ctx: DataQueryContext): EventItem[] {
 }
 
 function buildDailyTimeline(ctx: DataQueryContext): DailyTimelinePoint[] {
-  const channel = ctx.channel ?? "all";
+  const selectedChannels = resolveChannels(ctx);
+  const selectedBanks = resolveBanks(ctx);
+  const isAllChannels = selectedChannels.length >= ALL_CHANNELS.length;
   const bank = scopedBank(ctx);
-  const scale = scaleFactor(channel, bank);
+  const scale = scaleFactorMulti(selectedChannels, selectedBanks);
   const nowDate = new Date(getDemoStepMeta(ctx.demoStep).nowIso);
-  const aadlOn = bank !== "bank_b" && isAadlApproved(ctx);
+  const aadlOn = selectedBanks.includes("bank_a") && isAadlApproved(ctx);
 
   const start = new Date("2026-07-01T00:00:00Z");
-  const end = new Date("2027-01-10T00:00:00Z");
+  // Strictly cap future forecast horizon at Now + 7 days (168h ML engine contract)
+  const end = new Date(nowDate.getTime() + 7 * 86_400_000);
   const points: DailyTimelinePoint[] = [];
-  const threshold = thresholdFor(channel, bank, "daily");
+  const threshold = thresholdForMulti(selectedChannels, selectedBanks, "daily");
 
   let dayIdx = 0;
   for (
@@ -505,7 +557,7 @@ function buildDailyTimeline(ctx: DataQueryContext): DailyTimelinePoint[] {
       base *= dom === 20 ? 1.24 : 1.15;
     }
 
-    // Special calendar events across Jul–Jan
+    // Special calendar events across Jul–Dec
     let eventId: string | undefined;
     let eventMultiplier = 1;
 
@@ -521,17 +573,15 @@ function buildDailyTimeline(ctx: DataQueryContext): DailyTimelinePoint[] {
       eventId = "evt-nov1";
       eventMultiplier = 1.22;
     } else if (isoDate === "2026-12-17") {
-      eventId = bank === "bank_b" ? undefined : "evt-aadl-dec17";
+      eventId = !selectedBanks.includes("bank_a") ? undefined : "evt-aadl-dec17";
       if (aadlOn) {
-        const channelBoost =
-          channel === "internet"
-            ? 1.48
-            : channel === "mobile"
-              ? 1.36
-              : channel === "all"
-                ? 1.38
-                : 1.14;
-        eventMultiplier = channelBoost;
+        const weightedBoost =
+          selectedChannels.reduce((acc, ch) => {
+            const mult =
+              ch === "internet" ? 1.48 : ch === "mobile" ? 1.36 : 1.14;
+            return acc + CHANNEL_WEIGHTS[ch] * mult;
+          }, 0) / Math.max(0.01, channelWeightSum(selectedChannels));
+        eventMultiplier = isAllChannels ? 1.38 : weightedBoost;
       }
     } else if (isoDate === "2026-12-20") {
       eventId = "evt-payday-dec20";
@@ -541,7 +591,8 @@ function buildDailyTimeline(ctx: DataQueryContext): DailyTimelinePoint[] {
       eventMultiplier = 1.16;
     }
 
-    const n = noise(dayIdx + (channel.length * 17) + (bank.length * 31));
+    const seedKey = selectedChannels.join(",").length * 17 + bank.length * 31;
+    const n = noise(dayIdx + seedKey);
     const trueVolume = Math.round(base * eventMultiplier * (1 + n * 0.035));
 
     // Our model tracks events + seasonality closely (~5-6% MAPE)
@@ -608,14 +659,22 @@ function buildHourlyPoints(
   ctx: DataQueryContext,
   horizon: ForecastHorizon
 ): ForecastPoint[] {
-  const channel = ctx.channel ?? "all";
+  const selectedChannels = resolveChannels(ctx);
+  const selectedBanks = resolveBanks(ctx);
+  const isAllChannels = selectedChannels.length >= ALL_CHANNELS.length;
+  const singleChannel =
+    selectedChannels.length === 1 ? selectedChannels[0] : null;
   const bank = scopedBank(ctx);
   const now = Date.parse(getDemoStepMeta(ctx.demoStep).nowIso);
-  const aadlOn = bank !== "bank_b" && isAadlApproved(ctx);
-  const scale = scaleFactor(channel, bank);
+  const aadlOn = selectedBanks.includes("bank_a") && isAadlApproved(ctx);
+  const scale = scaleFactorMulti(selectedChannels, selectedBanks);
   const pastHours = horizon === "1h" ? 12 : 24;
   const futureHours = horizon === "7d" ? 168 : horizon === "24h" ? 24 : bank === "all" ? 3 : 1;
-  const hourlyThreshold = thresholdFor(channel, bank, "hourly");
+  const hourlyThreshold = thresholdForMulti(
+    selectedChannels,
+    selectedBanks,
+    "hourly"
+  );
   const series: ForecastPoint[] = [];
 
   for (let offset = -pastHours; offset <= futureHours; offset++) {
@@ -629,16 +688,30 @@ function buildHourlyPoints(
     let eventId: string | undefined;
     let eventMult = 1;
 
-    if (bank !== "bank_b" && isoDate === "2026-12-17" && hour >= 8 && hour <= 20) {
+    if (
+      selectedBanks.includes("bank_a") &&
+      isoDate === "2026-12-17" &&
+      hour >= 8 &&
+      hour <= 20
+    ) {
       eventId = hour === 14 ? "evt-aadl-dec17" : undefined;
       if (aadlOn) {
         const bell = Math.exp(-Math.pow((hour - 14) / 3.4, 2));
-        const maxLift = channel === "internet" ? 0.62 : channel === "mobile" ? 0.42 : channel === "all" ? 0.46 : 0.16;
+        const maxLift = isAllChannels
+          ? 0.46
+          : selectedChannels.reduce((acc, ch) => {
+              const lift =
+                ch === "internet" ? 0.62 : ch === "mobile" ? 0.42 : 0.16;
+              return acc + CHANNEL_WEIGHTS[ch] * lift;
+            }, 0) / Math.max(0.01, channelWeightSum(selectedChannels));
         eventMult = 1 + maxLift * bell;
       }
     } else if (isoDate === "2026-12-20" && hour >= 9 && hour <= 18) {
       eventId = hour === 12 ? "evt-payday-dec20" : undefined;
       eventMult = 1.24;
+    } else if (isoDate === "2026-12-22" && hour >= 16 && hour <= 22) {
+      eventId = hour === 19 ? "evt-match-dec22" : undefined;
+      eventMult = 1.18;
     }
 
     const n = noise(offset * 19 + hour * 7 + scale * 100);
@@ -649,11 +722,17 @@ function buildHourlyPoints(
     const spread = bank === "all" && horizon === "1h" ? 0.06 : 0.095;
     const baseline = Math.round(base * (1 + n * 0.05));
     let threshold = hourlyThreshold;
-    if (bank !== "all" && channel !== "all") {
-      const rule = ctx.thresholdOverrides?.[channel] ?? DEFAULT_THRESHOLDS[channel];
+    if (bank !== "all" && singleChannel) {
+      const rule =
+        ctx.thresholdOverrides?.[singleChannel] ??
+        DEFAULT_THRESHOLDS[singleChannel];
       // Convert the demo's operator daily limit to the existing hourly calibration.
-      const absoluteCutoff = hourlyThreshold * (rule.absoluteVolume / DEFAULT_THRESHOLDS[channel].absoluteVolume);
-      threshold = Math.round(Math.min(absoluteCutoff, baseline * (1 + rule.surgePct / 100)));
+      const absoluteCutoff =
+        hourlyThreshold *
+        (rule.absoluteVolume / DEFAULT_THRESHOLDS[singleChannel].absoluteVolume);
+      threshold = Math.round(
+        Math.min(absoluteCutoff, baseline * (1 + rule.surgePct / 100))
+      );
     }
 
     series.push({
@@ -676,31 +755,7 @@ function buildOverviewForecast(
   const stepMeta = getDemoStepMeta(ctx.demoStep);
   const aadlOn = bank !== "bank_b" && isAadlApproved(ctx);
 
-  let series: ForecastPoint[] = [];
-
-  if (horizon === "7d" && bank === "all") {
-    // 10 days history + 7 days ahead (daily)
-    const daily = buildDailyTimeline(ctx);
-    const nowDayStr = stepMeta.nowIso.slice(0, 10);
-    const nowIndex = daily.findIndex((p) => p.date === nowDayStr);
-    const startIdx = Math.max(0, nowIndex - 10);
-    const endIdx = Math.min(daily.length, nowIndex + 8);
-    for (const d of daily.slice(startIdx, endIdx)) {
-      series.push({
-        timestamp: d.timestamp,
-        actual: d.actual,
-        forecast: d.forecast,
-        lowerBound: d.lowerBound,
-        upperBound: d.upperBound,
-        baseline: d.baseline,
-        threshold: d.threshold,
-        isPeak: d.isPeak,
-        eventId: d.eventId,
-      });
-    }
-  } else {
-    series = buildHourlyPoints(ctx, horizon);
-  }
+  const series: ForecastPoint[] = buildHourlyPoints(ctx, horizon);
 
   const futurePoints = series.filter((p) => p.actual === undefined);
   const activeSet = futurePoints.length > 0 ? futurePoints : series.slice(-6);
@@ -732,12 +787,8 @@ function buildOverviewForecast(
     ).toFixed(1)
   );
 
-  // Channel mix derived strictly from the exact same forecast total so every number reconciles 100%
-  const mixBase =
-    channel === "all"
-      ? totalForecast
-      : Math.round(totalForecast / Math.max(0.05, CHANNEL_WEIGHTS[channel]));
-
+  // Channel mix derived strictly from the active channel selection so every number reconciles 100%
+  const selectedChannels = resolveChannels(ctx);
   const rawWeights: Record<ChannelId, number> = {
     cards: aadlOn ? 0.30 : 0.34,
     internet: aadlOn ? 0.32 : 0.27,
@@ -745,14 +796,18 @@ function buildOverviewForecast(
     pos: aadlOn ? 0.12 : 0.13,
     atm: aadlOn ? 0.07 : 0.08,
   };
+  const selectedWeightTotal = selectedChannels.reduce(
+    (sum, ch) => sum + rawWeights[ch],
+    0
+  );
 
-  const channelMix: ChannelShare[] = (
-    ["cards", "internet", "mobile", "pos", "atm"] as ChannelId[]
-  ).map((ch) => {
-    const share = Math.round(rawWeights[ch] * 100);
+  const channelMix: ChannelShare[] = selectedChannels.map((ch) => {
+    const normalizedRatio =
+      rawWeights[ch] / Math.max(0.01, selectedWeightTotal);
+    const share = Math.round(normalizedRatio * 100);
     return {
       channel: ch,
-      volume: Math.round(mixBase * rawWeights[ch]),
+      volume: Math.round(totalForecast * normalizedRatio),
       sharePct: share,
       deltaPct:
         ch === "internet" && aadlOn

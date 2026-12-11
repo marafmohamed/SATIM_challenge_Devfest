@@ -90,7 +90,9 @@
       "channel": "Canal de paiement",
       "bank": "Périmètre bancaire",
       "searchBank": "Rechercher une banque…",
-      "noBankFound": "Aucune banque trouvée."
+      "addBank": "Ajouter une banque…",
+      "noBankFound": "Aucune banque trouvée.",
+      "channelsSelected": "{count} canaux"
     },
     "loadingForecast": "Chargement de la prévision",
     "showMore": "Afficher plus",
@@ -243,6 +245,28 @@
     "paydayMobileReason": "Le volume prévu sur 24 h ({volume}) dépasse le seuil de {threshold}. La prévision tient compte de la période de versement des salaires.",
     "paydayMobileAction": "Contrôler la profondeur des files passerelle Mobile avant l'ouverture matinale."
   },
+  "aiAssistant": {
+    "buttonLabel": "Ask AI",
+    "title": "Assistant IA Prévisions",
+    "subtitle": "Copilote lecture seule · validation humaine requise",
+    "intro": "Posez une question sur les pics attendus, les facteurs explicatifs, la précision du modèle, ou décrivez un événement en texte libre pour le pré-remplir.",
+    "suggestedLabel": "Suggestions",
+    "quickNextPeak": "Quel est le prochain pic attendu ?",
+    "quickWhySpike": "Pourquoi les volumes augmentent le 17 déc. ?",
+    "quickDraftEvent": "Préparer un événement AADL le 19 déc. sur Internet et Mobile",
+    "replyNextPeak": "Le prochain pic attendu concerne {channel} le {time} (GMT+1), avec {volume} transactions prévues face au seuil de {threshold} — associé à {event}.",
+    "replySpike": "{event} est associé à une hausse estimée de +{lift} % (intervalle +{low} % à +{high} %). Il s'agit d'une estimation, non d'une causalité prouvée.",
+    "replyAccuracy": "Sur la période de test, notre modèle atteint {model} de MAPE contre {baseline} pour la référence saisonnière 7 jours, avec {caught} pics détectés sur {total}.",
+    "replyDraft": "Voici un brouillon structuré. Rien n'est publié — ouvrez le formulaire pour vérifier et soumettre l'événement.",
+    "replyNoPeaks": "Aucun canal ne dépasse actuellement son seuil sur la fenêtre de prévision à 7 jours.",
+    "draftTag": "Brouillon · Validation requise",
+    "openInForm": "Vérifier dans le formulaire",
+    "actionEventImpact": "Voir l'impact événements",
+    "actionModelQuality": "Voir la qualité du modèle",
+    "inputPlaceholder": "Posez une question ou décrivez un événement…",
+    "send": "Envoyer",
+    "disclaimer": "Assistant en lecture seule basé sur les données de la plateforme · ne publie ni ne modifie jamais sans validation humaine."
+  },
   "eventSheet": {
     "confidence": "Confiance dans l’événement",
     "estimatedEffect": "Impact estimé sur le volume",
@@ -318,7 +342,13 @@
     "forecasts": {
       "title": "Prévisions",
       "chartTitle": "Prévision des volumes",
-      "chartInfo": "Volume prévu sur l'horizon et les filtres actifs, avec intervalle de prédiction à 80 % et seuil de pic.",
+      "chartInfo": "Volume prévu sur l'horizon et les filtres actifs (jusqu'à +7 jours), avec intervalle de prédiction à 80 % et seuil de pic.",
+      "breakdownButton": "Détail",
+      "backToForecasts": "Retour aux prévisions",
+      "maxHorizonNote": "Horizon de prévision limité à +7 jours (168h)",
+      "aiSummaryTitle": "Synthèse IA des prévisions",
+      "aiSummaryPeak": "Sur {scope} ({horizon}), le volume prévu atteint {peak} avec {peaks, plural, one {1 pic attendu} other {# pics attendus}} au-dessus du seuil — porté par {topChannel}.",
+      "aiSummaryCalm": "Sur {scope} ({horizon}), le volume prévu reste sous les seuils (pic {peak}, porté par {topChannel}).",
       "channelMix": {
         "title": "Répartition par canal",
         "info": "Part prévue des transactions par canal de paiement. Les canaux dépassant leur seuil apparaissent en rouge SATIM.",
@@ -330,8 +360,21 @@
       },
       "tabs": {
         "forecast": "Prévision",
+        "history": "Historique",
         "quality": "Qualité du modèle",
         "impact": "Impact événements"
+      },
+      "history": {
+        "chartTitle": "Volume observé des transactions",
+        "chartInfo": "Volumes historiques observés sur les mois passés, accompagnés des prévisions passées et des événements de pic.",
+        "totalObserved": "Observé, période choisie",
+        "totalObservedTip": "Volume cumulé observé sur la plage historique sélectionnée.",
+        "peakDay": "Pic journalier observé",
+        "peakDayTip": "Plus haut volume journalier observé dans la plage historique choisie.",
+        "historicalPeaks": "Pics historiques",
+        "historicalPeaksTip": "Jours ayant dépassé le seuil configuré sur la période sélectionnée.",
+        "avgDaily": "Moyenne journalière",
+        "avgDailyTip": "Volume journalier moyen observé sur la plage sélectionnée."
       },
       "kpi": {
         "totalSelected": "Prévision, période choisie",

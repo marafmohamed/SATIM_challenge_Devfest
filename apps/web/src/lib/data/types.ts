@@ -244,8 +244,10 @@ export interface DataQueryContext {
   thresholdOverrides?: Partial<Record<ChannelId, ThresholdOverride>>;
   customAuditLogs?: AuditLogEntry[];
   bankId?: BankFilter;
+  bankIds?: Array<Exclude<BankFilter, "all">>;
   viewerBankId?: Exclude<BankFilter, "all"> | null;
   channel?: ChannelFilter;
+  channels?: ChannelId[];
 }
 
 export interface ConsoleDataSource {
