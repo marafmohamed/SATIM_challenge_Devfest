@@ -8,6 +8,8 @@ import {
   EventsCreateTool,
   EventsHistoryTool,
   EventsListTool,
+  EventPeakRiskTool,
+  EventTimingCheckTool,
 } from './events.agent-tools';
 import { EventsController } from './events.controller';
 import { EventsService } from './events.service';
@@ -30,6 +32,8 @@ import { EventWriteService } from './event-write.service';
     EventsHistoryTool,
     EventFormFillTool,
     EventFormCloseTool,
+    EventTimingCheckTool,
+    EventPeakRiskTool,
     EventsDeclareSkill,
   ],
   exports: [EventsService, EventReadService],

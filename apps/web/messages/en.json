@@ -349,7 +349,16 @@
     "paydayCardsReason": "The card forecast shows an expected volume peak during the monthly salary payout window.",
     "paydayCardsAction": "Check card authorization queue depth and decline rates around the projected payday peak.",
     "utilityInternetReason": "The forecast shows an expected peak in internet payments during the utility billing cycle.",
-    "utilityInternetAction": "Check gateway latency and biller callback success during the projected billing peak."
+    "utilityInternetAction": "Check gateway latency and biller callback success during the projected billing peak.",
+    "paydayAtmAction": "Load ATM cash ahead of the payday morning withdrawal rush and confirm switch routing readiness.",
+    "deadlineInternetAction": "Verify 3DS/OTP capacity and gateway headroom before the deadline rush, and freeze gateway deployments.",
+    "deadlineMobileAction": "Check mobile payment throughput and OTP delivery ahead of the deadline rush.",
+    "matchMobileAction": "Watch mobile switch throughput and push/OTP latency in the hours right after the match ends.",
+    "matchInternetAction": "Verify ticketing gateway capacity and 3DS/OTP throughput when ticket sales open.",
+    "holidayAtmAction": "Confirm ATM cash replenishment before the holiday and cover branch closures.",
+    "holidayPosAction": "Monitor POS authorization latency and merchant batching during holiday evening shopping.",
+    "schoolPosAction": "Monitor POS authorization latency at school-supply merchants during the back-to-school rush.",
+    "schoolInternetAction": "Check e-payment gateway capacity for school fee and enrolment payments."
   },
   "aiAssistant": {
     "buttonLabel": "Ask AI",
@@ -401,7 +410,8 @@
       "events_history": "Read event history",
       "knowledge_search": "Searched the guide",
       "event_form_fill": "Filled the event form",
-      "event_form_close": "Closed the event form"
+      "event_form_close": "Closed the event form",
+      "event_timing_check": "Checked the timing"
     },
     "links": {
       "overview": "Open overview",
@@ -499,7 +509,9 @@
       "channelMixTitle": "Channel mix",
       "channelMixSubtitle": "Projected share · peak channel highlighted",
       "viewAllEvents": "All events",
-      "viewAllAlerts": "All alerts"
+      "viewAllAlerts": "All alerts",
+      "aiEvidenceModelScore": "Peak model score",
+      "aiEvidenceModelScoreValue": "{score} · cutoff {cutoff}"
     },
     "forecasts": {
       "title": "Forecasts",
@@ -833,7 +845,38 @@
         "submitOperator": "Publish event",
         "submitBank": "Submit event",
         "cancel": "Cancel",
-        "validationRequired": "Enter a title and select at least one channel."
+        "validationRequired": "Enter a title and select at least one channel.",
+        "timing": {
+          "check": "Check timing",
+          "hint": "Flexible date? See if a nearby window has fewer expected peaks.",
+          "yourWindow": "Your window:",
+          "peakHours": "{count, plural, =0 {no expected peak hours} one {# expected peak hour} other {# expected peak hours}}",
+          "overlaps": "overlaps {events}",
+          "noOverlap": "No other event in this window",
+          "suggestions": "Quieter windows",
+          "use": "Use this window",
+          "none": "Your window is already among the quietest nearby.",
+          "footnote": "Hypothetical estimate from the forecast model · nothing is saved",
+          "unavailable": "Timing check unavailable right now.",
+          "busyBecause": "Busy because of: {reasons}",
+          "footnoteFallback": "Hypothetical estimate from the fallback engine (forecast model offline) · nothing is saved",
+          "reasons": {
+            "payday": "Payday and pension payouts",
+            "event_history": "Past peaks of this event type",
+            "after_event": "Hours just after an event",
+            "event_window": "Position in the event window",
+            "event_activity": "Active event type and overlaps",
+            "calendar": "Other calendar events",
+            "declared": "Bank-declared events",
+            "time_of_day": "Weekday and time of day",
+            "monthly": "Monthly patterns",
+            "typical_traffic": "Typical weekly traffic",
+            "recent_history": "Recent transaction history",
+            "bank_channel": "Bank and channel",
+            "lead_time": "Forecast lead time",
+            "other": "Other model inputs"
+          }
+        }
       },
       "tableNote": "Events calendar and approval workflow.",
       "governanceNoteOperator": "Operator mode: review and approve or reject bank-declared events.",

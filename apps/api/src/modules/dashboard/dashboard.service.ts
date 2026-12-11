@@ -68,7 +68,13 @@ export class DashboardService {
         from: new Date(Math.min(+calendar.from, +firstChartHour)),
         to: new Date(Math.max(+calendar.to, +lastChartHour + HOUR_MS)),
       });
-      const featured = activeAlerts[0] ?? null;
+      // Recommended check: most severe first, then the hour the peak model scores highest.
+      const severityRank = { high: 0, medium: 1, low: 2 } as const;
+      const featured = [...activeAlerts].sort((a, b) =>
+        severityRank[a.severity] - severityRank[b.severity]
+        || (Number(b.peakScore) || 0) - (Number(a.peakScore) || 0)
+        || a.peakAt.getTime() - b.peakAt.getTime()
+      )[0] ?? null;
       let featuredAlert = null;
       if (featured) {
         const params = new URLSearchParams({

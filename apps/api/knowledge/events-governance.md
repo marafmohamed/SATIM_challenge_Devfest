@@ -24,3 +24,19 @@ The operator opens Events, then the Approvals tab, checks the declaration and it
 
 ## History and traceability
 Every creation, approval and rejection is recorded with who, when, the previous and new status and the comment. Open an event to see its history; the operator also sees all actions in the Audit log.
+
+## Timing check (is there a quieter date or time?)
+
+When declaring an event, bank admins and the operator can ask whether a nearby window would be quieter: the **Check timing** button in the Declare event form, or a question in the Ask AI chat ("is there a better date for this?").
+
+- The platform compares the chosen window with the same duration moved up to 3 days earlier or later, and, for events of 12 hours or less, with morning, afternoon and evening starts on the same day.
+- For each window it runs the forecast model twice, with and without the event, and counts the **expected volume peak hours** on the event's channels (plus 2 hours on each side). It also names other events in that window, such as a payday or a match.
+- Up to 2 windows are suggested, only when they are clearly quieter: at least 2 fewer peak hours and at least a quarter fewer. Otherwise it says the chosen window is already among the quietest nearby.
+- It is a **hypothetical estimate**: nothing is saved, no forecast run is stored and no alert is raised. It is only useful when the date is flexible; many campaigns (AADL deadlines, salary days) have fixed dates.
+- Choosing a suggestion only changes the dates in the form. The user still reviews and submits the event, and bank events still go to operator approval.
+- The result names the main reasons the forecast model gives for the chosen window's peaks (for example payday payouts, or the weekday and time of day), and says whether the forecast model or the built-in fallback engine produced it. If the model is too slow or drops out partway, the check says it is unavailable instead of mixing results.
+
+## Peak risk of a saved event
+
+In the Ask AI chat, the operator (or a bank admin, for their own bank's events) can ask about a saved event: "what is the peak risk of the AADL event?" or "is this pending event risky?". The assistant runs the same what-if as the timing check on the event's dates and answers with the expected volume peak hours the event is estimated to add, the total on its channels, the main reasons and any clearly quieter nearby window. It is a hypothetical estimate: nothing is saved, and it never approves or rejects. The operator still decides in Events → Approvals and can share a quieter window with the declaring bank.
+- Today the scores come from the built-in fallback engine. When the trained peak model is served (`ML_SERVICE_URL`), the same check uses it automatically.

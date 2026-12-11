@@ -6,6 +6,7 @@ import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { ChartCard } from "@/components/console/chart-card";
 import { EChart } from "@/components/console/echart";
 import { SeverityDot } from "@/components/console/status-badges";
+import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { AiButton } from "@/components/ui/ai-button";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -188,6 +189,12 @@ export function AlertsHistory({
               period={period}
               entries={entries}
               factors={factorRows.map(({ label }) => label)}
+              liveFilters={{
+                channels: selectedChannels.length > 0
+                  ? selectedChannels
+                  : context.channels?.length ? context.channels : context.channel && context.channel !== "all" ? [context.channel] : undefined,
+                bankIds: context.bankIds?.length ? context.bankIds : context.bankId && context.bankId !== "all" ? [context.bankId] : undefined,
+              }}
             />
           </div>
         )}
@@ -196,17 +203,20 @@ export function AlertsHistory({
   );
 }
 
-function HistoryAnalysis({ through, period, entries, factors }: {
+function HistoryAnalysis({ through, period, entries, factors, liveFilters }: {
   through: DemoStepId;
   period: HistoryPeriod;
   entries: Array<{ alert: AlertItem; firstSeen: DemoStepId }>;
   factors: string[];
+  /** API mode: the same filters as the alert list, so the server analyzes what is on screen. */
+  liveFilters: { channels?: string[]; bankIds?: string[] };
 }) {
   const t = useTranslations("pages.alerts.history");
   const alertContent = useTranslations("alertsData");
   const format = useFormatter();
   const locale = useLocale();
   const { account, token } = useDemoSession();
+  const { activeReplayStep } = useDemoReplay();
   const controller = React.useRef<AbortController | null>(null);
   const [result, setResult] = React.useState<{ status: "idle" | "loading" | "unavailable" } |
     { status: "ready"; analysis: { assessment: string; drivers: string; nextCheck: string } }>({ status: "idle" });
@@ -222,9 +232,12 @@ function HistoryAnalysis({ through, period, entries, factors }: {
       const response = await fetch(`${API_BASE_URL}/ai/analyze-alert-history`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({ locale, through, period, alerts: entries.map(({ alert, firstSeen }) => ({
-          alertId: alert.id, bankId: alert.bankId, severity: alert.severity, trigger: alert.trigger, firstSeen,
-        })) }),
+        // Live mode: the server reads the alerts from the database with these filters; no alert data is sent.
+        body: JSON.stringify(IS_API_MODE
+          ? { locale, period, demoStep: activeReplayStep ?? undefined, ...liveFilters }
+          : { locale, through, period, alerts: entries.map(({ alert, firstSeen }) => ({
+            alertId: alert.id, bankId: alert.bankId, severity: alert.severity, trigger: alert.trigger, firstSeen,
+          })) }),
         signal,
       });
       if (!response.ok) throw new Error();

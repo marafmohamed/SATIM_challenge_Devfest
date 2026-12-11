@@ -12,22 +12,15 @@ import {
   type AlertTrigger,
   type ForecastHorizon,
 } from '../../../db/schema';
+import { pickSuggestedAction } from '../../alerts/suggested-action';
 import { BANK_CHANNEL_HOURLY_CUTOFF } from './deterministic-fallback.engine';
 import type { EligibleEngineEvent, EngineForecastPoint } from './forecast-engine.port';
 
 const HOUR_MS = 3_600_000;
 
+/** The channel's default verification action (no event type). */
 export function suggestedActionForChannel(channel: string): string {
-  if (channel === 'internet') {
-    return 'Freeze gateway deployments and verify 3DS/OTP capacity with acquiring bank.';
-  }
-  if (channel === 'atm') {
-    return 'Confirm ATM cash replenishment and switch routing readiness for peak window.';
-  }
-  if (channel === 'mobile') {
-    return 'Verify mobile switch throughput and push/OTP latency ahead of peak hour.';
-  }
-  return 'Monitor acquiring authorization latency and merchant batching during peak window.';
+  return pickSuggestedAction({ channel }).text;
 }
 
 /**
@@ -186,7 +179,11 @@ export class AlertEvaluatorService {
         absoluteThreshold: cutoff,
         surgeThresholdPct,
         reason,
-        suggestedAction: suggestedActionForChannel(params.channel),
+        suggestedAction: pickSuggestedAction({
+          channel: params.channel,
+          category: best.event?.category,
+          drivers: best.point.peakDrivers,
+        }).text,
         status: 'active',
         createdAt: params.issuedAt,
       });

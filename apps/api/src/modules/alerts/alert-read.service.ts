@@ -5,12 +5,13 @@ import { alerts, events, forecastPoints, forecastRuns, type ForecastHorizon } fr
 import type { TenantScope } from '../auth/auth.types';
 import { visibleEvent } from '../events/event-read.service';
 import type { ReadContext } from '../read-context';
+import { pickSuggestedAction } from './suggested-action';
 
 const severityOrder = sql`case ${alerts.severity} when 'high' then 1 when 'medium' then 2 else 3 end`;
 
 @Injectable()
 export class AlertReadService {
-  listPeaks(db: DatabaseReader, scope: TenantScope, context: ReadContext, filters: {
+  async listPeaks(db: DatabaseReader, scope: TenantScope, context: ReadContext, filters: {
     status?: 'active' | 'acknowledged';
     severity?: 'high' | 'medium' | 'low';
     horizon?: ForecastHorizon;
@@ -38,7 +39,7 @@ export class AlertReadService {
           ? eq(alerts.bankId, bankId)
           : undefined;
 
-    return db.select({
+    const rows = await db.select({
       id: alerts.id,
       type: alerts.type,
       bankId: alerts.bankId,
@@ -58,6 +59,7 @@ export class AlertReadService {
       suggestedAction: alerts.suggestedAction,
       eventId: alerts.eventId,
       eventTitle: events.title,
+      eventCategory: events.category,
       forecastRunId: alerts.forecastRunId,
       lowerBound: forecastPoints.lowerBound,
       upperBound: forecastPoints.upperBound,
@@ -95,6 +97,20 @@ export class AlertReadService {
         )),
       ))
       .orderBy(severityOrder, asc(alerts.peakAt), asc(alerts.id));
+
+    // Suggested check from channel + event type (or the model's top reason), also for seeded alerts.
+    return rows.map((row) => {
+      const action = pickSuggestedAction({
+        channel: row.channel,
+        category: row.eventCategory,
+        drivers: row.peakDrivers,
+      });
+      return {
+        ...row,
+        suggestedAction: action.fromEventType ? action.text : row.suggestedAction,
+        suggestedActionKey: action.key,
+      };
+    });
   }
 
   listActivePeaks(db: DatabaseReader, scope: TenantScope, context: ReadContext) {

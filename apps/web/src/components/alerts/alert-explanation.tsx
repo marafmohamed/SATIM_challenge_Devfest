@@ -2,8 +2,10 @@
 
 import * as React from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { AiButton } from "@/components/ui/ai-button";
+import { IS_API_MODE } from "@/lib/api/config";
 import { API_BASE_URL, requestDemoToken } from "@/lib/demo-accounts";
 import type { AlertItem } from "@/lib/data";
 
@@ -28,6 +30,7 @@ export function AlertExplanation({
   const format = useFormatter();
   const locale = useLocale();
   const { account, token } = useDemoSession();
+  const { activeReplayStep } = useDemoReplay();
   const request = React.useRef<AbortController | null>(null);
   const [state, setState] = React.useState<ExplanationState>({ status: "idle" });
 
@@ -44,13 +47,16 @@ export function AlertExplanation({
       const response = await fetch(`${API_BASE_URL}/ai/summarize-alert`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({
-          alertId: alert.id, bankId: alert.bankId, horizon: alert.horizon, locale,
-          trigger: alert.trigger, forecastVolume: alert.forecastVolume,
-          thresholdValue: alert.thresholdValue, absoluteThresholdValue: alert.absoluteThresholdValue,
-          surgePct: alert.surgePct, surgeThresholdPct: alert.surgeThresholdPct,
-          lowerBound: alert.lowerBound, upperBound: alert.upperBound,
-        }),
+        // Live alerts: the server reads every fact from the database; the client only names the alert.
+        body: JSON.stringify(IS_API_MODE
+          ? { alertId: alert.id, locale, demoStep: activeReplayStep ?? undefined }
+          : {
+            alertId: alert.id, bankId: alert.bankId, horizon: alert.horizon, locale,
+            trigger: alert.trigger, forecastVolume: alert.forecastVolume,
+            thresholdValue: alert.thresholdValue, absoluteThresholdValue: alert.absoluteThresholdValue,
+            surgePct: alert.surgePct, surgeThresholdPct: alert.surgeThresholdPct,
+            lowerBound: alert.lowerBound, upperBound: alert.upperBound,
+          }),
         signal,
       });
       if (!response.ok) throw new Error("Alert explanation unavailable");

@@ -58,6 +58,7 @@ import {
 import { PAYMENT_TIME_OFFSET, paymentDate, paymentTime } from "@/lib/payment-time";
 import { cn } from "@/lib/utils";
 import { EventDatePicker } from "./event-date-picker";
+import { EventTimingCheck, type TimingWindowFields } from "./event-timing-check";
 
 const INITIAL_FIELDS: EventDraftFields = {
   title: "",
@@ -375,6 +376,13 @@ export function NewEventSheet({
       startDate: date,
       endDate: previous.endDate < date ? date : previous.endDate,
     }));
+    setError(null);
+  }
+
+  /** A quieter window picked from the timing check: only the schedule changes. */
+  function applyTimingWindow(window: TimingWindowFields) {
+    for (const key of Object.keys(window) as Array<keyof TimingWindowFields>) touched.current.add(key);
+    setFields((previous) => ({ ...previous, ...window }));
     setError(null);
   }
 
@@ -806,6 +814,15 @@ export function NewEventSheet({
                 ))}
               </div>
             </fieldset>
+
+            <EventTimingCheck
+              window={eventWindow.start && eventWindow.end ? { start: eventWindow.start, end: eventWindow.end } : null}
+              channels={fields.channels}
+              category={fields.category}
+              expectedImpact={fields.expectedImpact}
+              confidence={fields.confidence}
+              onApply={applyTimingWindow}
+            />
 
             <EventChoice draggable label={t("impact")} value={fields.expectedImpact} onChange={(value) => update("expectedImpact", value)} options={EVENT_IMPACTS.map((impact) => ({
               value: impact, label: common(`severity.${impact}`), tone: IMPACT_TONES[impact], icon: <SeverityDot severity={impact} className="size-3.5" />,

@@ -5,14 +5,17 @@ import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { DatabaseService } from '../../db/database.service';
 import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.types';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 import { TenantIsolationGuard } from '../auth/tenant-isolation.guard';
+import { ForecastRefreshService } from '../forecasts/engine/forecast-refresh.service';
 import { readContext, tenant, uuid } from '../read-context';
 import { EventReadService } from './event-read.service';
 import { EventWriteService } from './event-write.service';
 import { eventWindow } from './events.service';
 import {
-  CreateEventSchema, ListEventsQuerySchema, SetEventStatusSchema,
-  type CreateEventInput, type ListEventsQuery, type SetEventStatusInput,
+  CreateEventSchema, ListEventsQuerySchema, SetEventStatusSchema, TimingCheckSchema,
+  type CreateEventInput, type ListEventsQuery, type SetEventStatusInput, type TimingCheckInput,
 } from './events.schemas';
 
 @Controller('events')
@@ -22,6 +25,7 @@ export class EventsController {
     private readonly database: DatabaseService,
     private readonly reads: EventReadService,
     private readonly writes: EventWriteService,
+    private readonly forecasts: ForecastRefreshService,
   ) {}
 
   @Get()
@@ -54,6 +58,24 @@ export class EventsController {
     if (step !== undefined) throw new BadRequestException('Replay phases are read-only.');
     const { event } = await this.writes.declare(tenant(request).user, body, { origin: 'human', key });
     return event;
+  }
+
+  /**
+   * Hypothetical what-if: would a nearby window carry fewer expected volume peaks?
+   * Read-only, never stores a forecast run or raises an alert.
+   */
+  @Post('timing-check')
+  @UseGuards(RolesGuard)
+  @Roles('OPERATOR', 'BANK_ADMIN')
+  timingCheck(
+    @Req() request: AuthenticatedRequest,
+    @Body(new ZodValidationPipe(TimingCheckSchema)) body: TimingCheckInput,
+  ) {
+    const { user, scope } = tenant(request);
+    return this.forecasts.checkEventTiming(
+      { ...body, startAt: new Date(body.startAt), endAt: new Date(body.endAt) },
+      { bankId: user.bankId, isOperator: scope.isOperator },
+    );
   }
 
   @Patch(':id/status')

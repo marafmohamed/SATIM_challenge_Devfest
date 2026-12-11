@@ -172,6 +172,22 @@ export function AiRecommendedCheck({
                     {compact(featuredAlert.upperBound)}
                   </dd>
                 </div>
+                {typeof featuredAlert.peakScore === "number" && (
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-muted-foreground">
+                      {t("aiEvidenceModelScore")}
+                    </dt>
+                    <dd className="font-semibold text-foreground tabular-nums">
+                      {t("aiEvidenceModelScoreValue", {
+                        score: format.number(featuredAlert.peakScore, {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        }),
+                        cutoff: format.number(0.3, { minimumFractionDigits: 2 }),
+                      })}
+                    </dd>
+                  </div>
+                )}
               </dl>
             ) : (
               topPendingEvent && (

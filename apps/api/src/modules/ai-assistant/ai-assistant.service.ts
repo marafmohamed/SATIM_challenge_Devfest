@@ -9,8 +9,23 @@ import {
   LLM_PROVIDER,
   type LlmProvider,
 } from './llm-provider.interface';
+import { DatabaseService } from '../../db/database.service';
+import { AlertReadService } from '../alerts/alert-read.service';
 import type { TenantScope } from '../auth/auth.types';
-import { EXPLANATION_FIELDS, HISTORY_FIELDS, readAlertResponse, readDemoAlert, readDemoHistory } from './alert-explanation';
+import { readContext } from '../read-context';
+import {
+  EXPLANATION_FIELDS,
+  HISTORY_FIELDS,
+  isLiveAlertId,
+  isLiveHistoryRequest,
+  readAlertResponse,
+  readDemoAlert,
+  readDemoHistory,
+  readLiveAlertFacts,
+  readLiveAlertRequest,
+  readLiveHistoryFacts,
+  readLiveHistoryRequest,
+} from './alert-explanation';
 
 export type SupportedLocale = 'en' | 'fr';
 
@@ -60,6 +75,8 @@ function parseDraft(content: string) {
 export class AiAssistantService {
   constructor(
     @Inject(LLM_PROVIDER) private readonly llmProvider: LlmProvider,
+    private readonly database: DatabaseService,
+    private readonly alertReads: AlertReadService,
   ) {}
 
   isEnabled(): boolean {
@@ -133,6 +150,9 @@ export class AiAssistantService {
 
   async summarizeAlert(input: unknown, scope: TenantScope) {
     this.assertEnabled();
+    if (typeof input === 'object' && input !== null && isLiveAlertId((input as { alertId?: unknown }).alertId)) {
+      return this.summarizeLiveAlert(input, scope);
+    }
     const { alertId, ...facts } = readDemoAlert(input, scope);
     const completion = await this.llmProvider.complete({
       messages: [
@@ -160,8 +180,43 @@ export class AiAssistantService {
     };
   }
 
+  /**
+   * One database alert, scoped to the caller's bank. Every fact comes from the
+   * stored alert and its forecast hour (peak score, drivers, usual volume, range).
+   */
+  private async summarizeLiveAlert(input: unknown, scope: TenantScope) {
+    const request = readLiveAlertRequest(input);
+    const context = readContext(request.demoStep);
+    const alert = await this.alertReads.detail(this.database.db, scope, context, request.alertId);
+    const facts = readLiveAlertFacts(alert, request.locale, context.asOf);
+    const completion = await this.llmProvider.complete({
+      messages: [
+        {
+          role: 'system',
+          content: [
+            'Explain one payment-volume alert (synthetic, aggregated data) in its requested locale. Return only a JSON object with four short strings: detection, trigger, uncertainty, firstCheck.',
+            'Detection: the peak model scored this hour peakModel.score against an alert cutoff of peakModel.alertCutoff, leadTimeHours ahead, on this channel. Name the top mainDrivers as estimated contributors, not causes, and the linked event as an estimate when there is one.',
+            'Trigger: which rule flagged it (trigger: the peak model, volume, surge or both). Compare forecastVolume with usualVolume (surgePctVsUsual) and, for the volume rule, with absoluteThresholdValue; plottedThreshold is the line shown on the chart.',
+            'Uncertainty: the predictionRange bounds and coverage, and where they sit against plottedThreshold. Never imply a guarantee, an incident or a capacity limit: call it an expected volume peak.',
+            'FirstCheck: one human verification step based on verificationContext. Never prescribe automatic changes. Use only the supplied facts.',
+          ].join(' '),
+        },
+        { role: 'user', content: JSON.stringify(facts) },
+      ],
+      temperature: 0.1,
+      maxTokens: 450,
+    });
+    return {
+      alertId: request.alertId,
+      explanation: readAlertResponse(completion.content, EXPLANATION_FIELDS),
+      provider: completion.provider,
+      model: completion.model,
+    };
+  }
+
   async analyzeAlertHistory(input: unknown, scope: TenantScope) {
     this.assertEnabled();
+    if (isLiveHistoryRequest(input)) return this.analyzeLiveHistory(input, scope);
     const facts = readDemoHistory(input, scope);
     const completion = await this.llmProvider.complete({
       messages: [
@@ -179,6 +234,41 @@ export class AiAssistantService {
       maxTokens: 360,
     });
     return { analysis: readAlertResponse(completion.content, HISTORY_FIELDS), provider: completion.provider, model: completion.model };
+  }
+
+  /**
+   * The alerts shown in the history panel, read from the database with the
+   * caller's scope and the panel's filters; the client sends no alert data.
+   */
+  private async analyzeLiveHistory(input: unknown, scope: TenantScope) {
+    const request = readLiveHistoryRequest(input, scope);
+    const context = readContext(request.demoStep);
+    const alerts = await this.alertReads.listPeaks(this.database.db, scope, context, {
+      channels: request.channels,
+      bankIds: request.bankIds,
+    });
+    const facts = readLiveHistoryFacts(alerts, request, context.asOf);
+    const completion = await this.llmProvider.complete({
+      messages: [
+        {
+          role: 'system',
+          content: [
+            'Analyze a list of payment-volume alerts (synthetic, aggregated data) in the requested locale, up to the "through" moment. Return only JSON with three short strings: assessment, drivers, nextCheck.',
+            'Assessment: the alert pressure from total, byPriority, byStatus and the busiest day and channel. These are expected volume peaks; they do not show incidents, outages, root causes or capacity limits.',
+            'Drivers: the topLinkedEvents and the strongest alerts (peak score against peakModelAlertCutoff, forecast against usual volume), described as estimated factors, separately from the trigger rules (byTrigger).',
+            'NextCheck: one human verification step from the strongest alert\'s verificationContext. Use only these facts and take no actions.',
+          ].join(' '),
+        },
+        { role: 'user', content: JSON.stringify(facts) },
+      ],
+      maxTokens: 360,
+    });
+    return {
+      analysis: readAlertResponse(completion.content, HISTORY_FIELDS),
+      total: facts.total,
+      provider: completion.provider,
+      model: completion.model,
+    };
   }
 
   async ask(question: string, locale: SupportedLocale = 'en') {

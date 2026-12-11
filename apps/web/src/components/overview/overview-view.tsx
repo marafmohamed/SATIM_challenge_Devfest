@@ -117,7 +117,17 @@ export function OverviewView() {
     [allAlerts, isOperator, forecast.nowIso]
   );
 
-  const featured = activeAlerts[0];
+  // Recommended check: most severe first, then the hour the peak model scores highest.
+  const featured = React.useMemo(
+    () =>
+      [...activeAlerts].sort(
+        (a, b) =>
+          PRIORITY[a.severity] - PRIORITY[b.severity] ||
+          (b.peakScore ?? 0) - (a.peakScore ?? 0) ||
+          a.peakAt.localeCompare(b.peakAt)
+      )[0],
+    [activeAlerts]
+  );
   const highAlertsCount = activeAlerts.filter(
     (a) => a.severity === "high"
   ).length;

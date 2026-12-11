@@ -1,7 +1,10 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { toAlgiersIso } from '../../common/algiers-time';
+import { eq } from 'drizzle-orm';
 import { DatabaseService } from '../../db/database.service';
+import { events } from '../../db/schema';
 import type { AuthenticatedUser, TenantScope } from '../auth/auth.types';
+import { ForecastRefreshService, type TimingDraft } from '../forecasts/engine/forecast-refresh.service';
 import { readContext } from '../read-context';
 import { EventReadService } from './event-read.service';
 import { EventWriteService, type CreateEventOptions } from './event-write.service';
@@ -27,6 +30,7 @@ export class EventsService {
     private readonly database: DatabaseService,
     private readonly reads: EventReadService,
     private readonly writes: EventWriteService,
+    private readonly forecasts: ForecastRefreshService,
   ) {}
 
   list(_actor: AuthenticatedUser, scope: TenantScope, filters: ListEventsQuery = {}) {
@@ -37,6 +41,32 @@ export class EventsService {
   history(_actor: AuthenticatedUser, scope: TenantScope, eventId: string) {
     if (!UUID.test(eventId)) throw new NotFoundException('Event not found.');
     return this.reads.history(this.database.db, scope, readContext(), eventId);
+  }
+
+  /** Hypothetical timing check for a draft window (read-only). */
+  timingCheck(actor: AuthenticatedUser, scope: TenantScope, draft: TimingDraft) {
+    return this.forecasts.checkEventTiming(draft, { bankId: actor.bankId, isOperator: scope.isOperator });
+  }
+
+  /**
+   * Peak risk of a saved event (read-only what-if). The operator scores the
+   * event's own banks; a bank admin scores only their own bank, for their own
+   * declarations or shared calendar events.
+   */
+  async peakRisk(actor: AuthenticatedUser, scope: TenantScope, eventId: string) {
+    if (!UUID.test(eventId)) throw new NotFoundException('Event not found.');
+    const visible = await this.reads.findPreview(this.database.db, scope, readContext(), eventId);
+    if (!visible) throw new NotFoundException('Event not found.');
+    const [event] = await this.database.db.select().from(events).where(eq(events.id, eventId)).limit(1);
+    if (!event) throw new NotFoundException('Event not found.');
+    if (!scope.isOperator && event.sourceType === 'declared' && event.bankId !== actor.bankId) {
+      throw new NotFoundException('Event not found.');
+    }
+    const result = await this.forecasts.checkStoredEventTiming(event, {
+      bankId: actor.bankId,
+      isOperator: scope.isOperator,
+    });
+    return { event: { id: event.id, title: event.title, status: visible.status }, result };
   }
 
   create(actor: AuthenticatedUser, input: CreateEventInput, options: CreateEventOptions) {

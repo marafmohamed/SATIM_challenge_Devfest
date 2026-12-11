@@ -349,7 +349,16 @@
     "paydayCardsReason": "La prévision indique un pic de paiements par carte pendant la période de versement des salaires.",
     "paydayCardsAction": "Vérifier les files d’attente des autorisations et le taux de refus des paiements par carte autour du pic prévu.",
     "utilityInternetReason": "La prévision indique un pic de paiements sur Internet pendant le cycle de facturation.",
-    "utilityInternetAction": "Vérifier la latence de la passerelle et le taux de succès des notifications des facturiers pendant le pic prévu."
+    "utilityInternetAction": "Vérifier la latence de la passerelle et le taux de succès des notifications des facturiers pendant le pic prévu.",
+    "paydayAtmAction": "Approvisionner les GAB avant la ruée des retraits du matin de paie et confirmer la disponibilité du routage switch.",
+    "deadlineInternetAction": "Vérifier la capacité 3DS/OTP et la marge de la passerelle avant la ruée de l’échéance, et geler les déploiements passerelle.",
+    "deadlineMobileAction": "Vérifier le débit des paiements mobiles et la livraison des OTP avant la ruée de l’échéance.",
+    "matchMobileAction": "Surveiller le débit du switch mobile et la latence push/OTP dans les heures qui suivent la fin du match.",
+    "matchInternetAction": "Vérifier la capacité de la passerelle de billetterie et le débit 3DS/OTP à l’ouverture des ventes.",
+    "holidayAtmAction": "Confirmer l’approvisionnement des GAB avant le jour férié et couvrir les fermetures d’agences.",
+    "holidayPosAction": "Surveiller la latence d’autorisation TPE et les télécollectes commerçants pendant les achats du soir des fêtes.",
+    "schoolPosAction": "Surveiller la latence d’autorisation TPE chez les commerçants de fournitures scolaires pendant la rentrée.",
+    "schoolInternetAction": "Vérifier la capacité de la passerelle e-paiement pour les frais de scolarité et d’inscription."
   },
   "aiAssistant": {
     "buttonLabel": "Demander à l’IA",
@@ -401,7 +410,8 @@
       "events_history": "Historique consulté",
       "knowledge_search": "Guide consulté",
       "event_form_fill": "Formulaire rempli",
-      "event_form_close": "Formulaire fermé"
+      "event_form_close": "Formulaire fermé",
+      "event_timing_check": "Créneau vérifié"
     },
     "links": {
       "overview": "Ouvrir la vue d’ensemble",
@@ -499,7 +509,9 @@
       "channelMixTitle": "Répartition par canal",
       "channelMixSubtitle": "Part prévue · canal en pic mis en évidence",
       "viewAllEvents": "Tous les événements",
-      "viewAllAlerts": "Toutes les alertes"
+      "viewAllAlerts": "Toutes les alertes",
+      "aiEvidenceModelScore": "Score du modèle de pic",
+      "aiEvidenceModelScoreValue": "{score} · seuil {cutoff}"
     },
     "forecasts": {
       "title": "Prévisions",
@@ -833,7 +845,38 @@
         "submitOperator": "Publier l'événement",
         "submitBank": "Soumettre l'événement",
         "cancel": "Annuler",
-        "validationRequired": "Saisissez un titre et sélectionnez au moins un canal."
+        "validationRequired": "Saisissez un titre et sélectionnez au moins un canal.",
+        "timing": {
+          "check": "Vérifier le créneau",
+          "hint": "Date flexible ? Voyez si un créneau proche compte moins de pics attendus.",
+          "yourWindow": "Votre créneau :",
+          "peakHours": "{count, plural, =0 {aucune heure de pic attendue} one {# heure de pic attendue} other {# heures de pic attendues}}",
+          "overlaps": "chevauche {events}",
+          "noOverlap": "Aucun autre événement sur ce créneau",
+          "suggestions": "Créneaux plus calmes",
+          "use": "Utiliser ce créneau",
+          "none": "Votre créneau est déjà parmi les plus calmes à proximité.",
+          "footnote": "Estimation hypothétique du modèle de prévision · rien n’est enregistré",
+          "unavailable": "Vérification du créneau indisponible pour le moment.",
+          "busyBecause": "Chargé à cause de : {reasons}",
+          "footnoteFallback": "Estimation hypothétique du moteur de secours (modèle de prévision hors ligne) · rien n’est enregistré",
+          "reasons": {
+            "payday": "Versements de salaires et pensions",
+            "event_history": "Pics passés de ce type d’événement",
+            "after_event": "Heures juste après un événement",
+            "event_window": "Position dans la fenêtre de l’événement",
+            "event_activity": "Type d’événement actif et chevauchements",
+            "calendar": "Autres événements du calendrier",
+            "declared": "Événements déclarés par les banques",
+            "time_of_day": "Jour de la semaine et heure",
+            "monthly": "Cycles mensuels",
+            "typical_traffic": "Trafic hebdomadaire habituel",
+            "recent_history": "Historique récent des transactions",
+            "bank_channel": "Banque et canal",
+            "lead_time": "Horizon de prévision",
+            "other": "Autres variables du modèle"
+          }
+        }
       },
       "tableNote": "Calendrier des événements et gouvernance.",
       "governanceNoteOperator": "Mode Opérateur : validez ou rejetez les événements déclarés par les banques.",

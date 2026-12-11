@@ -104,6 +104,8 @@ function claimsForm(reply: string): boolean {
 
 const MONTHS = '(janv|f[ée]v|mars|avr|mai|juin|juil|ao[ûu]t|sept|oct|nov|d[ée]c|jan|feb|mar|apr|may|jun|jul|aug|sep|dec)';
 const DATE_HINT = new RegExp(`(\\d{1,2}\\s*${MONTHS}|${MONTHS}\\w*\\s*\\d{1,2}|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}/\\d{1,2}|demain|tomorrow|next week|semaine prochaine)`, 'i');
+/** Tools that answer a request about an event's form or timing (neither needs a fill). */
+const FORM_TOOLS = new Set(['event_form_fill', 'event_form_close', 'event_timing_check', 'event_peak_risk']);
 const DECLARE_VERB = /\b(d[ée]clar\w*|cr[ée]e[rz]?|ajout\w*|add|create|declare|schedule|planifi\w*|nouvel [ée]v[ée]nement|new event)\b/i;
 const QUESTION = /^(comment|how|what|quoi|pourquoi|why|est-ce|can i|puis-je|qu['’]est)/i;
 
@@ -146,15 +148,17 @@ export class AssistantChatSkill implements AgentSkill<typeof AssistantContextSch
     'knowledge_search',
     'event_form_fill',
     'event_form_close',
+    'event_timing_check',
+    'event_peak_risk',
   ] as const;
-  readonly maxSteps = 4;
+  readonly maxSteps = 5;
   /** Read-only: the only write is the user's own Submit in the Declare form. */
   readonly maxWrites = 0;
   readonly stopAfterWrite = false;
   readonly contextSchema = AssistantContextSchema;
   readonly finishSchema = FinishSchema;
   readonly finishDescription = 'Always call this last with your reply for the user and, when useful, pages to open.';
-  readonly promptVersion = 'assistant.chat@4';
+  readonly promptVersion = 'assistant.chat@6';
 
   constructor(private readonly knowledge: KnowledgeService) {}
 
@@ -186,9 +190,14 @@ export class AssistantChatSkill implements AgentSkill<typeof AssistantContextSch
         ? [
             '- event_form_fill: when the user wants to declare, create or change an event, call it with every detail they gave. It opens or updates the Declare event form next to the chat; the user reviews and submits it. It saves nothing.',
             '- event_form_close: when the user says to cancel or discard the declaration.',
+            '- event_timing_check: when the user asks if another date or time would be quieter ("better date", "best time", "meilleur moment", "créneau plus calme"). It uses the open form when you omit fields. Report the chosen window\'s expected peak hours and its main reasons (mainReasons), then up to 2 quieter windows with their peak hours and overlapping events, as an estimate that only matters if the date is flexible; if none is clearly quieter, say the chosen window is already among the quietest nearby. When the user picks a window, call event_form_fill with its startDate, startTime, endDate and endTime.',
+            '- event_peak_risk: for a saved event (pending or approved), when the user asks about its peak risk ("is this event risky", "will it cause peaks", "risque de pic"). Pass eventId, or query with title words; if several events match, ask which one. Report the peak hours the event is estimated to add, the total, the main reasons and any quieter window, as a hypothetical estimate. It never approves or rejects: the operator still decides in Events → Approvals.',
             '  Event fields: title (short name in the reply language); category: housing_deadline (AADL, housing installments), payday (salaries, pensions), ramadan, eid, school_start, football_match, ticket_drop (ticket sales), national_holiday, other; startDate/endDate YYYY-MM-DD and startTime/endTime HH:mm (Algiers; omit times not given); channels: internet (e-payment, web), mobile, cards (CIB, Edahabia), pos (TPE), atm (GAB, DAB), only those the user named; expectedImpact low|medium|high; confidence confirmed|estimated|proposed; visibility org_private only if they say private. A missing year means the next future occurrence.',
           ]
-        : ['- This user can view but not declare events: for a declaration request, say so in one sentence.']),
+        : [
+            '- This user can view but not declare events: for a declaration request, say so in one sentence.',
+            '- For "is there a better date or time?", do not pick dates yourself: say a bank admin can run the timing check from the Declare event form or this chat. The same goes for the peak risk of a saved event: a bank admin or the operator can ask for it.',
+          ]),
       ...(form
         ? [`The Declare event form is open next to the chat with: ${JSON.stringify(form)}. For changes, call event_form_fill with only the fields to change.`]
         : []),
@@ -214,7 +223,7 @@ export class AssistantChatSkill implements AgentSkill<typeof AssistantContextSch
   checkFinish(args: Record<string, unknown>, state: AgentRunState, ctx: AgentContext): string | null {
     if (ctx.user.role === 'BANK_USER') return null;
     const formHandled = state.actions.some(
-      (action) => (action.tool === 'event_form_fill' || action.tool === 'event_form_close') && action.status === 'ok',
+      (action) => FORM_TOOLS.has(action.tool) && action.status === 'ok',
     );
     if (formHandled) return null;
     if (isQuestion(ctx.input)) return null;
@@ -232,7 +241,7 @@ export class AssistantChatSkill implements AgentSkill<typeof AssistantContextSch
    */
   fallbackToolCall(state: AgentRunState, ctx: AgentContext): { name: string; arguments: Record<string, unknown> } | null {
     if (ctx.user.role === 'BANK_USER') return null;
-    const formHandled = state.actions.some((action) => action.tool === 'event_form_fill' || action.tool === 'event_form_close');
+    const formHandled = state.actions.some((action) => FORM_TOOLS.has(action.tool));
     if (formHandled || isQuestion(ctx.input)) return null;
     const finish = (state.finish ?? state.lastInvalidArgs.finish ?? {}) as { reply?: unknown };
     const formOpen = Boolean((ctx.skillContext as AssistantContext).eventForm?.open);

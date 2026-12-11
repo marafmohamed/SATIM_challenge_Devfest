@@ -1,3 +1,4 @@
+import { minTitleScore, titleScore, titleWords } from '../../common/title-match';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import type { AgentContext, AgentTool, AgentToolResult } from '../../common/agent/agent.contract';
@@ -203,9 +204,11 @@ export class EventsSearchTool implements AgentTool<typeof EventsSearchArgsSchema
   constructor(private readonly events: EventsService) {}
 
   async execute(args: z.output<typeof EventsSearchArgsSchema>, ctx: AgentContext): Promise<AgentToolResult> {
-    const words = (args.query ?? '').toLowerCase().split(/\s+/).filter((word) => word.length > 1);
+    // Forgiving title match: accents, typos and extra words ("ouverture", "event") do not hide an event.
+    const words = titleWords(args.query ?? '');
+    const floor = minTitleScore(words);
     const matches = (row: { title: string; startAt: string; status: string }) =>
-      (!words.length || words.every((word) => row.title.toLowerCase().includes(word))) &&
+      (!words.length || titleScore(words, row.title) >= floor) &&
       (!args.status || row.status === args.status) &&
       (!args.fromDate || row.startAt.slice(0, 10) >= args.fromDate) &&
       (!args.toDate || row.startAt.slice(0, 10) <= args.toDate);

@@ -1,4 +1,6 @@
 import { BadGatewayException, BadRequestException, NotFoundException } from '@nestjs/common';
+import { algiersDate, algiersTime, algiersWeekday } from '../../common/algiers-time';
+import type { AlertReadService } from '../alerts/alert-read.service';
 import type { TenantScope } from '../auth/auth.types';
 
 const PAYDAY_CARDS = {
@@ -139,4 +141,165 @@ export function readAlertResponse<T extends string>(content: string, fields: rea
   } catch {
     throw new BadGatewayException('The model did not return an alert explanation.');
   }
+}
+
+// ---------------------------------------------------------------------------
+// Live alerts (database). Facts are read on the server; the client only names
+// the alert or the period, so the model never sees client-supplied numbers.
+// ---------------------------------------------------------------------------
+
+/** The peak model's fixed alert cutoff (see docs/BACKEND_DASHBOARD_HANDOFF.md). */
+export const PEAK_ALERT_CUTOFF = 0.3;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HISTORY_PERIODS = ['24h', '7d', '30d'] as const;
+const CHANNELS = ['internet', 'mobile', 'cards', 'pos', 'atm'] as const;
+
+export type LiveAlert = Awaited<ReturnType<AlertReadService['listPeaks']>>[number];
+
+export function isLiveAlertId(value: unknown): value is string {
+  return typeof value === 'string' && UUID_PATTERN.test(value);
+}
+
+function algiersLabel(date: Date) {
+  return `${algiersWeekday(date)} ${algiersDate(date)} ${algiersTime(date)} (Algiers)`;
+}
+
+function readLocale(value: unknown): 'en' | 'fr' {
+  if (value !== 'en' && value !== 'fr') throw new BadRequestException('Invalid locale.');
+  return value;
+}
+
+function readDemoStep(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value !== 'string' || value.length > 32) throw new BadRequestException('Invalid demoStep.');
+  return value;
+}
+
+/** `{ alertId, locale, demoStep? }` for one database alert. */
+export function readLiveAlertRequest(input: unknown) {
+  if (typeof input !== 'object' || input === null) throw new BadRequestException('An alert is required.');
+  const body = input as Record<string, unknown>;
+  if (!isLiveAlertId(body.alertId)) throw new NotFoundException('Alert unavailable.');
+  return { alertId: body.alertId, locale: readLocale(body.locale), demoStep: readDemoStep(body.demoStep) };
+}
+
+/** The live history request: no alert list, only the period and the filters shown on screen. */
+export function isLiveHistoryRequest(input: unknown) {
+  return typeof input === 'object' && input !== null && !Array.isArray((input as Record<string, unknown>).alerts);
+}
+
+export function readLiveHistoryRequest(input: unknown, scope: TenantScope) {
+  const body = (input ?? {}) as Record<string, unknown>;
+  const period = body.period ?? '7d';
+  if (!HISTORY_PERIODS.includes(period as (typeof HISTORY_PERIODS)[number])) {
+    throw new BadRequestException('Invalid period.');
+  }
+  const list = (value: unknown, allowed?: readonly string[]) => {
+    if (value === undefined) return undefined;
+    if (!Array.isArray(value) || value.length > 10 || value.some((item) => typeof item !== 'string' || item.length > 64 ||
+      (allowed && !allowed.includes(item)))) {
+      throw new BadRequestException('Invalid filter.');
+    }
+    return value.length ? (value as string[]) : undefined;
+  };
+  const channels = list(body.channels, CHANNELS);
+  const bankIds = list(body.bankIds);
+  // A bank only ever analyzes its own alerts; the read service pins it too.
+  if (!scope.isOperator && bankIds?.some((id) => id !== scope.bankId)) {
+    throw new NotFoundException('Alert history unavailable.');
+  }
+  return {
+    locale: readLocale(body.locale),
+    period: period as (typeof HISTORY_PERIODS)[number],
+    demoStep: readDemoStep(body.demoStep),
+    channels,
+    bankIds,
+  };
+}
+
+function surgePct(forecast: number, usual: number | null) {
+  return usual && usual > 0 ? Math.round(((forecast - usual) / usual) * 100) : null;
+}
+
+function topDrivers(alert: LiveAlert) {
+  return (alert.peakDrivers ?? [])
+    .slice()
+    .sort((a, b) => b.points - a.points)
+    .slice(0, 3)
+    .map((driver) => ({ factor: driver.name, weightPct: Math.round(driver.points) }));
+}
+
+/** Facts for one alert, all from the stored alert and its forecast hour. */
+export function readLiveAlertFacts(alert: LiveAlert, locale: 'en' | 'fr', asOf: Date) {
+  const leadHours = Math.max(0, Math.round((alert.peakAt.getTime() - asOf.getTime()) / 3_600_000));
+  return {
+    locale,
+    status: alert.status,
+    horizon: alert.horizon,
+    leadTimeHours: leadHours,
+    channel: alert.channel,
+    bankId: alert.bankId,
+    peakHour: algiersLabel(alert.peakAt),
+    forecastVolume: alert.forecastVolume,
+    usualVolume: alert.usualVolume,
+    surgePctVsUsual: surgePct(alert.forecastVolume, alert.usualVolume),
+    predictionRange: { lowerBound: alert.lowerBound, upperBound: alert.upperBound, coveragePct: Math.round((Number(alert.intervalLevel) || 0.8) * 100) },
+    trigger: alert.trigger,
+    plottedThreshold: alert.thresholdValue,
+    absoluteThresholdValue: alert.absoluteThreshold,
+    surgeThresholdPct: alert.surgeThresholdPct,
+    peakModel: {
+      score: alert.peakScore === null ? null : Math.round(alert.peakScore * 100) / 100,
+      alertCutoff: PEAK_ALERT_CUTOFF,
+      mainDrivers: topDrivers(alert),
+    },
+    linkedEvent: alert.eventTitle ?? null,
+    reason: alert.reason,
+    verificationContext: alert.suggestedAction,
+  };
+}
+
+/** Facts for the alerts listed in the history panel: counts, busiest day, top events, strongest alerts. */
+export function readLiveHistoryFacts(
+  alerts: LiveAlert[],
+  request: { locale: 'en' | 'fr'; period: string },
+  asOf: Date,
+) {
+  const count = <K extends string>(keys: K[]) =>
+    keys.reduce<Record<string, number>>((acc, key) => ({ ...acc, [key]: (acc[key] ?? 0) + 1 }), {});
+  const byDay = count(alerts.map((alert) => algiersDate(alert.peakAt)));
+  const busiestDay = Object.entries(byDay).sort((a, b) => b[1] - a[1])[0];
+  const events = Object.entries(count(alerts.map((alert) => alert.eventTitle ?? 'No linked event')))
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([title, alertCount]) => ({ title, alertCount }));
+  const strongest = alerts
+    .slice()
+    .sort((a, b) => (b.peakScore ?? 0) - (a.peakScore ?? 0) || b.forecastVolume - a.forecastVolume)
+    .slice(0, 5)
+    .map((alert) => ({
+      channel: alert.channel,
+      bankId: alert.bankId,
+      peakHour: algiersLabel(alert.peakAt),
+      severity: alert.severity,
+      peakScore: alert.peakScore === null ? null : Math.round(alert.peakScore * 100) / 100,
+      forecastVolume: alert.forecastVolume,
+      usualVolume: alert.usualVolume,
+      linkedEvent: alert.eventTitle ?? null,
+      verificationContext: alert.suggestedAction,
+    }));
+  return {
+    locale: request.locale,
+    period: request.period,
+    through: algiersLabel(asOf),
+    total: alerts.length,
+    byPriority: count(alerts.map((alert) => alert.severity)),
+    byChannel: count(alerts.map((alert) => alert.channel)),
+    byTrigger: count(alerts.map((alert) => alert.trigger ?? 'peak_model')),
+    byStatus: count(alerts.map((alert) => alert.status)),
+    busiestDay: busiestDay ? { date: busiestDay[0], alertCount: busiestDay[1] } : null,
+    topLinkedEvents: events,
+    strongestAlerts: strongest,
+    peakModelAlertCutoff: PEAK_ALERT_CUTOFF,
+  };
 }

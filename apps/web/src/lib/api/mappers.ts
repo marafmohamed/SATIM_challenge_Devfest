@@ -165,6 +165,9 @@ export interface ApiAlertDto {
   trigger?: "absolute" | "surge" | "both" | null;
   reason?: string;
   suggestedAction?: string;
+  /** Channel + event type message key under `alertsData` (server-picked). */
+  suggestedActionKey?: string | null;
+  peakScore?: number | null;
   status: "active" | "acknowledged";
   acknowledgedBy?: string | null;
   acknowledgedAt?: string | null;
@@ -220,7 +223,8 @@ export function mapApiAlert(dto: ApiAlertDto): AlertItem {
     lowerBound: dto.lowerBound ?? Math.max(0, dto.forecastVolume - half),
     upperBound: dto.upperBound ?? dto.forecastVolume + half,
     reasonKey: "genericReason",
-    suggestedActionKey: channelActionKey(channel),
+    suggestedActionKey: dto.suggestedActionKey ?? channelActionKey(channel),
+    peakScore: typeof dto.peakScore === "number" ? dto.peakScore : undefined,
     customReason: dto.reason,
     customSuggestedAction: dto.suggestedAction,
     status: dto.status,

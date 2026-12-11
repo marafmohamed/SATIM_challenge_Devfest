@@ -36,6 +36,17 @@ export const CreateEventSchema = z.object({
 });
 export type CreateEventInput = z.output<typeof CreateEventSchema>;
 
+/** `POST /api/events/timing-check`: a draft window to compare with nearby ones (never stored). */
+export const TimingCheckSchema = z.object({
+  startAt: isoDateTime,
+  endAt: isoDateTime,
+  channels: z.array(z.enum(EVENT_CHANNELS)).min(1).max(EVENT_CHANNELS.length),
+  category: z.enum(EVENT_CATEGORIES).default('other'),
+  expectedImpact: z.enum(EVENT_IMPACTS).default('medium'),
+  confidence: z.enum(EVENT_CONFIDENCES).default('estimated'),
+});
+export type TimingCheckInput = z.output<typeof TimingCheckSchema>;
+
 /** `GET /api/events` filters. */
 export const ListEventsQuerySchema = z.object({
   from: z.union([isoDateTime, z.iso.date()]).optional(),

@@ -125,3 +125,63 @@ export async function runAgent<TDraft = Record<string, unknown>>({
     records: data.records && typeof data.records === "object" ? data.records : {},
   } as AgentRunResult<TDraft>;
 }
+
+/** One window scored by the timing check (`POST /api/events/timing-check`). */
+export interface TimingWindowScore {
+  startAt: string;
+  endAt: string;
+  /** Channel-hours flagged as expected volume peaks with the event in this window. */
+  peakHours: number;
+  /** Of those, the peaks the event itself would add. */
+  newPeakHours: number;
+  peakHoursByChannel: Record<string, number>;
+  maxPeakScore: number;
+  overlapping: string[];
+  /** Strongest model reasons behind the window's peak hours (keys under `timing.reasons`). */
+  reasons?: string[];
+}
+
+export interface TimingCheckResult {
+  original: TimingWindowScore;
+  suggestions: TimingWindowScore[];
+  candidatesChecked: number;
+  modelVersion: string;
+  /** The served forecast model, or the built-in fallback when it is offline. */
+  engine?: "model" | "fallback";
+  hypothetical: true;
+}
+
+/**
+ * Hypothetical what-if: would a nearby window carry fewer expected volume peaks?
+ * Read-only on the server: nothing is stored and no alert is raised.
+ */
+export async function checkEventTiming({
+  draft,
+  email,
+  token,
+  signal,
+}: {
+  draft: {
+    startAt: string;
+    endAt: string;
+    channels: string[];
+    category: string;
+    expectedImpact: string;
+    confidence: string;
+  };
+  email: string;
+  token: string | null;
+  signal?: AbortSignal;
+}): Promise<TimingCheckResult> {
+  const accessToken = token ?? await requestDemoToken(email, signal);
+  const response = await fetch(`${API_BASE_URL}/events/timing-check`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(draft),
+    signal,
+  });
+  if (!response.ok) throw new Error(`Timing check failed with status ${response.status}`);
+  const data = await response.json() as Partial<TimingCheckResult>;
+  if (!data?.original || !Array.isArray(data.suggestions)) throw new Error("Invalid timing check response");
+  return data as TimingCheckResult;
+}

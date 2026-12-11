@@ -221,6 +221,8 @@ export interface AlertItem {
   upperBound: number;
   reasonKey: string;
   suggestedActionKey: string;
+  /** Peak model score of the alert hour (0–1; API mode only). */
+  peakScore?: number;
   customReason?: string;
   customSuggestedAction?: string;
   customEventTitle?: string;
