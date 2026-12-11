@@ -280,9 +280,9 @@ export function MiniEventsCalendar({
                     : info?.tier === "pending"
                       ? "bg-status-warn font-semibold text-white hover:bg-amber-600"
                       : info?.tier === "holiday"
-                        ? "bg-emerald-50 font-semibold text-emerald-800 hover:bg-emerald-100"
+                        ? "bg-emerald-50 font-semibold text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-500/18 dark:text-emerald-300 dark:hover:bg-emerald-500/28"
                         : info?.tier === "scheduled"
-                          ? "bg-accent-blue-tint font-semibold text-accent-blue hover:bg-blue-100"
+                          ? "bg-accent-blue-tint font-semibold text-accent-blue hover:bg-blue-100 dark:hover:bg-blue-500/25"
                           : "text-foreground/80 hover:bg-surface-subtle";
 
                 return (

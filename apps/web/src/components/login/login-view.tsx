@@ -7,11 +7,11 @@ import {
   CursorArrowRaysIcon,
   EyeIcon,
   EyeSlashIcon,
-  MoonIcon,
-  SunIcon,
 } from "@heroicons/react/24/outline";
 import { useTranslations } from "next-intl";
+import { useTheme } from "next-themes";
 import { LocaleSwitcher } from "@/components/layout/locale-switcher";
+import { ThemeSwitch } from "@/components/layout/theme-switch";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -22,11 +22,6 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { useRouter } from "@/i18n/navigation";
 import { getSignedInRoute } from "@/lib/bank-routes";
 import {
@@ -40,7 +35,6 @@ import { ForecastBackdrop, type LoginTheme } from "./forecast-backdrop";
 import { ForecastLogo } from "./forecast-logo";
 import { PortalToggle } from "./portal-toggle";
 
-const THEME_STORAGE_KEY = "satim_login_theme";
 type PortalTab = "operator" | "bank";
 
 const OPERATOR_ACCOUNTS = DEMO_ACCOUNTS.filter((account) =>
@@ -65,7 +59,12 @@ export function LoginView({
     [accountKey]
   );
 
-  const [theme, setTheme] = React.useState<LoginTheme>("dark");
+  const { resolvedTheme } = useTheme();
+  const [mounted, setMounted] = React.useState(false);
+  React.useEffect(() => {
+    setMounted(true);
+  }, []);
+  const theme: LoginTheme = mounted && resolvedTheme === "dark" ? "dark" : "light";
   const [portal, setPortal] = React.useState<PortalTab>(() =>
     initialAccount?.bankId ? "bank" : "operator"
   );
@@ -76,29 +75,6 @@ export function LoginView({
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [hasError, setHasError] = React.useState(false);
   const [showPassword, setShowPassword] = React.useState(false);
-
-  React.useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-      if (saved === "light" || saved === "dark") {
-        setTheme(saved);
-      }
-    } catch {
-      // Ignore storage errors in restricted environments.
-    }
-  }, []);
-
-  function toggleTheme() {
-    setTheme((current) => {
-      const nextTheme: LoginTheme = current === "dark" ? "light" : "dark";
-      try {
-        window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
-      } catch {
-        // Ignore storage errors.
-      }
-      return nextTheme;
-    });
-  }
 
   function handlePortalChange(nextPortal: PortalTab) {
     setPortal(nextPortal);
@@ -151,9 +127,6 @@ export function LoginView({
   const normalizedEmail = email.trim().toLowerCase();
   const visibleDemoAccounts =
     portal === "operator" ? OPERATOR_ACCOUNTS : BANK_ACCOUNTS;
-  const themeToggleLabel = t(
-    isDark ? "login.switchToLight" : "login.switchToDark"
-  );
 
   return (
     <div
@@ -168,29 +141,7 @@ export function LoginView({
 
       {/* Minimal floating top-right controls */}
       <header className="absolute top-4 right-4 z-20 flex items-center gap-2 sm:top-5 sm:right-7">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={themeToggleLabel}
-              className={cn(
-                "inline-flex size-9 items-center justify-center rounded-lg border transition-colors outline-none backdrop-blur-md focus-visible:ring-2",
-                isDark
-                  ? "border-white/14 bg-[#0D1628]/60 text-slate-200 hover:border-white/25 hover:bg-[#13203A]/75 hover:text-white focus-visible:ring-white/25"
-                  : "border-slate-900/12 bg-white/65 text-slate-700 hover:border-slate-900/20 hover:bg-white/90 hover:text-slate-950 focus-visible:ring-slate-400/40"
-              )}
-            >
-              {isDark ? (
-                <SunIcon aria-hidden="true" className="size-4" />
-              ) : (
-                <MoonIcon aria-hidden="true" className="size-4" />
-              )}
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">{themeToggleLabel}</TooltipContent>
-        </Tooltip>
-
+        <ThemeSwitch surface={isDark ? "frosted-dark" : "frosted-light"} />
         <LocaleSwitcher surface={isDark ? "frosted-dark" : "frosted-light"} />
       </header>
 

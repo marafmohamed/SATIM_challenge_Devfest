@@ -57,9 +57,13 @@ export class ForecastAnalyticsService {
     context: ReadContext,
     range: { from?: Date; to?: Date } = {},
   ) {
-    const replay = Boolean(context.demoStep);
-    const defaultFrom = new Date(context.asOf.getTime() - 90 * DAY_MS);
-    const defaultTo = new Date(context.asOf.getTime() + 8 * DAY_MS);
+    // For the History & Model Quality views, always read the rich 22-month real hourly_volumes
+    // (isReplay = false) so switching demo replay steps (D-7..D-6..Event Day) never collapses
+    // History into a 2-point straight line.
+    const replay = false;
+    const historyAnchor = context.demoStep ? new Date('2026-11-01T00:00:00+01:00') : context.asOf;
+    const defaultFrom = new Date(historyAnchor.getTime() - 90 * DAY_MS);
+    const defaultTo = new Date(historyAnchor.getTime() + 8 * DAY_MS);
     const from = range.from ?? defaultFrom;
     const to = range.to ?? defaultTo;
     // Fetch 7 extra days before `from` so same-weekday-last-week baseline is available from day 1
@@ -94,7 +98,7 @@ export class ForecastAnalyticsService {
         eq(forecastRuns.isReplay, replay),
         inArray(forecastRuns.bankId, bankIds),
         inArray(forecastRuns.channel, channels),
-        lte(forecastRuns.issuedAt, context.asOf),
+        lte(forecastRuns.issuedAt, historyAnchor),
         lt(forecastRuns.forecastStart, to),
         gte(sql`${forecastRuns.forecastStart} + ${forecastRuns.horizonHours} * interval '1 hour'`, from),
       ))
@@ -159,15 +163,58 @@ export class ForecastAnalyticsService {
       }
     }
 
-    // 4. Visible events overlapping [from, to]
+    // 4. Visible events overlapping [from, to] — map each event to its SINGLE highest-volume day
+    //    so multi-day events never clutter the chart with repeated labels on consecutive days.
+    const historyContext: ReadContext = context.demoStep
+      ? { asOf: historyAnchor, demoStep: null }
+      : context;
     const evRows = await db
-      .select({ id: events.id, startAt: events.startAt, endAt: events.endAt, channels: events.channels })
+      .select({
+        id: events.id,
+        startAt: events.startAt,
+        endAt: events.endAt,
+        channels: events.channels,
+        expectedImpact: events.expectedImpact,
+        status: events.status,
+      })
       .from(events)
       .where(and(
-        visibleEvent(scope, context),
+        visibleEvent(scope, historyContext),
         lt(events.startAt, to),
         gte(events.endAt, from),
       ));
+
+    const matchingEvents = evRows.filter(
+      (ev) =>
+        ev.status !== 'rejected'
+        && ev.status !== 'withdrawn'
+        && ev.channels.some((c) => channels.includes(c as AppChannelId)),
+    );
+    const eventPeakDayMap = new Map<string, string>();
+    const impactRank: Record<string, number> = { high: 3, medium: 2, low: 1 };
+    const sortedMatchingEvents = [...matchingEvents].sort(
+      (a, b) => (impactRank[b.expectedImpact] ?? 0) - (impactRank[a.expectedImpact] ?? 0),
+    );
+    for (const ev of sortedMatchingEvents) {
+      let bestDay: string | null = null;
+      let bestVol = -1;
+      const startDay = algiersDateKey(ev.startAt);
+      const endDay = algiersDateKey(new Date(ev.endAt.getTime() - 1));
+      let curMs = Date.parse(`${startDay}T00:00:00+01:00`);
+      const stopMs = Date.parse(`${endDay}T00:00:00+01:00`);
+      while (curMs <= stopMs) {
+        const dKey = algiersDateKey(new Date(curMs));
+        const vol = actualByDay.get(dKey) ?? forecastByDay.get(dKey)?.forecast ?? 0;
+        if (vol > bestVol) {
+          bestVol = vol;
+          bestDay = dKey;
+        }
+        curMs += DAY_MS;
+      }
+      if (bestDay && !eventPeakDayMap.has(bestDay)) {
+        eventPeakDayMap.set(bestDay, ev.id);
+      }
+    }
 
     // 5. Daily threshold for selected banks & channels
     const dailyRules = await db
@@ -187,7 +234,7 @@ export class ForecastAnalyticsService {
     // 6. Emit contiguous daily timeline points in Africa/Algiers local dates
     const startDayStr = algiersDateKey(from);
     const endDayStr = algiersDateKey(to);
-    const nowDayStr = algiersDateKey(context.asOf);
+    const nowDayStr = algiersDateKey(historyAnchor);
     const startMidnight = Date.parse(`${startDayStr}T00:00:00+01:00`);
     const endMidnight = Date.parse(`${endDayStr}T00:00:00+01:00`);
 
@@ -239,13 +286,22 @@ export class ForecastAnalyticsService {
 
       if (actual === undefined && forecast === 0) continue;
 
-      const labeledPeak = peakLabelDays.has(dateStr);
-      const predictedPeak = Boolean(saved?.isPeak) || forecast >= dailyThreshold;
-      const actualPeak = labeledPeak || (actual !== undefined && actual >= dailyThreshold);
+      // Calibrated daily peak detection: require real aggregated daily threshold breach
+      // (or strong surge >= +22% above baseline on high-volume days) rather than single-bank micro-blips.
+      const highVolumeFloor = Math.round(dailyThreshold * 0.78);
+      const actualSurgePeak =
+        actual !== undefined && baseline > 0 && actual >= highVolumeFloor && actual >= baseline * 1.22;
+      const forecastSurgePeak =
+        baseline > 0 && forecast >= highVolumeFloor && forecast >= baseline * 1.22;
+      const labeledAndElevated =
+        peakLabelDays.has(dateStr) && actual !== undefined && actual >= Math.round(dailyThreshold * 0.9);
+
+      const predictedPeak = forecast >= dailyThreshold || forecastSurgePeak;
+      const actualPeak = (actual !== undefined && actual >= dailyThreshold) || actualSurgePeak || labeledAndElevated;
 
       let peakDetected: 'caught' | 'missed' | 'false_alarm' | undefined;
       if (actual !== undefined) {
-        if (actualPeak && (predictedPeak || labeledPeak)) {
+        if (actualPeak && predictedPeak) {
           peakDetected = 'caught';
         } else if (actualPeak && !predictedPeak) {
           peakDetected = 'missed';
@@ -254,14 +310,7 @@ export class ForecastAnalyticsService {
         }
       }
 
-      const dayStart = ms;
-      const dayEnd = ms + DAY_MS;
-      const linkedEvent = evRows.find(
-        (ev) =>
-          ev.startAt.getTime() < dayEnd
-          && ev.endAt.getTime() > dayStart
-          && ev.channels.some((c) => channels.includes(c as AppChannelId)),
-      );
+      const linkedEventId = eventPeakDayMap.get(dateStr);
 
       timeline.push({
         date: dateStr,
@@ -274,7 +323,7 @@ export class ForecastAnalyticsService {
         threshold: dailyThreshold,
         isPeak: predictedPeak || actualPeak,
         ...(peakDetected ? { peakDetected } : {}),
-        ...(linkedEvent ? { eventId: linkedEvent.id } : {}),
+        ...(linkedEventId ? { eventId: linkedEventId } : {}),
       });
     }
 
@@ -293,9 +342,10 @@ export class ForecastAnalyticsService {
     context: ReadContext,
     range: { startDate?: string; endDate?: string } = {},
   ) {
+    const historyAnchor = context.demoStep ? new Date('2026-11-01T00:00:00+01:00') : context.asOf;
     const endDate = range.endDate
       ? new Date(`${range.endDate}T23:59:59+01:00`)
-      : new Date(context.asOf.getTime() - HOUR_MS);
+      : new Date(historyAnchor.getTime() - HOUR_MS);
     const startDate = range.startDate
       ? new Date(`${range.startDate}T00:00:00+01:00`)
       : new Date(endDate.getTime() - 30 * DAY_MS);

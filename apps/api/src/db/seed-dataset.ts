@@ -518,27 +518,77 @@ export async function seedMutableLiveState(
     }
 
     const toInsertEvents: Array<typeof schema.events.$inferInsert> = [];
+
+    /**
+     * Keep virtually the entire 2026 Algerian calendar & bank-declared event dataset
+     * (~80+ authentic events across all 12 months and all 5 banks), while:
+     *  1. Skipping 3 vague 20–55 day background seasons (Summer tourism, generic sales)
+     *  2. Trimming overly broad 5–30 day spans to their focused 2–3 day peak operational window
+     *     so Overview calendars, Events calendars, and Forecast charts stay rich yet uncluttered.
+     */
     const CURATED_EVENT_CUTOFF = new Date('2026-01-01T00:00:00+01:00');
+    const EXCLUDED_BACKGROUND_IDS = new Set([
+      'CAL_0084', // 55-day Saison Estivale background
+      'CAL_0091', // 20-day Soldes d'Hiver background
+      'CAL_0092', // 21-day Soldes d'Été background
+    ]);
+
+    const FOCUSED_WINDOW_OVERRIDES: Record<string, { startAt: string; endAt: string; expectedImpact?: schema.EventImpact }> = {
+      // Trim 10–30 day national waves to their peak 2–3 day operational surge window
+      CAL_0019: { startAt: '2026-02-19T08:00:00+01:00', endAt: '2026-02-21T22:00:00+01:00' }, // Ramadan opening surge
+      CAL_0020: { startAt: '2026-03-16T08:00:00+01:00', endAt: '2026-03-18T22:00:00+01:00' }, // Pré-Aïd el-Fitr peak
+      CAL_0022: { startAt: '2026-05-24T08:00:00+01:00', endAt: '2026-05-26T22:00:00+01:00' }, // Pré-Aïd el-Adha peak
+      CAL_0077: { startAt: '2026-07-27T08:00:00+01:00', endAt: '2026-07-29T20:00:00+01:00' }, // Inscriptions Univ peak
+      CAL_0078: { startAt: '2026-09-01T08:00:00+01:00', endAt: '2026-09-03T20:00:00+01:00' }, // Rentrée Scolaire peak
+      CAL_0086: { startAt: '2026-11-02T09:00:00+01:00', endAt: '2026-11-03T21:00:00+01:00', expectedImpact: 'high' }, // SILA 2026 surge inside 7d forecast!
+      CAL_0088: { startAt: '2026-12-22T09:00:00+01:00', endAt: '2026-12-24T20:00:00+01:00' }, // FPA 2026 peak
+      CAL_0094: { startAt: '2026-11-27T09:00:00+01:00', endAt: '2026-11-28T23:00:00+01:00' }, // Black Friday weekend
+      DEC_0014: { startAt: '2026-11-10T08:00:00+01:00', endAt: '2026-11-11T20:00:00+01:00' }, // AADL 3 Wave 1
+      DEC_0043: { startAt: '2026-11-06T09:00:00+01:00', endAt: '2026-11-06T19:00:00+01:00' }, // Pending Bank D campaign
+    };
+
+    /** Cap any generic multi-week event (> 3 days) cleanly to its peak 2-day core window. */
+    function trimOverlongWindow(
+      extId: string,
+      rawStart: Date,
+      rawEnd: Date,
+      mlEventType: string,
+    ): { startAt: Date; endAt: Date } {
+      const override = FOCUSED_WINDOW_OVERRIDES[extId];
+      if (override) {
+        return { startAt: new Date(override.startAt), endAt: new Date(override.endAt) };
+      }
+      const durationDays = (rawEnd.getTime() - rawStart.getTime()) / (24 * HOUR_MS);
+      if (durationDays <= 3.1) {
+        return { startAt: rawStart, endAt: rawEnd };
+      }
+      // For paydays/pensions/long campaigns, focus on the peak 2-day onset window
+      const maxDays = mlEventType.includes('salaires') ? 2 : 2;
+      const startAlgiers = new Date(rawStart.getTime() + HOUR_MS).toISOString().slice(0, 10);
+      const trimmedStart = new Date(`${startAlgiers}T08:00:00+01:00`);
+      const trimmedEnd = new Date(trimmedStart.getTime() + (maxDays - 1) * 24 * HOUR_MS + 12 * HOUR_MS);
+      return { startAt: trimmedStart, endAt: trimmedEnd };
+    }
 
     if (packDir) {
-      // 2a. Curated calendar_events.csv (keep 2026+ high/medium operational events to avoid demo clutter)
+      // 2a. Rich 2026 calendar_events.csv (trimmed to crisp peak windows)
       const calRows = parseCsv(readFileSync(resolve(packDir, 'calendar_events.csv'), 'utf8'));
       for (const row of calRows) {
-        const startAt = new Date(row.start_datetime);
-        const endAt = new Date(row.end_datetime);
-        if (!(endAt > startAt)) continue;
+        const extId = row.event_id.trim();
+        if (EXCLUDED_BACKGROUND_IDS.has(extId)) continue;
+        const rawStart = new Date(row.start_datetime);
+        const rawEnd = new Date(row.end_datetime);
+        if (!(rawEnd > rawStart) || rawEnd < CURATED_EVENT_CUTOFF) continue;
         const mlEventType = row.category.trim();
-        const expectedImpact = mapDatasetImpact(row.expected_impact);
-        // Trim noisy 2025 low/medium rows; keep 2026 operational year & major national milestones
-        if (endAt < CURATED_EVENT_CUTOFF && expectedImpact !== 'high') continue;
-        if (expectedImpact === 'low' && startAt < new Date('2026-10-01T00:00:00+01:00')) continue;
+        const { startAt, endAt } = trimOverlongWindow(extId, rawStart, rawEnd, mlEventType);
+        const expectedImpact = FOCUSED_WINDOW_OVERRIDES[extId]?.expectedImpact ?? mapDatasetImpact(row.expected_impact);
         const confidence = mapCalendarConfidence(row.validation_status);
         const actor = resolveActor(row.responsible_user);
         const createdAt = new Date(Math.min(startAt.getTime() - 14 * 24 * HOUR_MS, referenceTime.getTime()));
 
         toInsertEvents.push({
           isReplay: false,
-          externalId: row.event_id.trim(),
+          externalId: extId,
           sourceType: 'calendar',
           mlEventType,
           scopeRegion: row.scope.trim() || 'national',
@@ -560,21 +610,23 @@ export async function seedMutableLiveState(
         });
       }
 
-      // 2b. Curated declared_events.csv (keep 2026 bank declarations + pending items)
+      // 2b. Full 2026 declared_events.csv across all 5 banks (trimmed to crisp windows)
       const decRows = parseCsv(readFileSync(resolve(packDir, 'declared_events.csv'), 'utf8'));
       for (const row of decRows) {
-        const startAt = new Date(row.start_datetime);
-        const endAt = new Date(row.end_datetime);
+        const extId = row.declared_event_id.trim();
+        const rawStart = new Date(row.start_datetime);
+        const rawEnd = new Date(row.end_datetime);
         const bankId = mapDatasetBank(row.bank_id);
-        if (!(endAt > startAt) || !bankId) continue;
+        if (!(rawEnd > rawStart) || !bankId) continue;
 
         const mlEventType = row.event_type.trim();
-        const expectedImpact = mapDatasetImpact(row.declared_impact);
+        const expectedImpact = FOCUSED_WINDOW_OVERRIDES[extId]?.expectedImpact ?? mapDatasetImpact(row.declared_impact);
         const { visibility, status } = mapDeclaredVisibilityAndStatus(
           row.visibility,
           row.validation_status,
         );
-        if (endAt < CURATED_EVENT_CUTOFF && status !== 'pending_approval') continue;
+        if (rawEnd < CURATED_EVENT_CUTOFF && status !== 'pending_approval') continue;
+        const { startAt, endAt } = trimOverlongWindow(extId, rawStart, rawEnd, mlEventType);
         const actor = resolveActor(row.created_by);
         const rawCreated = row.declared_at ? new Date(row.declared_at) : new Date(startAt.getTime() - 7 * 24 * HOUR_MS);
         const createdAt = new Date(Math.min(rawCreated.getTime(), referenceTime.getTime()));
@@ -583,7 +635,7 @@ export async function seedMutableLiveState(
 
         toInsertEvents.push({
           isReplay: false,
-          externalId: row.declared_event_id.trim(),
+          externalId: extId,
           sourceType: 'declared',
           mlEventType,
           scopeRegion: 'national',
@@ -606,7 +658,7 @@ export async function seedMutableLiveState(
       }
     }
 
-    // 2c. Actionable live demo spotlight events inside the immediate Nov 1-7 +7d horizon
+    // 2c. Actionable live demo spotlight events inside the immediate Nov 1–7 +7d forecast window
     const demoPendingDeclaredAt = new Date('2026-10-31T14:30:00+01:00');
     toInsertEvents.push(
       {
@@ -634,6 +686,29 @@ export async function seedMutableLiveState(
       },
       {
         isReplay: false,
+        externalId: 'DEMO_SONELGAZ_NOV5',
+        sourceType: 'calendar',
+        mlEventType: 'échéance administrative ou financière',
+        scopeRegion: 'national',
+        estimatedLiftPct: 26,
+        title: 'Échéance Paiement Factures Sonelgaz & Télécoms (Nov. 2026)',
+        category: 'other',
+        startAt: new Date('2026-11-05T09:00:00+01:00'),
+        endAt: new Date('2026-11-05T21:00:00+01:00'),
+        channels: ['internet', 'mobile', 'atm'],
+        expectedImpact: 'high',
+        confidence: 'confirmed',
+        visibility: 'global',
+        status: 'approved',
+        bankId: null,
+        description:
+          'National quarterly utility & telecom e-payment billing deadline driving midday Internet, Mobile, and ATM spikes.',
+        createdBy: 'operator@satim.demo',
+        createdAt: new Date('2026-10-20T09:00:00+01:00'),
+        updatedAt: new Date('2026-10-20T09:00:00+01:00'),
+      },
+      {
+        isReplay: false,
         externalId: 'DEMO_BANK_A_PRIVATE',
         sourceType: 'declared',
         mlEventType: 'campagne banque',
@@ -641,8 +716,8 @@ export async function seedMutableLiveState(
         estimatedLiftPct: 18,
         title: 'Internal Mobile Wallet Cashback Campaign — Bank A',
         category: 'other',
-        startAt: new Date('2026-11-06T10:00:00+01:00'),
-        endAt: new Date('2026-11-06T22:00:00+01:00'),
+        startAt: new Date('2026-11-07T10:00:00+01:00'),
+        endAt: new Date('2026-11-07T22:00:00+01:00'),
         channels: ['mobile'],
         expectedImpact: 'medium',
         confidence: 'confirmed',

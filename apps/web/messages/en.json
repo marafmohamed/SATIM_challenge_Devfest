@@ -107,6 +107,8 @@
   },
   "topbar": {
     "languageToggle": "Switch language",
+    "switchToLight": "Switch to light mode",
+    "switchToDark": "Switch to dark mode",
     "languages": {
       "en": "English",
       "fr": "Français"

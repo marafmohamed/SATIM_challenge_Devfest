@@ -15,6 +15,7 @@ import {
   type ForecastPoint,
 } from "@/lib/data";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useChartTheme } from "@/lib/use-chart-theme";
 import { cn } from "@/lib/utils";
 import type { ChartZoomState } from "./chart-card";
 import { EChart } from "./echart";
@@ -72,15 +73,6 @@ interface ForecastChartProps {
   className?: string;
 }
 
-const INK = "#0F172A";
-const SLATE = "#475569";
-const FORECAST_BLUE = "#2563EB";
-const FORECAST_BAND = "rgba(124, 58, 237, 0.11)";
-const UNCERTAINTY_PURPLE = "#7C3AED";
-const SATIM_RED = "#E1251B";
-const SATIM_TINT = "rgba(225, 37, 27, 0.09)";
-const WARN_AMBER = "#D97706";
-const OK_GREEN = "#16A34A";
 const COMPACT_CHART_QUERY = "(max-width: 639px)";
 
 function subscribeToCompactChart(onChange: () => void) {
@@ -152,7 +144,7 @@ export function ForecastChartLegend({
             onHoverSeries?.(null);
             onToggleSeries?.(key);
           }}
-          className="size-3.5 rounded-[3px] border-slate-300 bg-card after:hidden data-checked:border-accent-blue data-checked:bg-accent-blue data-checked:text-white [&_[data-slot=checkbox-indicator]>svg]:size-3"
+          className="size-3.5 rounded-[3px] border-slate-300 bg-card after:hidden data-checked:border-accent-blue data-checked:bg-accent-blue data-checked:text-white dark:border-slate-600 dark:data-checked:border-accent-blue dark:data-checked:bg-accent-blue [&_[data-slot=checkbox-indicator]>svg]:size-3"
         />
         <span className={cn("inline-flex items-center", isHidden && "opacity-45")}>
           {swatch}
@@ -286,7 +278,7 @@ export function EventComparisonLegend({
             onHoverSeries?.(null);
             onToggleSeries?.(key);
           }}
-          className="size-3.5 rounded-[3px] border-slate-300 bg-card after:hidden data-checked:border-accent-blue data-checked:bg-accent-blue data-checked:text-white [&_[data-slot=checkbox-indicator]>svg]:size-3"
+          className="size-3.5 rounded-[3px] border-slate-300 bg-card after:hidden data-checked:border-accent-blue data-checked:bg-accent-blue data-checked:text-white dark:border-slate-600 dark:data-checked:border-accent-blue dark:data-checked:bg-accent-blue [&_[data-slot=checkbox-indicator]>svg]:size-3"
         />
         <span className={cn("inline-flex items-center", isHidden && "opacity-45")}>
           {swatch}
@@ -348,6 +340,7 @@ export function ForecastChart({
   const tChart = useTranslations("common.chart");
   const tEvents = useTranslations("eventsData");
   const format = useFormatter();
+  const chartTheme = useChartTheme();
   const [internalZoomed, setInternalZoomed] = React.useState(false);
   const [internalZoomCommand, setInternalZoomCommand] = React.useState<{
     id: number;
@@ -465,18 +458,69 @@ export function ForecastChart({
       }
     }
 
-    // Event flag pins along the forecast series with smart anti-collision positioning & status contrast
-    const rawEventPoints: Array<{
-      idx: number;
-      point: ForecastPoint;
-      info: { title: string; event: EventItem };
-    }> = [];
+    // Event flag pins along the forecast series:
+    // 1. Deduplicate per eventId (keep the highest-volume point of each event)
+    // 2. Cap & space out inline pins on wide timelines so badges never stack into a wall
+    //    (all events remain readable in hover tooltips).
+    const bestPointByEvent = new Map<
+      string,
+      { idx: number; point: ForecastPoint; info: { title: string; event: EventItem } }
+    >();
     series.forEach((p, idx) => {
-      if (p.eventId) {
-        const info = eventById.get(p.eventId);
-        if (info) rawEventPoints.push({ idx, point: p, info });
+      if (!p.eventId) return;
+      const info = eventById.get(p.eventId);
+      if (!info) return;
+      const current = bestPointByEvent.get(p.eventId);
+      const metric = p.actual ?? p.forecast;
+      const prevMetric = current ? (current.point.actual ?? current.point.forecast) : -1;
+      if (!current || metric > prevMetric) {
+        bestPointByEvent.set(p.eventId, { idx, point: p, info });
       }
     });
+
+    const maxInlinePins = series.length > 60 ? 4 : series.length > 24 ? 5 : 6;
+    const minPinGap = Math.max(2, Math.floor(series.length / (maxInlinePins + 2)));
+    const prioritizedCandidates = Array.from(bestPointByEvent.values()).sort((a, b) => {
+      const aPriority =
+        (a.info.event.status === "pending_approval" ? 3 : 0) +
+        (a.point.isPeak ? 2 : 0) +
+        (a.info.event.expectedImpact === "high" ? 1 : 0);
+      const bPriority =
+        (b.info.event.status === "pending_approval" ? 3 : 0) +
+        (b.point.isPeak ? 2 : 0) +
+        (b.info.event.expectedImpact === "high" ? 1 : 0);
+      if (bPriority !== aPriority) return bPriority - aPriority;
+      return (b.point.actual ?? b.point.forecast) - (a.point.actual ?? a.point.forecast);
+    });
+
+    const selectedEventPoints: typeof prioritizedCandidates = [];
+    for (const candidate of prioritizedCandidates) {
+      if (selectedEventPoints.length >= maxInlinePins) break;
+      const tooClose = selectedEventPoints.some(
+        (chosen) => Math.abs(chosen.idx - candidate.idx) < minPinGap
+      );
+      if (!tooClose) selectedEventPoints.push(candidate);
+    }
+    const rawEventPoints = selectedEventPoints.sort((a, b) => a.idx - b.idx);
+
+    const {
+      ink: INK,
+      slate: SLATE,
+      muted: MUTED,
+      border: BORDER,
+      cardBg: CARD_BG,
+      tooltipBg: TOOLTIP_BG,
+      tooltipBorder: TOOLTIP_BORDER,
+      tooltipShadow: TOOLTIP_SHADOW,
+      tooltipDivider: TOOLTIP_DIVIDER,
+      forecastBlue: FORECAST_BLUE,
+      forecastBand: FORECAST_BAND,
+      uncertaintyPurple: UNCERTAINTY_PURPLE,
+      satimRed: SATIM_RED,
+      satimTint: SATIM_TINT,
+      warnAmber: WARN_AMBER,
+      okGreen: OK_GREEN,
+    } = chartTheme;
 
     const eventMarkPoints: Array<Record<string, unknown>> = rawEventPoints.map(
       ({ idx, point: p, info }, pos) => {
@@ -508,20 +552,20 @@ export function ForecastChart({
             ? SATIM_RED
             : FORECAST_BLUE;
         const labelColor = isPending
-          ? "#92400E"
+          ? chartTheme.eventPendingText
           : isPeakEvent
-            ? "#B51B13"
-            : "#1E40AF";
+            ? chartTheme.eventPeakText
+            : chartTheme.eventDefaultText;
         const labelBg = isPending
-          ? "rgba(255, 251, 235, 0.96)"
+          ? chartTheme.eventPendingBg
           : isPeakEvent
-            ? "rgba(255, 241, 240, 0.96)"
-            : "rgba(239, 246, 255, 0.96)";
+            ? chartTheme.eventPeakBg
+            : chartTheme.eventDefaultBg;
         const labelBorder = isPending
-          ? "rgba(217, 119, 6, 0.45)"
+          ? chartTheme.eventPendingBorder
           : isPeakEvent
-            ? "rgba(225, 37, 27, 0.35)"
-            : "rgba(37, 99, 235, 0.32)";
+            ? chartTheme.eventPeakBorder
+            : chartTheme.eventDefaultBorder;
 
         return {
           name: info.title,
@@ -532,7 +576,7 @@ export function ForecastChart({
           symbolSize: compact ? 11 : 9,
           itemStyle: {
             color: dotColor,
-            borderColor: "#FFFFFF",
+            borderColor: CARD_BG,
             borderWidth: 2,
           },
           label: {
@@ -593,7 +637,7 @@ export function ForecastChart({
           distance: 4,
           formatter: `${tChart("threshold")} · ${format.number(thresholdValue, { notation: "compact" })}`,
           color: SATIM_RED,
-          backgroundColor: "rgba(255,255,255,0.9)",
+          backgroundColor: chartTheme.thresholdPillBg,
           borderRadius: 3,
           padding: [1, 5],
           fontSize: 11,
@@ -854,7 +898,7 @@ export function ForecastChart({
         blur: { itemStyle: { opacity: 0.2 } },
         itemStyle: {
           color: OK_GREEN,
-          borderColor: "#FFFFFF",
+          borderColor: CARD_BG,
           borderWidth: 1.75,
         },
       });
@@ -876,7 +920,7 @@ export function ForecastChart({
         blur: { itemStyle: { opacity: 0.2 } },
         itemStyle: {
           color: WARN_AMBER,
-          borderColor: "#FFFFFF",
+          borderColor: CARD_BG,
           borderWidth: 1.75,
         },
       });
@@ -911,8 +955,8 @@ export function ForecastChart({
       tooltip: {
         trigger: "axis",
         confine: true,
-        backgroundColor: "#FFFFFF",
-        borderColor: "#E2E8F0",
+        backgroundColor: TOOLTIP_BG,
+        borderColor: TOOLTIP_BORDER,
         borderWidth: 1,
         padding: [10, 12],
         textStyle: {
@@ -921,11 +965,13 @@ export function ForecastChart({
           fontFamily: "var(--font-plus-jakarta), sans-serif",
         },
         extraCssText:
-          "box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12); border-radius: 8px;",
+          `box-shadow: ${TOOLTIP_SHADOW}; border-radius: 8px;`,
         axisPointer: {
           type: "line",
           lineStyle: {
-            color: "rgba(15, 23, 42, 0.22)",
+            color: chartTheme.isDark
+              ? "rgba(241, 245, 249, 0.24)"
+              : "rgba(15, 23, 42, 0.22)",
             width: 1,
             type: "dashed",
           },
@@ -940,12 +986,12 @@ export function ForecastChart({
           const rows: string[] = [];
           if (!hideActual && pt.actual !== undefined) {
             rows.push(
-              `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;"><span style="color:#475569;"><span style="display:inline-block;width:8px;height:2px;background:${INK};vertical-align:middle;margin-right:6px;"></span>${tChart("actual")}</span><strong style="font-variant-numeric:tabular-nums;">${format.number(pt.actual)}</strong></div>`
+              `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;"><span style="color:${SLATE};"><span style="display:inline-block;width:8px;height:2px;background:${INK};vertical-align:middle;margin-right:6px;"></span>${tChart("actual")}</span><strong style="font-variant-numeric:tabular-nums;">${format.number(pt.actual)}</strong></div>`
             );
           }
           if (!hidePrimary) {
             rows.push(
-              `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;"><span style="color:#475569;"><span style="display:inline-block;width:8px;height:2px;border-top:2px dashed ${compareWithoutEvent ? SATIM_RED : FORECAST_BLUE};vertical-align:middle;margin-right:6px;"></span>${compareWithoutEvent ? tChart("withEvent") : tChart("forecast")}</span><strong style="font-variant-numeric:tabular-nums;color:${pt.isPeak ? SATIM_RED : FORECAST_BLUE};">${format.number(pt.forecast)}</strong></div>`
+              `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;"><span style="color:${SLATE};"><span style="display:inline-block;width:8px;height:2px;border-top:2px dashed ${compareWithoutEvent ? SATIM_RED : FORECAST_BLUE};vertical-align:middle;margin-right:6px;"></span>${compareWithoutEvent ? tChart("withEvent") : tChart("forecast")}</span><strong style="font-variant-numeric:tabular-nums;color:${pt.isPeak ? SATIM_RED : FORECAST_BLUE};">${format.number(pt.forecast)}</strong></div>`
             );
           }
           if (compareWithoutEvent && !hideWithout && pt.withoutEvent !== undefined) {
@@ -954,7 +1000,7 @@ export function ForecastChart({
               (delta / Math.max(1, pt.withoutEvent)) * 100
             );
             rows.push(
-              `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;"><span style="color:#475569;"><span style="display:inline-block;width:8px;height:2px;border-top:2px dashed ${FORECAST_BLUE};vertical-align:middle;margin-right:6px;"></span>${tChart("withoutEvent")}</span><span style="font-variant-numeric:tabular-nums;">${format.number(pt.withoutEvent)}</span></div>`
+              `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;"><span style="color:${SLATE};"><span style="display:inline-block;width:8px;height:2px;border-top:2px dashed ${FORECAST_BLUE};vertical-align:middle;margin-right:6px;"></span>${tChart("withoutEvent")}</span><span style="font-variant-numeric:tabular-nums;">${format.number(pt.withoutEvent)}</span></div>`
             );
             if (!hidePrimary && delta > 0) {
               rows.push(
@@ -964,12 +1010,12 @@ export function ForecastChart({
           }
           if (showBaseline && !hideBaseline && pt.baseline !== undefined) {
             rows.push(
-              `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;"><span style="color:#475569;"><span style="display:inline-block;width:8px;height:2px;border-top:2px dotted ${WARN_AMBER};vertical-align:middle;margin-right:6px;"></span>${tChart("baseline")}</span><span style="font-variant-numeric:tabular-nums;">${format.number(pt.baseline)}</span></div>`
+              `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;"><span style="color:${SLATE};"><span style="display:inline-block;width:8px;height:2px;border-top:2px dotted ${WARN_AMBER};vertical-align:middle;margin-right:6px;"></span>${tChart("baseline")}</span><span style="font-variant-numeric:tabular-nums;">${format.number(pt.baseline)}</span></div>`
             );
           }
           if (!hidePrimary && !hideUncertainty) {
             rows.push(
-              `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;font-size:11px;color:#64748B;"><span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(124,58,237,0.2);border:1px solid ${UNCERTAINTY_PURPLE};vertical-align:middle;margin-right:6px;"></span>${tChart("uncertainty")}</span><span style="font-variant-numeric:tabular-nums;">${format.number(pt.lowerBound, { notation: "compact" })} – ${format.number(pt.upperBound, { notation: "compact" })}</span></div>`
+              `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;font-size:11px;color:${MUTED};"><span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(124,58,237,0.2);border:1px solid ${UNCERTAINTY_PURPLE};vertical-align:middle;margin-right:6px;"></span>${tChart("uncertainty")}</span><span style="font-variant-numeric:tabular-nums;">${format.number(pt.lowerBound, { notation: "compact" })} – ${format.number(pt.upperBound, { notation: "compact" })}</span></div>`
             );
           }
           const ann = peakAnnotations?.[idx]?.peakDetected;
@@ -991,7 +1037,7 @@ export function ForecastChart({
                   ? SATIM_RED
                   : FORECAST_BLUE;
             rows.push(
-              `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;font-size:11px;font-weight:600;color:${evColor};">${info.title}</div>`
+              `<div style="margin-top:6px;padding-top:6px;border-top:1px solid ${TOOLTIP_DIVIDER};font-size:11px;font-weight:600;color:${evColor};">${info.title}</div>`
             );
           }
 
@@ -1006,21 +1052,21 @@ export function ForecastChart({
         nameLocation: "middle",
         nameGap: 28,
         nameTextStyle: {
-          color: "#64748B",
+          color: MUTED,
           fontSize: 11,
           fontWeight: 500,
         },
         axisLine: {
           show: true,
-          lineStyle: { color: "#E2E8F0", width: 1 },
+          lineStyle: { color: BORDER, width: 1 },
         },
         axisTick: {
           show: true,
           length: 4,
-          lineStyle: { color: "#CBD5E1" },
+          lineStyle: { color: BORDER },
         },
         axisLabel: {
-          color: "#64748B",
+          color: MUTED,
           fontSize: 11,
           margin: 10,
           hideOverlap: true,
@@ -1036,7 +1082,7 @@ export function ForecastChart({
         nameRotate: 90,
         nameGap: 48,
         nameTextStyle: {
-          color: "#64748B",
+          color: MUTED,
           fontSize: 11,
           fontWeight: 500,
         },
@@ -1044,18 +1090,18 @@ export function ForecastChart({
         axisTick: {
           show: true,
           length: 4,
-          lineStyle: { color: "#CBD5E1" },
+          lineStyle: { color: BORDER },
         },
         splitNumber: 4,
         splitLine: {
           lineStyle: {
-            color: "#E2E8F0",
+            color: chartTheme.isDark ? chartTheme.splitLine : "#E2E8F0",
             type: "dotted",
             width: 1,
           },
         },
         axisLabel: {
-          color: "#64748B",
+          color: MUTED,
           fontSize: 11,
           formatter: (val: number) =>
             format.number(val, {
@@ -1081,6 +1127,7 @@ export function ForecastChart({
     tChart,
     format,
     compact,
+    chartTheme,
   ]);
 
   const handleClick = React.useCallback(

@@ -20,6 +20,7 @@ import {
   type WilayaGeoForecast,
 } from "@/lib/data";
 import { EChart } from "@/components/console/echart";
+import { useChartTheme } from "@/lib/use-chart-theme";
 import { CategoryIcon, ChannelIcon } from "@/components/console/icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -61,6 +62,7 @@ export function WilayaDetailPanel({
 }: WilayaDetailPanelProps) {
   const locale = useLocale();
   const format = useFormatter();
+  const chartTheme = useChartTheme();
   const t = useTranslations("pages.forecasts.geo");
   const tCommon = useTranslations("common");
   const tEvents = useTranslations("eventsData");
@@ -118,17 +120,17 @@ export function WilayaDetailPanel({
       tooltip: {
         trigger: "axis",
         confine: true,
-        backgroundColor: "#FFFFFF",
-        borderColor: "#E2E8F0",
+        backgroundColor: chartTheme.tooltipBg,
+        borderColor: chartTheme.tooltipBorder,
         borderWidth: 1,
         padding: [6, 10],
         textStyle: {
-          color: "#0F172A",
+          color: chartTheme.ink,
           fontSize: 11,
           fontFamily: "var(--font-plus-jakarta), sans-serif",
         },
         extraCssText:
-          "box-shadow:0 8px 20px -4px rgba(15,23,42,0.12);border-radius:8px;",
+          `box-shadow:${chartTheme.tooltipShadow};border-radius:8px;`,
         formatter: (params: unknown) => {
           const items = Array.isArray(params) ? params : [];
           const first = items[0] as { dataIndex?: number } | undefined;
@@ -142,7 +144,7 @@ export function WilayaDetailPanel({
               ? t("panel.sparkObserved")
               : t("panel.sparkForecast");
           return `<div style="font-size:11px;">
-            <div style="color:#64748B;margin-bottom:2px;">${timeStr}</div>
+            <div style="color:${chartTheme.muted};margin-bottom:2px;">${timeStr}</div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
               <span>${kind}</span>
               <strong style="font-variant-numeric:tabular-nums;">${format.number(val)}</strong>
@@ -154,10 +156,10 @@ export function WilayaDetailPanel({
         type: "category",
         data: labels,
         boundaryGap: false,
-        axisLine: { lineStyle: { color: "#E2E8F0" } },
+        axisLine: { lineStyle: { color: chartTheme.border } },
         axisTick: { show: false },
         axisLabel: {
-          color: "#64748B",
+          color: chartTheme.muted,
           fontSize: 10,
           interval: Math.max(1, Math.floor(labels.length / 3) - 1),
           hideOverlap: true,
@@ -168,9 +170,9 @@ export function WilayaDetailPanel({
         splitNumber: 3,
         axisLine: { show: false },
         axisTick: { show: false },
-        splitLine: { lineStyle: { color: "#F1F5F9", type: "dashed" } },
+        splitLine: { lineStyle: { color: chartTheme.splitLine, type: "dashed" } },
         axisLabel: {
-          color: "#64748B",
+          color: chartTheme.muted,
           fontSize: 10,
           formatter: (val: number) =>
             format.number(val, {
@@ -196,7 +198,11 @@ export function WilayaDetailPanel({
           data: bandHeight,
           symbol: "none",
           lineStyle: { opacity: 0 },
-          areaStyle: { color: "rgba(37, 99, 235, 0.12)" },
+          areaStyle: {
+            color: chartTheme.isDark
+              ? "rgba(96, 165, 250, 0.16)"
+              : "rgba(37, 99, 235, 0.12)",
+          },
           silent: true,
         },
         {
@@ -205,7 +211,7 @@ export function WilayaDetailPanel({
           data: observedData,
           smooth: 0.25,
           symbol: "none",
-          lineStyle: { color: "#0F172A", width: 2 },
+          lineStyle: { color: chartTheme.ink, width: 2 },
           markLine: {
             silent: true,
             symbol: "none",
@@ -215,7 +221,7 @@ export function WilayaDetailPanel({
                     {
                       yAxis: threshold,
                       lineStyle: {
-                        color: "#E1251B",
+                        color: chartTheme.satimRed,
                         type: "dotted" as const,
                         width: 1.2,
                       },
@@ -228,7 +234,7 @@ export function WilayaDetailPanel({
                     {
                       xAxis: splitIdx,
                       lineStyle: {
-                        color: "#94A3B8",
+                        color: chartTheme.muted,
                         type: "dashed" as const,
                         width: 1,
                       },
@@ -246,14 +252,14 @@ export function WilayaDetailPanel({
           smooth: 0.25,
           symbol: "none",
           lineStyle: {
-            color: wilaya.isPeak ? "#E1251B" : "#2563EB",
+            color: wilaya.isPeak ? chartTheme.satimRed : chartTheme.forecastBlue,
             width: 2,
             type: "dashed",
           },
         },
       ],
     };
-  }, [wilaya, mode, horizon, format, t]);
+  }, [wilaya, mode, horizon, format, t, chartTheme]);
 
   return (
     <aside

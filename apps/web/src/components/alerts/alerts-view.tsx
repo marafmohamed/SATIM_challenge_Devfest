@@ -351,7 +351,7 @@ export function AlertsView() {
     const priorityChipClass = urgent
       ? "border-brand-primary/25 bg-brand-tint text-brand-primary"
       : elevated
-        ? "border-amber-200/80 bg-amber-50 text-status-warn"
+        ? "border-amber-200/80 bg-amber-50 text-status-warn dark:border-amber-400/25 dark:bg-amber-500/12"
         : "border-border bg-surface-subtle text-muted-foreground";
 
     return (

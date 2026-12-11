@@ -17,6 +17,7 @@ import {
   type WilayaGeoForecast,
 } from "@/lib/data";
 import { ChartSkeleton } from "@/components/console/chart-skeleton";
+import { useChartTheme } from "@/lib/use-chart-theme";
 import { cn } from "@/lib/utils";
 
 echarts.use([
@@ -31,7 +32,21 @@ echarts.use([
 const MAP_NAME = "algeria-regional-v2";
 
 /** Richer, clear Mediterranean cartographic sea blue */
-const SEA_BLUE = "#CFE5F5";
+const SEA_BLUE_LIGHT = "#CFE5F5";
+const SEA_BLUE_DARK = "#0E2238";
+
+/** Dark-mode calibrated emerald -> olive -> amber -> coral -> SATIM crimson heatmap ramp */
+const HEATMAP_LOAD_RAMP_DARK = [
+  "#13392D", // low: calm deep mint-emerald
+  "#194B3B", // normal-low: forest emerald
+  "#2F5731", // mild: muted olive green
+  "#585626", // moderate: muted warm yellow
+  "#784D20", // moderate-high: warm amber
+  "#963D24", // elevated: terracotta orange
+  "#B82E26", // high: deep coral
+  "#D92B24", // very high: crimson
+  "#EF3B31", // peak: SATIM red
+];
 
 /** Reference bounds for zoom = 1 (locks zoom scale cleanly to Algeria while rendering neighbor context outside) */
 const ALGERIA_BOUNDING_COORDS: [[number, number], [number, number]] = [
@@ -227,6 +242,10 @@ export default function AlgeriaGeoMap({
   const tCommon = useTranslations("common");
   const tEvents = useTranslations("eventsData");
   const reduceMotion = useReducedMotion();
+  const chartTheme = useChartTheme();
+  const isDark = chartTheme.isDark;
+  const seaBlue = isDark ? SEA_BLUE_DARK : SEA_BLUE_LIGHT;
+  const activeHeatmapRamp = isDark ? HEATMAP_LOAD_RAMP_DARK : HEATMAP_LOAD_RAMP;
 
   const [ready, setReady] = React.useState(false);
   const [hoveredCode, setHoveredCode] = React.useState<string | null>(null);
@@ -385,52 +404,52 @@ export default function AlgeriaGeoMap({
         maximumFractionDigits: 0,
       });
       const deltaColor = w.isPeak
-        ? "#E1251B"
+        ? chartTheme.satimRed
         : w.deltaPct > 0
-          ? "#16A34A"
-          : "#475569";
+          ? chartTheme.okGreen
+          : chartTheme.slate;
       const eventName = w.topEvent
         ? resolveEventTitle(w.topEvent, (k) => tEvents(k))
         : null;
       const peakDot = w.isPeak
-        ? `<span style="display:inline-block;width:7px;height:7px;border-radius:9999px;background:#E1251B;margin-right:5px;"></span>`
+        ? `<span style="display:inline-block;width:7px;height:7px;border-radius:9999px;background:${chartTheme.satimRed};margin-right:5px;"></span>`
         : "";
       const eventRow = eventName
-        ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;font-size:11px;color:#475569;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid ${chartTheme.tooltipDivider};font-size:11px;color:${chartTheme.slate};display:flex;align-items:center;justify-content:space-between;gap:10px;">
              <span>${escapeHtml(t("tooltip.driver"))}</span>
-             <strong style="color:#0F172A;font-weight:600;">${escapeHtml(eventName)}</strong>
+             <strong style="color:${chartTheme.ink};font-weight:600;">${escapeHtml(eventName)}</strong>
            </div>`
         : "";
 
       return `<div style="min-width:192px;max-width:250px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:5px;">
-          <span style="display:inline-flex;align-items:center;font-weight:600;color:#0F172A;font-size:12.5px;">
+          <span style="display:inline-flex;align-items:center;font-weight:600;color:${chartTheme.ink};font-size:12.5px;">
             ${peakDot}${escapeHtml(localizedName)}
           </span>
-          <span style="font-family:var(--font-jetbrains-mono),monospace;font-size:10.5px;color:#64748B;">${escapeHtml(w.code)}</span>
+          <span style="font-family:var(--font-jetbrains-mono),monospace;font-size:10.5px;color:${chartTheme.muted};">${escapeHtml(w.code)}</span>
         </div>
         <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;">
-          <span style="font-size:11px;color:#64748B;">${escapeHtml(mode === "forecast" ? t("tooltip.forecastVolume") : t("tooltip.observedVolume"))}</span>
-          <strong style="font-size:13px;font-weight:700;color:#0F172A;font-variant-numeric:tabular-nums;">${escapeHtml(formattedVol)}</strong>
+          <span style="font-size:11px;color:${chartTheme.muted};">${escapeHtml(mode === "forecast" ? t("tooltip.forecastVolume") : t("tooltip.observedVolume"))}</span>
+          <strong style="font-size:13px;font-weight:700;color:${chartTheme.ink};font-variant-numeric:tabular-nums;">${escapeHtml(formattedVol)}</strong>
         </div>
         <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:2px;">
-          <span style="font-size:11px;color:#64748B;">${escapeHtml(t("tooltip.vsBaseline"))}</span>
+          <span style="font-size:11px;color:${chartTheme.muted};">${escapeHtml(t("tooltip.vsBaseline"))}</span>
           <strong style="font-size:11.5px;font-weight:600;color:${deltaColor};font-variant-numeric:tabular-nums;">${escapeHtml(deltaStr)}</strong>
         </div>
         ${eventRow}
       </div>`;
     };
 
-    // Perceptual green -> yellow -> orange -> red load score (0..1)
+    // Perceptual green -> yellow -> orange -> red load score (0..1), driven primarily by surge vs baseline
     const loadIntensityScore = (w: WilayaGeoForecast) => {
       const safeMin = Math.max(1, minVol);
       const safeMax = Math.max(safeMin + 1, maxVol);
       const safeVol = Math.max(safeMin, w.volume);
       const volRatio = Math.log(safeVol / safeMin) / Math.log(safeMax / safeMin);
-      const surgeRatio = Math.max(0, Math.min(1, (w.deltaPct + 4) / 44));
-      const blended = volRatio * 0.58 + surgeRatio * 0.42;
+      const surgeRatio = Math.max(0, Math.min(1, (w.deltaPct + 2) / 28));
+      const blended = surgeRatio * 0.78 + volRatio * 0.22;
       if (w.isPeak) return Math.max(0.84, Math.min(1, blended + 0.14));
-      return Math.max(0, Math.min(0.76, blended * 0.92));
+      return Math.max(0, Math.min(0.72, blended * 0.92));
     };
 
     const volumeScore = (vol: number) => {
@@ -451,8 +470,8 @@ export default function AlgeriaGeoMap({
       name,
       silent: true,
       itemStyle: {
-        areaColor: "#ECEFF3",
-        borderColor: "#CBD5E1",
+        areaColor: isDark ? "#131D30" : "#ECEFF3",
+        borderColor: isDark ? "#24344D" : "#CBD5E1",
         borderWidth: 0.85,
       },
       emphasis: {
@@ -471,59 +490,89 @@ export default function AlgeriaGeoMap({
       if (viewMode === "heatmap") {
         const score = loadIntensityScore(w);
         const fillColor = isMuted
-          ? "#F1F5F9"
-          : interpolateRamp(score, HEATMAP_LOAD_RAMP);
+          ? isDark
+            ? "#162135"
+            : "#F1F5F9"
+          : interpolateRamp(score, activeHeatmapRamp);
 
         return {
           name: w.code,
           itemStyle: {
             areaColor: fillColor,
             borderColor: isSelected
-              ? "#0F172A"
+              ? isDark
+                ? "#F8FAFC"
+                : "#0F172A"
               : isMuted
-                ? "#CBD5E1"
-                : "#64748B",
+                ? isDark
+                  ? "#273752"
+                  : "#CBD5E1"
+                : isDark
+                  ? "#3D5170"
+                  : "#64748B",
             borderWidth: isSelected ? 2.2 : isMuted ? 0.75 : 0.95,
           },
           emphasis: {
             itemStyle: {
               areaColor: isDimmedByFilter
-                ? "#E2E8F0"
-                : interpolateRamp(Math.min(1, score + 0.1), HEATMAP_LOAD_RAMP),
-              borderColor: "#0F172A",
+                ? isDark
+                  ? "#1D2C46"
+                  : "#E2E8F0"
+                : interpolateRamp(Math.min(1, score + 0.1), activeHeatmapRamp),
+              borderColor: isDark ? "#F8FAFC" : "#0F172A",
               borderWidth: 1.6,
               shadowBlur: 10,
-              shadowColor: "rgba(15, 23, 42, 0.16)",
+              shadowColor: isDark
+                ? "rgba(0, 0, 0, 0.45)"
+                : "rgba(15, 23, 42, 0.16)",
             },
             label: { show: false },
           },
         };
       }
 
-      // Bubble mode: crisp pure-white Algeria landmass; soft focus tint on selected wilaya
+      // Bubble mode: crisp pure-white (light) or deep slate-navy (dark) Algeria landmass
       return {
         name: w.code,
         itemStyle: {
           areaColor: isSelected
             ? w.isPeak
-              ? "#FFF1F0"
-              : "#EFF6FF"
+              ? isDark
+                ? "rgba(239, 59, 49, 0.2)"
+                : "#FFF1F0"
+              : isDark
+                ? "rgba(96, 165, 250, 0.2)"
+                : "#EFF6FF"
             : isMuted
-              ? "#F8FAFC"
-              : "#FFFFFF",
+              ? isDark
+                ? "#111B2D"
+                : "#F8FAFC"
+              : isDark
+                ? "#17243A"
+                : "#FFFFFF",
           borderColor: isSelected
             ? w.isPeak
-              ? "#E1251B"
-              : "#2563EB"
+              ? chartTheme.satimRed
+              : chartTheme.forecastBlue
             : isMuted
-              ? "#CBD5E1"
-              : "#94A3B8",
+              ? isDark
+                ? "#24344D"
+                : "#CBD5E1"
+              : isDark
+                ? "#334766"
+                : "#94A3B8",
           borderWidth: isSelected ? 2 : 0.9,
         },
         emphasis: {
           itemStyle: {
-            areaColor: isSelected ? "#FEE2E2" : "#F1F5F9",
-            borderColor: "#334155",
+            areaColor: isSelected
+              ? isDark
+                ? "rgba(239, 59, 49, 0.28)"
+                : "#FEE2E2"
+              : isDark
+                ? "#1E2E4A"
+                : "#F1F5F9",
+            borderColor: isDark ? "#CBD5E1" : "#334155",
             borderWidth: 1.3,
           },
           label: { show: false },
@@ -592,7 +641,7 @@ export default function AlgeriaGeoMap({
         label: {
           show: true,
           formatter: t("mediterranean"),
-          color: "#4B799B",
+          color: isDark ? "#5E8CB0" : "#4B799B",
           fontSize: 11.5,
           fontStyle: "italic",
           fontWeight: 500,
@@ -634,7 +683,9 @@ export default function AlgeriaGeoMap({
           const score = loadIntensityScore(w);
           const color =
             hasSelection && !isSelected
-              ? "#CBD5E1"
+              ? isDark
+                ? "#334155"
+                : "#CBD5E1"
               : interpolateRamp(score, BUBBLE_LOAD_RAMP);
           return {
             name: w.code,
@@ -644,7 +695,13 @@ export default function AlgeriaGeoMap({
             itemStyle: {
               color,
               opacity: isDimmed ? 0.18 : w.isPeak ? 0.96 : 0.9,
-              borderColor: isSelected ? "#0F172A" : "#FFFFFF",
+              borderColor: isSelected
+                ? isDark
+                  ? "#F8FAFC"
+                  : "#0F172A"
+                : isDark
+                  ? "#0F182B"
+                  : "#FFFFFF",
               borderWidth: isSelected ? 2.2 : 1.35,
               shadowBlur: isSelected ? 10 : w.isPeak && !isDimmed ? 6 : 2,
               shadowColor: "rgba(15, 23, 42, 0.14)",
@@ -715,8 +772,8 @@ export default function AlgeriaGeoMap({
                 ? bubbleSize(selectedWilaya.volume, selectedWilaya.isPeak) + 10
                 : 18,
             itemStyle: {
-              color: "rgba(15, 23, 42, 0.06)",
-              borderColor: "#0F172A",
+              color: isDark ? "rgba(248, 250, 252, 0.1)" : "rgba(15, 23, 42, 0.06)",
+              borderColor: isDark ? "#F8FAFC" : "#0F172A",
               borderWidth: 2,
             },
           },
@@ -757,16 +814,26 @@ export default function AlgeriaGeoMap({
             padding: [6, 12],
             backgroundColor: "transparent",
             color: isSelected
-              ? "#0F172A"
+              ? isDark
+                ? "#FFFFFF"
+                : "#0F172A"
               : isMutedLabel
-                ? "rgba(71, 85, 105, 0.45)"
+                ? isDark
+                  ? "rgba(148, 163, 184, 0.4)"
+                  : "rgba(71, 85, 105, 0.45)"
                 : w.isPeak
-                  ? "#7F1D1D"
-                  : "#1E293B",
+                  ? isDark
+                    ? "#FECACA"
+                    : "#7F1D1D"
+                  : isDark
+                    ? "#E2E8F0"
+                    : "#1E293B",
             fontSize: isSelected ? 11.5 : zoomTier === "far" ? 10 : 10.5,
             fontWeight: isSelected || w.isPeak ? 700 : 600,
             fontFamily: "var(--font-plus-jakarta), sans-serif",
-            textBorderColor: "rgba(255, 255, 255, 0.94)",
+            textBorderColor: isDark
+              ? "rgba(10, 17, 31, 0.9)"
+              : "rgba(255, 255, 255, 0.94)",
             textBorderWidth: 2.8,
             textBorderType: "solid",
           },
@@ -775,7 +842,7 @@ export default function AlgeriaGeoMap({
     });
 
     return {
-      backgroundColor: SEA_BLUE,
+      backgroundColor: seaBlue,
       animation: !reduceMotion,
       animationDuration: 280,
       animationDurationUpdate: 300,
@@ -785,17 +852,17 @@ export default function AlgeriaGeoMap({
         renderMode: "html",
         appendTo: "body",
         confine: true,
-        backgroundColor: "#FFFFFF",
-        borderColor: "#E2E8F0",
+        backgroundColor: chartTheme.tooltipBg,
+        borderColor: chartTheme.tooltipBorder,
         borderWidth: 1,
         padding: [10, 12],
         textStyle: {
-          color: "#0F172A",
+          color: chartTheme.ink,
           fontSize: 12,
           fontFamily: "var(--font-plus-jakarta), sans-serif",
         },
         extraCssText:
-          "box-shadow:0 10px 25px -5px rgba(15,23,42,0.12);border-radius:8px;pointer-events:none;",
+          `box-shadow:${chartTheme.tooltipShadow};border-radius:8px;pointer-events:none;`,
         formatter: (params: unknown) => {
           const p = params as { name?: string; data?: { code?: string } };
           return formatTooltip(p.data?.code ?? p.name);
@@ -817,8 +884,8 @@ export default function AlgeriaGeoMap({
           label: { show: false },
         },
         itemStyle: {
-          areaColor: "#ECEFF3",
-          borderColor: "#CBD5E1",
+          areaColor: isDark ? "#131D30" : "#ECEFF3",
+          borderColor: isDark ? "#24344D" : "#CBD5E1",
           borderWidth: 0.85,
         },
         regions: [...contextRegions, ...wilayaRegions],
@@ -840,6 +907,10 @@ export default function AlgeriaGeoMap({
     t,
     tEvents,
     reduceMotion,
+    chartTheme,
+    isDark,
+    seaBlue,
+    activeHeatmapRamp,
   ]);
 
   // Apply option updates cleanly
@@ -927,7 +998,7 @@ export default function AlgeriaGeoMap({
     lctx.clip();
 
     // Sea background fallback
-    lctx.fillStyle = SEA_BLUE;
+    lctx.fillStyle = seaBlue;
     lctx.fillRect(0, 0, targetPx, targetPx);
 
     lctx.imageSmoothingEnabled = true;
@@ -951,7 +1022,7 @@ export default function AlgeriaGeoMap({
     const mid = targetPx / 2;
     const arm = 6 * dpr;
     const gap = 2 * dpr;
-    lctx.strokeStyle = "rgba(15, 23, 42, 0.42)";
+    lctx.strokeStyle = isDark ? "rgba(241, 245, 249, 0.55)" : "rgba(15, 23, 42, 0.42)";
     lctx.lineWidth = Math.max(1, dpr);
     lctx.beginPath();
     lctx.moveTo(mid - arm, mid);
@@ -965,7 +1036,7 @@ export default function AlgeriaGeoMap({
     lctx.stroke();
 
     lctx.restore();
-  }, []);
+  }, [isDark, seaBlue]);
 
   const rafRef = React.useRef<number | null>(null);
   const handlePointerMove = React.useCallback(
@@ -999,7 +1070,7 @@ export default function AlgeriaGeoMap({
   return (
     <div
       ref={wrapperRef}
-      style={{ height: `${height}px`, backgroundColor: SEA_BLUE }}
+      style={{ height: `${height}px`, backgroundColor: seaBlue }}
       aria-busy={!ready}
       aria-label={t("mapAriaLabel")}
       onPointerMove={handlePointerMove}
@@ -1027,10 +1098,10 @@ export default function AlgeriaGeoMap({
           style={{
             width: `${LENS_SIZE}px`,
             height: `${LENS_SIZE}px`,
-            backgroundColor: SEA_BLUE,
+            backgroundColor: seaBlue,
             transform: `translate3d(${Math.round(lensPos.x - LENS_RADIUS)}px, ${Math.round(lensPos.y - LENS_RADIUS)}px, 0)`,
           }}
-          className="pointer-events-none absolute top-0 left-0 z-20 overflow-hidden rounded-full border-2 border-foreground/75 shadow-[0_14px_34px_-6px_rgba(15,23,42,0.34)] ring-4 ring-white/80"
+          className="pointer-events-none absolute top-0 left-0 z-20 overflow-hidden rounded-full border-2 border-foreground/75 shadow-[0_14px_34px_-6px_rgba(15,23,42,0.34)] ring-4 ring-white/80 dark:ring-slate-900/80"
         >
           <canvas
             ref={lensCanvasRef}

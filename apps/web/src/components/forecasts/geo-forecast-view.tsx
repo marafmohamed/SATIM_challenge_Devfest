@@ -46,6 +46,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { WilayaDetailPanel } from "@/components/forecasts/wilaya-detail-panel";
 import { WilayaComparePanel } from "@/components/forecasts/wilaya-compare-panel";
 import type { MapCameraCommand } from "@/components/forecasts/algeria-geo-map";
+import { useChartTheme } from "@/lib/use-chart-theme";
 import { cn } from "@/lib/utils";
 
 const AlgeriaGeoMap = dynamic(
@@ -129,6 +130,7 @@ export function GeoForecastView({
 }: GeoForecastViewProps) {
   const locale = useLocale();
   const format = useFormatter();
+  const chartTheme = useChartTheme();
   const t = useTranslations("pages.forecasts.geo");
   const tForecasts = useTranslations("pages.forecasts");
   const tCommon = useTranslations("common");
@@ -446,8 +448,9 @@ export function GeoForecastView({
               aria-hidden="true"
               className="h-2 w-28 rounded-full border border-border/60"
               style={{
-                background:
-                  "linear-gradient(90deg, #DCFCE7 0%, #FEF9C3 36%, #FED7AA 64%, #F87171 84%, #E1251B 100%)",
+                background: chartTheme.isDark
+                  ? "linear-gradient(90deg, #13392D 0%, #585626 36%, #963D24 64%, #D92B24 84%, #EF3B31 100%)"
+                  : "linear-gradient(90deg, #DCFCE7 0%, #FEF9C3 36%, #FED7AA 64%, #F87171 84%, #E1251B 100%)",
               }}
             />
             <span className="font-mono text-[10.5px] font-medium text-foreground tabular-nums">
