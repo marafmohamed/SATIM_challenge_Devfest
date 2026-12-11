@@ -57,8 +57,13 @@ do not expose it as a bank-facing view.
 
 The [hourly training guide](docs/hourly-training.md) covers the target, column
 treatment, feature versions, reproducible commands and validation protocol.
+See the [selected forecast results](docs/selected-forecast-models.md) and the
+[frozen release and API handoff](docs/frozen-forecast-api.md) for inference and
+integration tests.
 
 ## AI tools used during development
 
-- Claude Code (Anthropic), OpenAI Codex, GitHub Copilot and OpenCode (fill in the models used), sharing the instructions in [AGENTS.md](AGENTS.md) and the skills listed in
-  [.agents/skills/README.md](.agents/skills/README.md).
+- Claude Code (Anthropic) and OpenAI Codex assisted with forecasting experiments,
+  implementation, testing, and documentation.
+- Repository instructions are shared across Claude Code, Codex, GitHub Copilot,
+  and OpenCode. [Agent instructions](AGENTS.md) · [Project skills](.agents/skills/README.md)

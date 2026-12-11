@@ -10,7 +10,7 @@ import pandas as pd
 
 from ar_event_features import CHANNELS, PHASES, event_notice, narrow_salary_notice, read_event_tables
 from compare_hourly_leads import LABEL, MAX_LEAD, WEEKLY, build_lead_rows, pair_hours
-from prepare_hourly import HOUR, OUTPUT, ROOT, make_series_table
+from prepare_hourly import HOUR, OUTPUT, PEAK_MEAN_MULTIPLIER, ROOT, make_series_table
 
 
 OCTOBER = pd.Timestamp("2026-10-01T00:00:00+01:00")
@@ -113,7 +113,8 @@ def salary_comparison(directory, data_dir, bank, issued_at, cutoff, forecast, hi
     tables = read_event_tables(data_dir)
     masks, event_ids = event_notice(tables, pd.DatetimeIndex([issued_at]), [bank])
     titles = tables["calendar_events"].set_index("event_id").title.to_dict()
-    thresholds = history.loc[history.hour_start.lt(cutoff)].groupby("channel")[LABEL].quantile(.95)
+    historical_means = history.loc[history.hour_start.lt(cutoff)].groupby("channel")[LABEL].mean()
+    thresholds = PEAK_MEAN_MULTIPLIER * historical_means
     comparison = forecast.loc[forecast.method.eq("log_volume_ar") & forecast.lead_hour.eq(1) &
                               forecast.channel.isin(CHANNELS)]
     comparisons = []

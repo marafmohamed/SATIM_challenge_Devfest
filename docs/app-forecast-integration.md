@@ -7,6 +7,9 @@ and their evidence are in `docs/selected-forecast-models.md`,
 
 ## The bundle
 
+For the pinned release and the HTTP request and response contract, see
+[Using the frozen forecast models through an API](frozen-forecast-api.md).
+
 `scripts/export_app_bundle.py` writes `output/hourly-model/app-bundle/`. The
 folder is not committed: it is built from the dataset. To rebuild it, run
 these in order:
@@ -20,7 +23,7 @@ these in order:
 
 | File | Content | Size |
 |---|---|---|
-| `forecast_models.json` | Per bank and channel: launch date, P95/P90, plain and holiday-filtered AR parameters, error ranges | 25 series |
+| `forecast_models.json` | Per bank and channel: launch date, historical hourly mean and peak threshold, plain and holiday-filtered AR parameters, error ranges | 25 series |
 | `event_effects.json` | Effect entries and lookup rules | 1,050 entries (863 bank, 187 pooled) |
 | `weekly_curves.csv` | Weekly LightGBM 168-hour curves issued 2026-11-01T00:00+01:00 | 4,200 rows |
 | `golden_cases.json` | Worked 24-hour forecasts the TypeScript port must reproduce | 4 cases |
@@ -133,12 +136,17 @@ estimate, not a guarantee (hard rule 6).
 
 ## Alerts
 
-- **Expected volume peak:** `adjusted >= p95` for that series.
+- **Expected volume peak** when the hourly forecast is strictly greater than
+  `peak_threshold_tx_per_hour` for that series. Use the adjusted forecast where
+  an event effect applies and the weekly LightGBM forecast for later hours.
+- **Reference volume** is the arithmetic mean of all observed hourly counts
+  before the bundle's fit cutoff, calculated separately per bank and channel.
+  Genuine zeros are included and missing measurements are excluded. The
+  exported threshold equals `1.30 * historical_mean_tx_per_hour`. A forecast
+  exactly equal to the threshold is quiet. [October evaluation](relative-peak-evaluation.md#historical-mean-plus-30)
 - **Wording:** always "expected volume peak". Never use "overload" or
   "saturation" unless a bank's summed channel forecasts are compared with
   `capacity_tx_per_hour` from `banks.csv` (hard rule 1).
-- **Thresholds:** `p95` and `p90` are computed from all observed counts
-  before November 2026.
 - **No automation:** alerts inform people. They never trigger an operational
   action (hard rule 6).
 
@@ -180,11 +188,12 @@ with 24 leads. Each case lists:
 
 - the 168 hours of history;
 - the applying events;
-- per lead: `baseline`, `log_effect`, `adjusted`, and `effect_from` (event,
-  phase, entry scope, effect horizon).
+- the case's `peak_threshold_tx_per_hour`;
+- per lead: `baseline`, `log_effect`, `adjusted`, `baseline_peak`,
+  `adjusted_peak`, and `effect_from` (event, phase, entry scope, effect horizon).
 
 A backend unit test should reproduce `baseline` and `adjusted` to a relative
-tolerance of 1e-9 from the history and the bundle alone.
+tolerance of 1e-9 and match both peak flags exactly from the history and bundle.
 
 | Case | What it checks |
 |---|---|
@@ -194,9 +203,9 @@ tolerance of 1e-9 from the history and the bundle alone.
 | BNK_03 MOBILE + DEMO_DECLARED | Synthetic approved "mise en service d'un service numérique", 12:00–20:00, known since 31 Oct 12:00: pooled +0.618 at onset, +0.588 for hours 2–6, +0.024 later |
 
 The last case is the live journey the brief asks for. The bank declares an
-event, it is validated, and the forecast updates. BNK_03 MOBILE then has
-9 hours at or above its P95 of 7,677 instead of 1. The six launch hours run
-30–71% above the threshold.
+event, it is validated, and the forecast updates. At the event's opening hour
+the forecast goes from about 5,819 to 10,792 requests. BNK_03 MOBILE has a peak
+threshold of 4,632.52 and 14 qualifying hours before and after the adjustment.
 
 Only events in the first 24 hours after the issue time move the forecast. A
 demo declaration must therefore start on 1 November 2026.

@@ -1,4 +1,4 @@
-"""Replay the October models with a time-of-week definition of volume peaks."""
+"""Replay the October models under historical mean, P95 and time-of-week peak rules."""
 
 import argparse
 import json
@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from compare_hourly_leads import LABEL, MAX_LEAD, build_lead_rows
-from prepare_hourly import HOUR, HISTORY_END, OUTPUT, ROOT, TEST
+from prepare_hourly import HOUR, HISTORY_END, OUTPUT, PEAK_MEAN_MULTIPLIER, ROOT, TEST
 from selected_forecasters import predict_log_ar
 
 
@@ -34,7 +34,9 @@ def replay_series(series, channel_model, booster, manifest):
     if hours[-1] != HISTORY_END - HOUR or not (hours[1:] - hours[:-1] == HOUR).all():
         raise ValueError("Expected continuous series through October 31.")
     counts = series[LABEL].to_numpy(float)
-    positions = np.arange(hours.searchsorted(TEST), len(hours))
+    cutoff = hours.searchsorted(TEST)
+    history = counts[:cutoff]
+    positions = np.arange(cutoff, len(hours))
     leads = np.tile(LEADS, len(positions))
     issues = np.repeat(positions, len(LEADS))
     keep = issues + leads - 1 < len(hours)
@@ -51,7 +53,8 @@ def replay_series(series, channel_model, booster, manifest):
         bank_id=inputs.bank_id, channel=inputs.channel, issue_hour=hours.take(issues),
         target_hour=hours.take(targets), lead_hour=leads, actual=counts[targets],
         typical=typical_volume(counts, issues, targets),
-        p95=np.nanquantile(counts[:positions[0]], .95),
+        p95=np.nanquantile(history, .95),
+        mean_peak_threshold=PEAK_MEAN_MULTIPLIER * np.nanmean(history),
         log_ar=ar[issues - positions[0], leads - 1],
         weekly_lightgbm=booster.predict(inputs[manifest["weekly_predictors"]], num_threads=4),
         same_hour_last_week=counts[targets - 168],
@@ -62,9 +65,11 @@ def score(rows, bank, lead):
     eligible = rows.actual.notna() & rows.typical.gt(0) & rows.same_hour_last_week.notna()
     matched = rows.loc[eligible]
     results = []
-    for rule in ("relative_25pct", "historical_p95"):
-        threshold = 1.25 * matched.typical if rule == "relative_25pct" else matched.p95
-        compare = pd.Series.ge if rule == "relative_25pct" else pd.Series.gt
+    for rule, threshold, compare in (
+        ("relative_25pct", 1.25 * matched.typical, pd.Series.ge),
+        ("historical_p95", matched.p95, pd.Series.gt),
+        ("historical_mean_30pct", matched.mean_peak_threshold, pd.Series.gt),
+    ):
         actual = compare(matched.actual, threshold)
         for model in MODELS:
             announced = compare(matched[model], threshold)

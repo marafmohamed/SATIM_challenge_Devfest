@@ -1,4 +1,35 @@
-# Volume peaks relative to a typical hour
+# Hourly volume peak evaluation
+
+## Historical mean plus 30%
+
+The app threshold is **1.30 × the arithmetic mean of all observed hourly
+transaction counts for one bank and channel**. Use all available hours before
+the reference cutoff, including genuine zeros, and exclude missing counts.
+An observed peak and a forecast alert each require a strict exceedance. The
+October replay freezes each reference mean before October 1.
+
+| Target hour lead | Model | Matched hours | Observed peaks | Caught | False alerts | Recall | Precision |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | Log-volume AR | 15,536 | 7,392 | 7,134 | 318 | 96.51% | 95.73% |
+| 24 | Log-volume AR | 15,049 | 7,105 | 6,835 | 346 | 96.20% | 95.18% |
+| 168 | Shared LightGBM | 12,009 | 5,635 | 5,471 | 473 | 97.09% | 92.04% |
+
+These are individual target-hour alerts from the saved baseline forecasts on
+the same eligible rows as the earlier relative and P95 comparisons. Lead 24
+and lead 168 measure the target hour at that lead. Count errors for the window
+totals are documented in the [selected forecast model results](selected-forecast-models.md).
+The [full confusion table](../output/hourly-model/relative-peak-evaluation/october_confusion.csv)
+identifies the mean-based rule as `historical_mean_30pct` and includes the
+weekly reference forecast and breakdowns by bank.
+
+A separate retrospective check applied the same rule to the existing
+[event-effect replay](event-effects.md) for May–October. Each month used only
+counts before that month to compute bank/channel means. Across 109,976 matched
+hours per lead, the event adjustment moved next-hour recall from 96.64% to
+96.90% and precision from 96.74% to 96.55%. At lead 24, recall moved from
+95.36% to 95.88% and precision from 95.22% to 94.79%.
+
+## Relative to a typical weekday and hour
 
 An observed peak is a count **at least 25% above the typical volume for that bank, channel, weekday and hour**. Typical volume is the median of up to eight prior weekly observations for that slot, using only completed buckets available at forecast issuance. A scored hour requires at least three such observations, a positive median, an observed target and the same-hour-last-week reference. For the fixed-rule trial, the forecast triggers at the same threshold used to classify the observation.
 

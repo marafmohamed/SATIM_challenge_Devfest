@@ -49,7 +49,7 @@ The event replay exports salary adjustments fitted using rolling forecast errors
 .\.venv\Scripts\python.exe scripts/selected_forecasters.py predict --bank BNK_03 --issued-at 2026-10-20T10:00:00+01:00 --salary-notice
 ```
 
-The comparison CSV contains the plain and adjusted counts, their difference, the eligible salary windows known at issuance, and each forecast's alert flag under the same bank/channel threshold. The threshold is the 95th percentile of the pre-October observed hourly count. The standard forecast CSVs continue to carry the original point estimates. The salary comparison is limited to the next-hour ATM and mobile forecasts.
+The comparison CSV contains the plain and adjusted counts, their difference, the eligible salary windows known at issuance, and each forecast's alert flag under the same bank/channel threshold. The threshold is 1.30 times the mean of all observed pre-October hourly counts for that bank and channel. The salary comparison is limited to the next-hour ATM and mobile forecasts.
 
 For the October example above, the ATM forecast rises from **18,353 to 19,932 requests**, against **23,262 observed**. The forecasts are above the threshold in both cases. October is a historical replay. November can be forecast at the first available issue time, and its accuracy requires the jury's actual counts.
 

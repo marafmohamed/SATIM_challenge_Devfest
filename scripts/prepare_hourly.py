@@ -18,6 +18,7 @@ VALIDATION = pd.Timestamp("2026-09-01T00:00:00+01:00")
 TEST = pd.Timestamp("2026-10-01T00:00:00+01:00")
 HISTORY_START = pd.Timestamp("2025-01-01T00:00:00+01:00")
 HISTORY_END = pd.Timestamp("2026-11-01T00:00:00+01:00")
+PEAK_MEAN_MULTIPLIER = 1.30
 
 
 def slug(value):

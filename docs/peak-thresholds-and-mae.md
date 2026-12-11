@@ -2,6 +2,12 @@
 
 DevFest Algiers 2026 · SATIM Transaction Forecast · 11 December 2026
 
+The chosen app rule is **strictly above 1.30 times the mean of all earlier
+observed hours for that bank and channel**. See the [mean-based October
+replay](relative-peak-evaluation.md#historical-mean-plus-30) and the
+[app forecast contract](app-forecast-integration.md#alerts). The percentile
+tables on this page document the earlier experiments.
+
 The October replay found two different uses for P90. As the definition of a high-volume hour, it gave the next-hour log-volume seasonal AR **78.22% recall and 78.84% precision** with a fixed cutoff. As the forecast cutoff for warning about an actual **P95** peak, it gave **94.06% recall and 41.03% precision**. Both results used the same count forecasts. To lower the count error, the most promising first test is a small correction for predictable rises and falls on the busiest ATM and mobile series.
 
 ## Data and current count forecasts
