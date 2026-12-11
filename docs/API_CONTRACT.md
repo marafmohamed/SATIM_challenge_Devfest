@@ -39,15 +39,17 @@ Seeded demo accounts:
 The two Overview pages and their badges continue using frontend mocks until the project owner requests the live-data switch.
 
 ## 2. Forecasts & Metrics
-All endpoints automatically enforce tenant isolation (`bankId` filter for `BANK_ADMIN` / `BANK_USER`; optional `bankId` filter for `OPERATOR`).
+All endpoints automatically enforce tenant isolation (`bankId` filter for `BANK_ADMIN` / `BANK_USER`; optional `bankId` / `bankIds` filter for `OPERATOR`). Cross-tenant bank requests return `403`.
 
 | Method | Endpoint | Query / Body | Response Shape |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/forecasts` | `horizon` defaults to `24h`. Optional `channel` and `bankId`. | `{ horizon, asOf, forecastStart, availability, runIds, thresholdValue, series, summary }` with hourly forecast, actual, and peak markers. Single-series ranges come from persisted points. |
-| `GET` | `/api/forecasts` | Provide both `runId` and offset-bearing `focus`, plus optional `horizon`. | `{ runId, bankId, channel, issuedAt, horizon, series, focusPoint }`. Hidden or missing runs and buckets return 404. A conflicting channel returns 400. |
-| `GET` | `/api/forecasts/event-impact` | `eventId`, optional `channel` and `bankId`. | `{ eventId, items, largestIncrease, liftInterval }`. Items contain paired hourly forecasts, run and event version, signed difference, and percent lift when the baseline is positive. Hidden events and shared-only projections return 404. |
-| `GET` | `/api/forecasts/metrics` | `?bankId=` | Planned held-out model quality and baseline comparison. |
-| `POST` | `/api/forecasts/recalculate` | `{ reason?: string }` | Planned ML adapter and refresh execution. Event decisions already persist refresh requests transactionally. |
+| `GET` | `/api/forecasts` | `horizon` (`1h\|24h\|7d`), optional multi-select `channels=internet,mobile` (or `channel`), `bankIds=bank_a,bank_b` (or `bankId`), `demoStep`. | `{ horizon, asOf, nowIso, forecastStart, availability, runIds, thresholdValue, series, channelMix, summary }` with hourly forecast, actual, aggregate 80% bounds, effective threshold, peak markers, and 5-channel `channelMix`. |
+| `GET` | `/api/forecasts` | Provide both `runId` and offset-bearing `focus`, plus optional `horizon`. | `{ runId, bankId, channel, issuedAt, horizon, series, focusPoint }`. Hidden or missing runs and buckets return 404. |
+| `GET` | `/api/forecasts/timeline` | `from`, `to` (YYYY-MM-DD or ISO), `channels`, `bankIds`, `demoStep`. | `{ asOf, items: DailyTimelinePoint[] }` combining real `hourly_volumes`, saved forecasts, same-weekday-last-week `baseline`, `historical_peak_labels` (`caught\|missed\|false_alarm`), and linked events. |
+| `GET` | `/api/forecasts/metrics` | `startDate`, `endDate`, `channels`, `bankIds`, `demoStep`. | `{ modelName, baselineName, mape, baselineMape, improvementFactor, peaksCaught, peaksTotal, peakDetectionRate, falseAlarms, falseAlarmRate, lastEvaluatedAt, byHorizon, testSeries }`. |
+| `GET` | `/api/forecasts/event-impact` | `eventId`, optional `channel`, `bankIds`, `demoStep`. | `{ eventId, items, largestIncrease, liftInterval, isHypothetical, primaryChannel, selectedChannel, series, channelSummaries, peakComposition, factors }`. Supports read-only hypothetical simulation for `pending_approval` events. |
+| `GET` | `/api/forecasts/geo` | `mode` (`forecast\|historical`), `horizon` (`1h\|24h\|7d\|custom`), `from`, `to`, `channels`, `bankIds`, `demoStep`. | `{ mode, horizon, customRange?, nowIso, wilayas[58], topSurging[5], totalVolume, peakWilayaCount, northPeakCount, minVolume, maxVolume }`. |
+| `POST` | `/api/forecasts/recalculate` | Operator only. `{ bankIds?, channels?, reason? }` | `{ issuedAt, forecastStart, refreshedRuns, bankIds, channels }`. Executes 2-pass with/without-event recalculation + alert evaluation and appends an audit entry. |
 
 ## 3. Event Calendar & Governance
 
@@ -84,13 +86,19 @@ The Declare event sheet submits the reviewed form to the Events API and adds the
 }
 ```
 
-## 4. Alerts & Thresholds
+## 4. Alerts, Thresholds, Audit & Demo Controls
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/api/alerts` | Returns `{ items, total }` for authorized forecast-linked peaks. Optional filters `severity`, `status`, and `eventId`. Active counts match Overview for the same scope and reference time. |
+| `GET` | `/api/alerts` | Returns `{ items, total }` for authorized forecast-linked peaks. Optional filters `severity`, `status`, `horizon`, `channels`, `bankIds`, `eventId`. Active counts match Overview for the same scope and reference time. |
 | `GET` | `/api/alerts/:id` | Returns a saved peak with its forecast evidence, including after the peak hour ends. Hidden or missing alerts return 404. |
-| `PATCH` | `/api/alerts/:id/ack` | Planned operator acknowledgement. |
-| `GET` / `PUT` | `/api/alerts/thresholds` | Planned operator threshold management. |
+| `PATCH` | `/api/alerts/:id/ack` | Operator-only alert acknowledgement (idempotent, commits atomic `alert_acknowledged` audit entry). |
+| `GET` | `/api/alerts/thresholds` | Returns the 5 channel 24h thresholds (`cards`, `internet`, `mobile`, `pos`, `atm`). |
+| `PUT` | `/api/alerts/thresholds/:channel` | Operator-only threshold update `{ absoluteVolume, surgePct }` (syncs 24h & 1h rules + atomic `threshold_updated` audit entry). |
+| `POST` | `/api/alerts/thresholds/preview` | Operator-only read-only preview `{ channel, absoluteVolume, surgePct }` → `{ estimatedAlerts }`. |
+| `GET` | `/api/alerts/history` | Returns `{ period, through, items }` for `period=24h\|7d\|30d` combining live alerts and historical labeled peaks. |
+| `GET` | `/api/audit` | Operator-only append-only audit feed (`?action=&bankId=&search=&limit=`) returning `{ items, total }` with resolved target labels and before/after summaries. |
+| `GET` | `/api/banks` | Returns `{ items }` of authorized banks (all 5 `bank_a`–`bank_e` for Operator; own bank only for Bank roles). |
+| `POST` | `/api/demo/reset` | Authenticated demo reset: clears and re-seeds mutable live tables while preserving immutable `hourly_volumes` and replay fixtures. |
 
 **Alert Payload (`AlertDto`):**
 ```json

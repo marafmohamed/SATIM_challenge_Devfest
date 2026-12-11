@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, eq, gt, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { DatabaseReader } from '../../db/database.service';
-import { alerts, events, forecastPoints, forecastRuns } from '../../db/schema';
+import { alerts, events, forecastPoints, forecastRuns, type ForecastHorizon } from '../../db/schema';
 import type { TenantScope } from '../auth/auth.types';
 import { visibleEvent } from '../events/event-read.service';
 import type { ReadContext } from '../read-context';
@@ -13,21 +13,40 @@ export class AlertReadService {
   listPeaks(db: DatabaseReader, scope: TenantScope, context: ReadContext, filters: {
     status?: 'active' | 'acknowledged';
     severity?: 'high' | 'medium' | 'low';
+    horizon?: ForecastHorizon;
+    channels?: string[];
+    bankIds?: string[];
     eventId?: string;
     id?: string;
   } = {}) {
+    const isReplay = Boolean(context.demoStep);
     const bankId = scope.effectiveBankId;
     const { asOf } = context;
-    const acknowledged = lte(alerts.acknowledgedAt, asOf);
-    const stillActive = or(isNull(alerts.acknowledgedAt), gt(alerts.acknowledgedAt, asOf));
+
+    const acknowledgedCond = isReplay
+      ? lte(alerts.acknowledgedAt, asOf)
+      : eq(alerts.status, 'acknowledged');
+    const activeCond = isReplay
+      ? or(isNull(alerts.acknowledgedAt), gt(alerts.acknowledgedAt, asOf))
+      : eq(alerts.status, 'active');
+
+    const bankFilterCond = !scope.isOperator
+      ? (bankId ? eq(alerts.bankId, bankId) : undefined)
+      : filters.bankIds?.length
+        ? inArray(alerts.bankId, filters.bankIds)
+        : bankId
+          ? eq(alerts.bankId, bankId)
+          : undefined;
+
     return db.select({
       id: alerts.id,
+      type: alerts.type,
       bankId: alerts.bankId,
       channel: alerts.channel,
       horizon: alerts.horizon,
       peakAt: alerts.peakAt,
       severity: alerts.severity,
-      status: sql<'active' | 'acknowledged'>`case when ${acknowledged} then 'acknowledged' else 'active' end`,
+      status: sql<'active' | 'acknowledged'>`case when ${acknowledgedCond} then 'acknowledged' else 'active' end`,
       createdAt: alerts.createdAt,
       forecastVolume: alerts.forecastVolume,
       thresholdValue: alerts.thresholdValue,
@@ -38,11 +57,16 @@ export class AlertReadService {
       reason: alerts.reason,
       suggestedAction: alerts.suggestedAction,
       eventId: alerts.eventId,
+      eventTitle: events.title,
       forecastRunId: alerts.forecastRunId,
       lowerBound: forecastPoints.lowerBound,
       upperBound: forecastPoints.upperBound,
       usualVolume: forecastPoints.usualVolume,
+      peakScore: forecastPoints.peakScore,
+      peakDrivers: forecastPoints.peakDrivers,
       intervalLevel: forecastRuns.intervalLevel,
+      acknowledgedBy: alerts.acknowledgedBy,
+      acknowledgedAt: alerts.acknowledgedAt,
     }).from(alerts)
       .innerJoin(forecastRuns, eq(alerts.forecastRunId, forecastRuns.id))
       .innerJoin(forecastPoints, and(
@@ -52,12 +76,14 @@ export class AlertReadService {
       .leftJoin(events, eq(alerts.eventId, events.id))
       .where(and(
         eq(alerts.type, 'expected_volume_peak'),
-        lte(alerts.createdAt, asOf),
-        lte(forecastRuns.issuedAt, asOf),
-        eq(forecastRuns.isReplay, Boolean(context.demoStep)),
-        bankId ? eq(alerts.bankId, bankId) : undefined,
-        filters.status === 'acknowledged' ? acknowledged : undefined,
-        filters.status === 'active' ? stillActive : undefined,
+        eq(forecastRuns.isReplay, isReplay),
+        isReplay ? lte(alerts.createdAt, asOf) : undefined,
+        isReplay ? lte(forecastRuns.issuedAt, asOf) : undefined,
+        bankFilterCond,
+        filters.channels?.length ? inArray(alerts.channel, filters.channels) : undefined,
+        filters.horizon ? eq(alerts.horizon, filters.horizon) : undefined,
+        filters.status === 'acknowledged' ? acknowledgedCond : undefined,
+        filters.status === 'active' ? activeCond : undefined,
         filters.status === 'active' && !scope.isOperator
           ? gt(sql`${alerts.peakAt} + interval '1 hour'`, asOf) : undefined,
         filters.id ? eq(alerts.id, filters.id) : undefined,

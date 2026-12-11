@@ -17,7 +17,30 @@ const preview = {
   status: events.status,
   visibility: events.visibility,
   bankId: events.bankId,
+  sourceType: events.sourceType,
+  scopeRegion: events.scopeRegion,
+  estimatedLiftPct: events.estimatedLiftPct,
 };
+
+function enrichLift<T extends { expectedImpact: string; estimatedLiftPct: number | null; status: string }>(
+  row: T,
+  sharedOnly: boolean,
+) {
+  const est = row.estimatedLiftPct ?? (row.expectedImpact === 'high' ? 32 : row.expectedImpact === 'medium' ? 18 : 9);
+  const spread = Math.max(4, Math.round(Math.abs(est) * 0.25));
+  return {
+    ...row,
+    ...(sharedOnly
+      ? { estimatedLiftPct: null }
+      : {
+          estimatedLiftPct: est,
+          liftRangeLowPct: Math.round((est - spread) * 10) / 10,
+          liftRangeHighPct: Math.round((est + spread) * 10) / 10,
+        }),
+    linkedToPeak: row.expectedImpact === 'high' && (row.status === 'approved' || row.status === 'org_private'),
+    sharedOnly,
+  };
+}
 
 function statusAt(context: ReadContext) {
   if (!context.demoStep) return sql<EventStatus>`${events.status}`;
@@ -61,9 +84,14 @@ export class EventReadService {
     return event ?? null;
   }
 
-  list(db: DatabaseReader, scope: TenantScope, context: ReadContext, filters: EventFilters) {
+  async list(db: DatabaseReader, scope: TenantScope, context: ReadContext, filters: EventFilters) {
     const status = statusAt(context);
-    return db.select({ ...preview, status }).from(events)
+    const rows = await db.select({
+      ...preview,
+      status,
+      description: events.description,
+      createdBy: events.createdBy,
+    }).from(events)
       .where(and(
         visibleEvent(scope, context),
         filters.status ? eq(status, filters.status) : undefined,
@@ -75,6 +103,18 @@ export class EventReadService {
       ))
       .orderBy(asc(filters.status === 'pending_approval' ? events.createdAt : events.startAt), asc(events.id))
       .limit(Math.min(filters.limit ?? 200, 500));
+
+    return rows.map((row) => {
+      const sharedOnly = !scope.isOperator && row.bankId !== scope.bankId && row.bankId !== null;
+      const { description, createdBy, ...publicFields } = row;
+      return enrichLift(
+        {
+          ...publicFields,
+          ...(sharedOnly ? {} : { description, createdBy }),
+        },
+        sharedOnly,
+      );
+    });
   }
 
   async detail(db: DatabaseReader, scope: TenantScope, context: ReadContext, id: string) {
@@ -82,17 +122,19 @@ export class EventReadService {
       ...preview, status: statusAt(context), description: events.description, createdBy: events.createdBy,
     }).from(events).where(and(eq(events.id, id), visibleEvent(scope, context))).limit(1);
     if (!event) throw new NotFoundException('Event not found.');
-    const sharedOnly = !scope.isOperator && event.bankId !== scope.bankId;
+    const sharedOnly = !scope.isOperator && event.bankId !== scope.bankId && event.bankId !== null;
     const { description, createdBy, ...publicFields } = event;
     const [version] = sharedOnly ? [] : await db.select({ number: eventVersions.version })
       .from(eventVersions)
-      .where(and(eq(eventVersions.eventId, id), lte(eventVersions.recordedAt, context.asOf)))
+      .where(and(
+        eq(eventVersions.eventId, id),
+        context.demoStep ? lte(eventVersions.recordedAt, context.asOf) : undefined,
+      ))
       .orderBy(desc(eventVersions.version)).limit(1);
     const canReview = !context.demoStep && scope.canApproveEvents && event.status === 'pending_approval';
     return {
-      ...publicFields,
+      ...enrichLift(publicFields, sharedOnly),
       ...(sharedOnly ? {} : { description, createdBy, version: version?.number ?? null }),
-      sharedOnly,
       actions: { canReview, canViewHistory: !sharedOnly },
     };
   }
@@ -107,7 +149,10 @@ export class EventReadService {
       previousStatus: eventHistory.previousStatus, newStatus: eventHistory.newStatus,
       comment: eventHistory.comment,
     }).from(eventHistory)
-      .where(and(eq(eventHistory.eventId, eventId), lte(eventHistory.createdAt, context.asOf)))
+      .where(and(
+        eq(eventHistory.eventId, eventId),
+        context.demoStep ? lte(eventHistory.createdAt, context.asOf) : undefined,
+      ))
       .orderBy(desc(eventHistory.createdAt), desc(eventHistory.id));
   }
 
@@ -134,7 +179,11 @@ export class EventReadService {
       ? await db.select({ event: selection, updatedAt: eventHistory.createdAt })
         .from(eventHistory)
         .innerJoin(events, eq(eventHistory.eventId, events.id))
-        .where(and(visibleEvent(scope, context), eq(events.bankId, scope.bankId), lte(eventHistory.createdAt, asOf)))
+        .where(and(
+          visibleEvent(scope, context),
+          eq(events.bankId, scope.bankId),
+          context.demoStep ? lte(eventHistory.createdAt, asOf) : undefined,
+        ))
         .orderBy(desc(eventHistory.createdAt), desc(eventHistory.id)).limit(1)
       : [];
 

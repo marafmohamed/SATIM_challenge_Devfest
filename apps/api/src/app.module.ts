@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { DatabaseModule } from './db/database.module';
 import { AgentModule } from './modules/agent/agent.module';
 import { AiAssistantModule } from './modules/ai-assistant/ai-assistant.module';
+import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DemoModule } from './modules/demo/demo.module';
@@ -12,6 +13,7 @@ import { HealthModule } from './modules/health/health.module';
   imports: [
     DatabaseModule,
     AuthModule,
+    AuditModule,
     DashboardModule,
     DemoModule,
     HealthModule,

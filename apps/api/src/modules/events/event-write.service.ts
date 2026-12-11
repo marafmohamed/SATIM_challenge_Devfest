@@ -4,12 +4,13 @@ import {
 } from '@nestjs/common';
 import { and, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
 import { DatabaseService } from '../../db/database.service';
-import { getAppReferenceTime } from '../../db/dataset-mapping';
+import { estimatedLiftForEvent, getAppReferenceTime } from '../../db/dataset-mapping';
 import {
   auditEntries, eventDeclarationRequests, eventForecastRefreshes, eventHistory, events,
   eventVersions, paymentChannels, type EventRecord,
 } from '../../db/schema';
 import type { AuthenticatedUser, TenantScope } from '../auth/auth.types';
+import { ForecastRefreshService } from '../forecasts/engine/forecast-refresh.service';
 import { declarationInput, decisionInput, validateDeclarationStart } from './event-input';
 import { visibleEvent } from './event-read.service';
 import { toEventDto } from './events.dto';
@@ -59,9 +60,12 @@ export async function recordEventChange(
 
 @Injectable()
 export class EventWriteService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly forecastRefresh: ForecastRefreshService,
+  ) {}
 
-  declare(user: AuthenticatedUser, body: unknown, options: CreateEventOptions) {
+  async declare(user: AuthenticatedUser, body: unknown, options: CreateEventOptions) {
     const isOperator = user.role === 'OPERATOR';
     if (user.role === 'BANK_USER' || (!isOperator && !user.bankId)) {
       throw new ForbiddenException('Event declaration requires a write role.');
@@ -70,7 +74,7 @@ export class EventWriteService {
     if (key !== undefined && !/^[!-~]{1,128}$/.test(key)) throw new BadRequestException('Invalid Idempotency-Key.');
     const input = declarationInput(body);
     const visibility = isOperator ? 'global' : input.visibility;
-    return this.database.db.transaction(async (db) => {
+    const outcome = await this.database.db.transaction(async (db) => {
       const request = key ? and(eq(eventDeclarationRequests.actorId, user.id), eq(eventDeclarationRequests.key, key))
         : undefined;
       if (key && request) {
@@ -114,19 +118,33 @@ export class EventWriteService {
       const status = visibility === 'org_private' ? 'org_private'
         : isOperator && origin === 'human' ? 'approved' : 'pending_approval';
       const [event] = await db.insert(events).values({
-        ...input, visibility, status, bankId: user.bankId, createdBy: user.email, createdAt: now, updatedAt: now,
+        ...input,
+        visibility,
+        status,
+        bankId: user.bankId,
+        sourceType: isOperator ? 'calendar' : 'declared',
+        estimatedLiftPct: estimatedLiftForEvent(input.expectedImpact),
+        createdBy: user.email,
+        createdAt: now,
+        updatedAt: now,
       }).returning();
       const comment = origin === 'agent' ? `Created by AI agent (run ${runId ?? 'unknown'}) on behalf of ${user.email}.` : null;
       await recordEventChange(db, event, 1, user, null, comment);
       if (request) await db.update(eventDeclarationRequests).set({ eventId: event.id }).where(request);
-      return { event: { ...toEventDto(event), version: 1 }, deduplicated: false };
+      return { event: { ...toEventDto(event), version: 1 }, deduplicated: false, saved: event };
     });
+
+    if (!outcome.deduplicated && 'saved' in outcome && outcome.saved && (outcome.saved.status === 'approved' || outcome.saved.status === 'org_private')) {
+      await this.forecastRefresh.refreshForEvent(outcome.saved);
+    }
+
+    return { event: outcome.event, deduplicated: outcome.deduplicated };
   }
 
-  review(scope: TenantScope, user: AuthenticatedUser, id: string, body: unknown) {
+  async review(scope: TenantScope, user: AuthenticatedUser, id: string, body: unknown) {
     if (!scope.canApproveEvents) throw new ForbiddenException('Operator review is required.');
     const { status, comment, expectedVersion } = decisionInput(body);
-    return this.database.db.transaction(async (db) => {
+    const outcome = await this.database.db.transaction(async (db) => {
       const [event] = await db.select().from(events).where(and(eq(events.id, id),
         visibleEvent(scope, { asOf: getAppReferenceTime(), demoStep: null }),
       )).for('update');
@@ -152,7 +170,12 @@ export class EventWriteService {
         .where(eq(events.id, id)).returning();
       const version = current.version + 1;
       await recordEventChange(db, updated, version, user, event.status, comment);
-      return { ...toEventDto(updated), version };
+      return { dto: { ...toEventDto(updated), version }, updated, changed: true };
     });
+
+    if ('changed' in outcome && outcome.changed && outcome.updated && outcome.updated.status === 'approved') {
+      await this.forecastRefresh.refreshForEvent(outcome.updated);
+    }
+    return 'dto' in outcome ? outcome.dto : outcome;
   }
 }

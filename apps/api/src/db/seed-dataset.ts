@@ -1060,8 +1060,12 @@ export async function seedMutableLiveState(
           const hourMs = backtestStart.getTime() + h * HOUR_MS;
           const obs = exactObs.get(`${bankId}|${channel}|${hourMs}`);
           const usual = usualFor(bankId, channel, hourMs);
-          // Model tracks actual within ~8-9% WAPE (matching held-out Oct metrics)
-          const errFactor = 1 + 0.085 * deterministicJitter(h * 7 + bankId.charCodeAt(5) * 19 + channel.charCodeAt(0));
+          // Model tracks actual within ~5–8% daily WAPE (matching realistic held-out behavior)
+          const dayIdx = Math.floor(h / 24);
+          const errFactor =
+            1
+            + 0.065 * deterministicJitter(dayIdx * 13 + bankId.charCodeAt(5) * 29)
+            + 0.045 * deterministicJitter(h * 7 + channel.charCodeAt(0));
           const forecastVolume = Math.max(0, Math.round((obs ?? usual) * errFactor));
           const half = Math.max(8, Math.round(forecastVolume * 0.11));
           const isPeak = forecastVolume >= cutoff;
