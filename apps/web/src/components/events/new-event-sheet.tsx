@@ -19,7 +19,10 @@ import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupTextarea } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -37,6 +40,7 @@ import {
 } from "@/lib/event-draft";
 import { PAYMENT_TIME_OFFSET } from "@/lib/payment-time";
 import { cn } from "@/lib/utils";
+import { EventDatePicker } from "./event-date-picker";
 
 const INITIAL_FIELDS: EventDraftFields = {
   title: "",
@@ -333,42 +337,49 @@ export function NewEventSheet({ open, onOpenChange, onCreated }: NewEventSheetPr
 
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
-      <SheetContent side="right" className="data-[side=right]:sm:max-w-[520px]">
+      <SheetContent side="right" className="data-[side=right]:sm:max-w-[520px]" aria-describedby={isOperator ? `${id}-sheet-description` : undefined}>
         <SheetHeader className="border-b border-border px-4 py-4 pr-14 sm:px-6 sm:pr-14">
           <SheetTitle className="text-lg font-semibold tracking-tight">{t("title")}</SheetTitle>
-          <SheetDescription className="text-xs">{isOperator ? t("subtitleOperator") : t("subtitleBank")}</SheetDescription>
+          {isOperator && <SheetDescription id={`${id}-sheet-description`} className="text-xs">{t("subtitleOperator")}</SheetDescription>}
         </SheetHeader>
 
         <form onSubmit={handleSubmit} className="flex flex-1 flex-col justify-between">
-          <div className="flex flex-col gap-5 px-4 py-4 sm:px-6">
-            <details className="group/draft rounded-lg border border-border bg-surface-subtle">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg px-3 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-                <SparklesIcon aria-hidden="true" className="size-4 shrink-0 text-accent-blue" />
-                {t("draft.title")}
-                <ChevronDownIcon aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted-foreground group-open/draft:rotate-180" />
-              </summary>
-              <div className="flex flex-col gap-2.5 border-t border-border p-3">
-                <Label htmlFor={`${id}-draft`}>{t("draft.label")}</Label>
-                <Textarea
-                  id={`${id}-draft`}
-                  value={draftText}
-                  maxLength={DRAFT_TEXT_LIMIT}
-                  onChange={(event) => setDraftText(event.target.value)}
-                  placeholder={t("draft.placeholder")}
-                  rows={3}
-                  className="bg-card"
-                />
-                <Button type="button" variant="outline" size="lg" className="self-start" onClick={() => void fillFromDraft()} disabled={isDrafting || isSwitching || !draftText.trim()}>
-                  {isDrafting && <ArrowPathIcon aria-hidden="true" data-icon="inline-start" className="motion-safe:animate-spin" />}
-                  {t(isDrafting ? "draft.filling" : "draft.fill")}
+          <FieldGroup className="px-4 py-4 sm:px-6">
+            <Collapsible className="rounded-lg border border-border bg-surface-subtle">
+              <CollapsibleTrigger asChild>
+                <Button type="button" variant="ghost" className="group/draft h-11 w-full justify-start gap-2 px-3">
+                  <SparklesIcon data-icon="inline-start" aria-hidden="true" className="text-accent-blue" />
+                  {t("draft.title")}
+                  <ChevronDownIcon data-icon="inline-end" aria-hidden="true" className="ml-auto text-muted-foreground motion-safe:transition-transform group-aria-expanded/draft:rotate-180" />
                 </Button>
-                {draftNotice && (
-                  <p role={draftNotice.failed ? "alert" : "status"} className={cn("text-xs", draftNotice.failed ? "text-brand-dark" : "text-muted-foreground")}>
-                    {draftNotice.message}
-                  </p>
-                )}
-              </div>
-            </details>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="border-t border-border p-3">
+                <Field>
+                  <FieldLabel htmlFor={`${id}-draft`}>{t("draft.label")}</FieldLabel>
+                  <InputGroup className="bg-card has-disabled:[&:not(:has([popover]_:disabled))]:bg-card has-disabled:[&:not(:has([popover]_:disabled))]:opacity-100">
+                    <InputGroupTextarea
+                      id={`${id}-draft`}
+                      value={draftText}
+                      maxLength={DRAFT_TEXT_LIMIT}
+                      onChange={(event) => setDraftText(event.target.value)}
+                      placeholder={t("draft.placeholder")}
+                      className="min-h-24"
+                    />
+                    <InputGroupAddon align="block-end" className="justify-end border-t border-border bg-surface-subtle/50">
+                      <InputGroupButton variant="outline" size="sm" onClick={() => void fillFromDraft()} disabled={isDrafting || isSwitching || !draftText.trim()}>
+                        {isDrafting && <ArrowPathIcon aria-hidden="true" data-icon="inline-start" className="motion-safe:animate-spin" />}
+                        {t(isDrafting ? "draft.filling" : "draft.fill")}
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  </InputGroup>
+                  {draftNotice && (
+                    <p role={draftNotice.failed ? "alert" : "status"} className={cn("text-xs", draftNotice.failed ? "text-brand-dark" : "text-muted-foreground")}>
+                      {draftNotice.message}
+                    </p>
+                  )}
+                </Field>
+              </CollapsibleContent>
+            </Collapsible>
 
             {error && <p role="alert" className="rounded-md border border-brand-primary/30 bg-brand-tint px-3 py-2 text-xs font-medium text-brand-dark">{error}</p>}
 
@@ -396,22 +407,23 @@ export function NewEventSheet({ open, onOpenChange, onCreated }: NewEventSheetPr
               </Select>
             </div>
 
-            <fieldset className="flex min-w-0 flex-col gap-2.5">
-              <legend className="mb-1 text-sm font-medium">{t("schedule")}</legend>
-              <p className="text-xs text-muted-foreground">{t("algiersTime")}</p>
+            <FieldSet className="min-w-0 gap-3">
+              <FieldLegend variant="label">{t("schedule")}</FieldLegend>
               {(["start", "end"] as const).map((boundary) => (
                 <div key={boundary} className="grid min-w-0 gap-2 min-[351px]:grid-cols-[minmax(0,1fr)_minmax(0,8rem)]">
-                  <div className="flex min-w-0 flex-col gap-1.5">
-                    <Label htmlFor={`${id}-${boundary}-date`}>{t(`${boundary}Date`)}</Label>
-                    <Input id={`${id}-${boundary}-date`} type="date" value={fields[`${boundary}Date`]} onChange={(event) => update(`${boundary}Date`, event.target.value)} className="h-10 bg-card px-2 text-sm tabular-nums" required />
-                  </div>
-                  <div className="flex min-w-0 flex-col gap-1.5">
-                    <Label htmlFor={`${id}-${boundary}-time`}>{t(`${boundary}Time`)}</Label>
-                    <Input id={`${id}-${boundary}-time`} type="time" value={fields[`${boundary}Time`]} onChange={(event) => update(`${boundary}Time`, event.target.value)} className="h-10 bg-card px-2 text-sm tabular-nums" required />
-                  </div>
+                  <Field className="min-w-0">
+                    <FieldLabel id={`${id}-${boundary}-date-label`} htmlFor={`${id}-${boundary}-date`}>{t(`${boundary}Date`)}</FieldLabel>
+                    <EventDatePicker id={`${id}-${boundary}-date`} value={fields[`${boundary}Date`]} onChange={(date) => update(`${boundary}Date`, date)} />
+                  </Field>
+                  <Field className="min-w-0">
+                    <FieldLabel htmlFor={`${id}-${boundary}-time`}>{t(`${boundary}Time`)}</FieldLabel>
+                    <InputGroup className="h-10 bg-card">
+                      <InputGroupInput id={`${id}-${boundary}-time`} type="time" value={fields[`${boundary}Time`]} onChange={(event) => update(`${boundary}Time`, event.target.value)} className="h-full text-sm tabular-nums" required />
+                    </InputGroup>
+                  </Field>
                 </div>
               ))}
-            </fieldset>
+            </FieldSet>
 
             <fieldset className="min-w-0">
               <legend className="mb-2 text-sm font-medium">{t("channels")}</legend>
@@ -436,7 +448,7 @@ export function NewEventSheet({ open, onOpenChange, onCreated }: NewEventSheetPr
 
             {!isOperator && (
               <EventChoice<EventVisibility> label={t("visibility")} value={visibility} onChange={setVisibility}
-                description={t(visibility === "global" ? "visibilityReviewHint" : "visibilityPrivateHint")}
+                description={visibility === "org_private" ? t("visibilityPrivateHint") : undefined}
                 options={[
                   { value: "global", label: tBank("reviewVisibility"), tone: "information", icon: <GlobeAltIcon aria-hidden="true" className="size-3.5 text-accent-blue" /> },
                   { value: "org_private", label: t("visibilityPrivate"), tone: "neutral", icon: <LockClosedIcon aria-hidden="true" className="size-3.5 text-muted-foreground" /> },
@@ -444,11 +456,11 @@ export function NewEventSheet({ open, onOpenChange, onCreated }: NewEventSheetPr
               />
             )}
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${id}-description`}>{t("description")}</Label>
-              <Textarea id={`${id}-description`} value={fields.description} onChange={(event) => update("description", event.target.value)} placeholder={t("descriptionPlaceholder")} rows={3} className="bg-card text-sm" />
-            </div>
-          </div>
+            <Field>
+              <FieldLabel htmlFor={`${id}-description`}>{t("description")}</FieldLabel>
+              <Textarea id={`${id}-description`} value={fields.description} onChange={(event) => update("description", event.target.value)} placeholder={t("descriptionPlaceholder")} className="min-h-24 resize-y bg-surface-subtle/40" />
+            </Field>
+          </FieldGroup>
 
           <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3 sm:px-6">
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>{t("cancel")}</Button>

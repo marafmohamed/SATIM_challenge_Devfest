@@ -461,7 +461,6 @@
       "form": {
         "title": "Déclarer un événement",
         "subtitleOperator": "Les événements Opérateur sont publiés directement au calendrier réseau.",
-        "subtitleBank": "Déclarez un événement à venir pour votre banque.",
         "eventTitle": "Titre de l'événement",
         "eventTitlePlaceholder": "Ex. : Tranche AADL phase 3",
         "category": "Catégorie",
@@ -470,7 +469,6 @@
         "startTime": "Heure de début",
         "endDate": "Date de fin",
         "endTime": "Heure de fin",
-        "algiersTime": "Heure d’Alger (UTC+1)",
         "invalidEventDates": "La date et l’heure de fin doivent suivre celles du début.",
         "eventSaveFailed": "Impossible d’enregistrer l’événement. Réessayez.",
         "channels": "Canaux concernés",
@@ -479,7 +477,6 @@
         "visibility": "Visibilité",
         "visibilityGlobal": "Calendrier réseau",
         "visibilityPrivate": "Banque uniquement",
-        "visibilityReviewHint": "SATIM valide l’événement avant sa publication au calendrier partagé.",
         "visibilityPrivateHint": "Seule votre banque peut voir cet événement.",
         "draft": {
           "title": "Brouillon avec l’IA",

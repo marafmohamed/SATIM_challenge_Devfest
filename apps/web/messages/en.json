@@ -461,7 +461,6 @@
       "form": {
         "title": "Declare event",
         "subtitleOperator": "Operator events publish directly to the network calendar.",
-        "subtitleBank": "Declare an upcoming event for your bank.",
         "eventTitle": "Event title",
         "eventTitlePlaceholder": "e.g. AADL Phase 3 installment window",
         "category": "Category",
@@ -470,7 +469,6 @@
         "startTime": "Start time",
         "endDate": "End date",
         "endTime": "End time",
-        "algiersTime": "Algiers time (UTC+1)",
         "invalidEventDates": "The end time must be after the start time.",
         "eventSaveFailed": "Could not save the event. Try again.",
         "channels": "Affected channels",
@@ -479,7 +477,6 @@
         "visibility": "Visibility",
         "visibilityGlobal": "Network calendar",
         "visibilityPrivate": "Bank only",
-        "visibilityReviewHint": "SATIM reviews the event before it appears on the shared calendar.",
         "visibilityPrivateHint": "Only your bank can see this event.",
         "draft": {
           "title": "Draft with AI",
