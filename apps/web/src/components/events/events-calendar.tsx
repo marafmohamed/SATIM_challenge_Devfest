@@ -2,16 +2,19 @@
 
 import * as React from "react";
 import FullCalendar, {
+  type CalendarRef,
   type DayCellInfo,
   type EventDisplayInfo,
   type EventInput,
 } from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/react/daygrid";
 import monarchTheme from "@fullcalendar/react/themes/monarch";
+import frenchLocale from "@fullcalendar/react/locales/fr";
 import "@fullcalendar/react/skeleton.css";
 import "@fullcalendar/react/themes/monarch/theme.css";
 import "@fullcalendar/react/themes/monarch/palettes/red.css";
-import { useLocale, useTranslations } from "next-intl";
+import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/20/solid";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import {
   resolveEventTitle,
   type DailyTimelinePoint,
@@ -19,24 +22,39 @@ import {
 } from "@/lib/data";
 import { CategoryIcon } from "@/components/console/icons";
 import { ConfidenceMark } from "@/components/console/status-badges";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 interface EventsCalendarProps {
   events: EventItem[];
   timeline: DailyTimelinePoint[];
+  nowIso: string;
   onSelectEvent: (eventId: string) => void;
   className?: string;
+}
+
+const DAY_MS = 86_400_000;
+
+function exclusiveCalendarEnd(endAt: string) {
+  return new Date(Math.ceil(Date.parse(endAt) / DAY_MS) * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
 }
 
 export function EventsCalendar({
   events,
   timeline,
+  nowIso,
   onSelectEvent,
   className,
 }: EventsCalendarProps) {
   const locale = useLocale();
+  const format = useFormatter();
   const t = useTranslations("pages.events.calendar");
   const tEvents = useTranslations("eventsData");
+  const calendar = React.useRef<CalendarRef>(null);
+  const [month, setMonth] = React.useState(nowIso.slice(0, 10));
+  const demoMonth = nowIso.slice(0, 7);
 
   // Map YYYY-MM-DD -> load tier so day cells subtly act as a volume load map
   const loadByDate = React.useMemo(() => {
@@ -58,7 +76,7 @@ export function EventsCalendar({
         id: evt.id,
         title: resolveEventTitle(evt, tEvents),
         start: evt.startAt.slice(0, 10),
-        end: evt.endAt.slice(0, 10),
+        end: exclusiveCalendarEnd(evt.endAt),
         allDay: true,
         extendedProps: { item: evt },
       }));
@@ -74,7 +92,7 @@ export function EventsCalendar({
     return (
       <div
         className={cn(
-          "flex w-full cursor-pointer items-center gap-1.5 overflow-hidden rounded-md border px-1.5 py-1 text-[11px] font-medium transition-colors",
+          "flex min-h-5 w-full cursor-pointer items-center justify-center gap-1 overflow-hidden rounded-sm border px-0.5 text-[11px] leading-tight font-medium transition-colors hover:border-foreground/30 sm:justify-start sm:px-1.5",
           isProposed
             ? "border-dashed border-amber-400/80 bg-amber-50/70 text-foreground"
             : evt.linkedToPeak
@@ -85,7 +103,7 @@ export function EventsCalendar({
         {evt.linkedToPeak && (
           <span
             aria-hidden="true"
-            className="size-1.5 shrink-0 rounded-full bg-brand-primary"
+            className="hidden size-1.5 shrink-0 rounded-full bg-brand-primary sm:block"
           />
         )}
         <CategoryIcon
@@ -95,46 +113,72 @@ export function EventsCalendar({
             evt.linkedToPeak ? "text-brand-primary" : "text-muted-foreground"
           )}
         />
-        <span className="truncate">{arg.event.title}</span>
+        <span className="hidden truncate sm:inline">{arg.event.title}</span>
         <ConfidenceMark
           confidence={evt.confidence}
-          className="ml-auto shrink-0"
+          className="ml-auto hidden shrink-0 lg:inline-block"
         />
       </div>
     );
   }
 
   return (
-    <div
-      className={cn(
-        "satim-calendar flex flex-col gap-4 rounded-xl border border-border bg-card p-5",
-        className
-      )}
-    >
+    <section className={cn("satim-calendar flex min-w-0 flex-col gap-2.5", className)}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 aria-live="polite" className="text-lg font-semibold tracking-tight first-letter:uppercase sm:text-xl">
+          {format.dateTime(new Date(`${month}T12:00:00Z`), { month: "long", year: "numeric", timeZone: "UTC" })}
+        </h2>
+        <div className="flex items-center gap-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={month.slice(0, 7) === demoMonth}
+            onClick={() => calendar.current?.getApi().gotoDate(nowIso.slice(0, 10))}
+          >
+            {t("currentMonth")}
+          </Button>
+          <Button type="button" variant="outline" size="icon-sm" aria-label={t("previousMonth")} onClick={() => calendar.current?.getApi().prev()}>
+            <ChevronLeftIcon />
+          </Button>
+          <Button type="button" variant="outline" size="icon-sm" aria-label={t("nextMonth")} onClick={() => calendar.current?.getApi().next()}>
+            <ChevronRightIcon />
+          </Button>
+        </div>
+      </div>
       <FullCalendar
+        ref={calendar}
         plugins={[monarchTheme, dayGridPlugin]}
         initialView="dayGridMonth"
-        initialDate="2026-12-01"
-        locale={locale}
-        firstDay={0}
-        height="auto"
-        dayMaxEvents={3}
-        headerToolbar={{
-          left: "title",
-          center: "",
-          right: "today prev,next",
-        }}
+        initialDate={nowIso.slice(0, 10)}
+        now={nowIso}
+        timeZone="UTC"
+        locale={locale === "fr" ? frenchLocale : "en"}
+        firstDay={locale === "fr" ? 1 : 0}
+        height="var(--satim-calendar-height)"
+        expandRows
+        fixedWeekCount={false}
+        showNonCurrentDates={false}
+        dayMaxEventRows
+        dayHeaderFormat={{ weekday: "short" }}
+        headerToolbar={false}
+        viewClass="satim-month-grid"
+        datesSet={(info) => setMonth(info.view.currentStart.toISOString().slice(0, 10))}
         events={calendarEvents}
+        eventInteractive
+        eventClass="satim-month-event"
+        eventColor="transparent"
         eventContent={renderEventContent}
+        eventDidMount={(info) => {
+          info.el.title = info.event.title;
+          info.el.setAttribute("aria-label", info.event.title);
+        }}
         eventClick={(info) => {
           info.jsEvent.preventDefault();
           onSelectEvent(info.event.id);
         }}
         dayCellClass={(arg: DayCellInfo) => {
-          const y = arg.date.getFullYear();
-          const m = String(arg.date.getMonth() + 1).padStart(2, "0");
-          const d = String(arg.date.getDate()).padStart(2, "0");
-          const tier = loadByDate.get(`${y}-${m}-${d}`);
+          const tier = loadByDate.get(arg.date.toISOString().slice(0, 10));
           if (tier === "high") return "satim-day-load-high";
           if (tier === "med") return "satim-day-load-med";
           return "";
@@ -142,16 +186,16 @@ export function EventsCalendar({
       />
 
       {/* Quiet single-line calendar legend */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border pt-3 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:gap-x-5">
+        <span className="hidden items-center gap-1.5 lg:inline-flex">
           <ConfidenceMark confidence="confirmed" />
           {t("legendConfirmed")}
         </span>
-        <span className="inline-flex items-center gap-1.5">
+        <span className="hidden items-center gap-1.5 lg:inline-flex">
           <ConfidenceMark confidence="estimated" />
           {t("legendEstimated")}
         </span>
-        <span className="inline-flex items-center gap-1.5">
+        <span className="hidden items-center gap-1.5 lg:inline-flex">
           <ConfidenceMark confidence="proposed" />
           {t("legendProposed")}
         </span>
@@ -164,6 +208,6 @@ export function EventsCalendar({
           {t("legendLoad")}
         </span>
       </div>
-    </div>
+    </section>
   );
 }

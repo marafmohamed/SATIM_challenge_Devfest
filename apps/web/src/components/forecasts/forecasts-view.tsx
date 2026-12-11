@@ -56,7 +56,7 @@ import { MetricRow, type BareMetricItem } from "@/components/console/metric-row"
 import { FilterBar } from "@/components/console/filter-bar";
 import { TimelineRangeScrubber } from "@/components/console/timeline-range-scrubber";
 import { EventComparisonLegend, ForecastChart } from "@/components/console/forecast-chart";
-import { ChannelMixBar } from "@/components/console/channel-mix-bar";
+import { ChannelMixChart } from "@/components/console/channel-mix-chart";
 import { EChart } from "@/components/console/echart";
 import { EventSheet } from "@/components/console/event-sheet";
 import { CategoryIcon } from "@/components/console/icons";
@@ -715,8 +715,9 @@ export function ForecastsView() {
           {/* Relocated Channel Mix (only shown when inspecting All channels) */}
           {channel === "all" && (
             <div className="rounded-xl border border-border bg-card p-5">
-              <ChannelMixBar
+              <ChannelMixChart
                 items={hourlyForecast.channelMix}
+                horizon={horizonMode === "1h" ? "1h" : "24h"}
                 onSelectChannel={(ch) => setChannel(ch)}
               />
             </div>

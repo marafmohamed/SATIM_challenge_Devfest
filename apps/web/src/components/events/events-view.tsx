@@ -20,6 +20,7 @@ import {
 } from "@tanstack/react-table/legacy";
 import {
   dataSource,
+  getDemoStepMeta,
   resolveEventDescription,
   resolveEventTitle,
   type BankFilter,
@@ -287,17 +288,17 @@ export function EventsView({ showPending }: { showPending: boolean }) {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <Tabs
         value={activeTab}
         onValueChange={(v) =>
           setActiveTab(v as "calendar" | "list" | "approvals")
         }
-        className="flex flex-col gap-6"
+        className="flex flex-col gap-4"
       >
         <div className="flex flex-col gap-3 border-b border-border">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-[28px] font-bold tracking-tight text-foreground">
+            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-[28px]">
               {t("title")}
             </h1>
             {canCreate && (
@@ -312,7 +313,7 @@ export function EventsView({ showPending }: { showPending: boolean }) {
             )}
           </div>
 
-          <TabsList variant="line" className="-mb-px gap-4 p-0">
+          <TabsList variant="line" className="-mb-px max-w-full gap-2 p-0 sm:gap-4">
             <TabsTrigger
               value="calendar"
               className="rounded-none px-1 pb-2.5 text-sm font-medium after:bg-brand-primary"
@@ -350,7 +351,7 @@ export function EventsView({ showPending }: { showPending: boolean }) {
                 setCategoryFilter(v as "all" | EventCategory)
               }
             >
-              <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-3 text-xs font-medium shadow-none hover:bg-surface-subtle">
+              <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-2 text-xs font-medium shadow-none hover:bg-surface-subtle sm:px-3">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="start">
@@ -369,7 +370,7 @@ export function EventsView({ showPending }: { showPending: boolean }) {
                 value={bankFilter}
                 onValueChange={(v) => setBankFilter(v as BankFilter)}
               >
-                <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-3 text-xs font-medium shadow-none hover:bg-surface-subtle">
+                <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-2 text-xs font-medium shadow-none hover:bg-surface-subtle sm:px-3">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent align="start">
@@ -411,6 +412,7 @@ export function EventsView({ showPending }: { showPending: boolean }) {
           <EventsCalendar
             events={filteredEvents}
             timeline={timeline}
+            nowIso={getDemoStepMeta(queryContext.demoStep).nowIso}
             onSelectEvent={(id) => setSelectedId(id)}
           />
         </TabsContent>

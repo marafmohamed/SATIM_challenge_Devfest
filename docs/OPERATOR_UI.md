@@ -398,3 +398,19 @@ Backend endpoints, DB, auth changes, bank pages, AI assistant UI, real ML output
 2. **AI Assistant UI (10% of rubric — Feature 5.6, decoupled):** Natural-language event drafting (`"AADL payment campaign around the 17th"` → structured draft pre-filling `NewEventSheet` for human review), plain-language alert summaries, and grounded platform Q&A drawer (`"What is the next expected peak?"`).
 3. **Live Backend & ML Wiring (`apps/api` + `services/ml`):** Swap `mockDataSource` → `apiDataSource` against `docs/API_CONTRACT.md` and `docs/BACKEND_DASHBOARD_HANDOFF.md` (`BNK_01`/`BNK_02` mapping, `ECOMMERCE` ↔ `internet`, real `transactions_hourly_train.csv` model outputs, and `capacity_tx_per_hour` indicator if modeled).
 4. **Optional `/login` screen:** Lightweight demo login gate (complementing the quick sidebar role switcher) if judges want to test named bank/operator login explicitly.
+
+## 11. Current frontend coverage and remaining pages
+
+Compared with [PROJECT.md](PROJECT.md) and *Transaction Forecast — DevFest Alger 2026*, sections 5.1–5.6, section 6, and the screen annex.
+
+| Operator view | Coverage in the frontend |
+|---|---|
+| `/` Overview | Network forecast, peak triage, verification action, event drill-down, and the demo replay. |
+| `/forecasts` Forecasts | Forecast, model quality, and event impact views with channel and bank filters, uncertainty, and paginated detail. Channel mix uses an interactive ECharts donut. Its total and segment breakdown use the same forecast horizon. |
+| `/events` Events | Compact FullCalendar month view, filtered list, declarations, approvals, rejection comments, and event history. Calendar ranges use an exclusive end so multi-day events occupy the intended days. |
+| `/alerts` Alerts | Active and acknowledged lists, threshold comparisons, local threshold editing, and an alert-count preview. |
+| `/audit` Audit log | Filterable operator activity with expandable details. |
+
+**Operator routes still missing.** The PDF’s central administration capabilities are only partially represented by thresholds and workflow controls. A dedicated administration view for bank accounts, access rights, event categories, and approval rules remains open. The wallboard in the screen annex remains an optional route.
+
+**Remaining work within existing views.** Event editing with revision history, exact forecast focus from an alert, and the remaining gaps in §10.2 are still open. The optional AI assistant, full member-bank workspace, and live API/model integration remain separate project phases. The routes above run on synthetic demo data and browser-local workflow state.

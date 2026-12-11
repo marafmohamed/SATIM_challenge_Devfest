@@ -283,6 +283,13 @@
     },
     "forecasts": {
       "title": "Prévisions",
+      "channelMix": {
+        "title": "Répartition par canal",
+        "total": "Prévision {period}",
+        "volumeShare": "{volume} transactions · {share} du total",
+        "change": "{change} par rapport au volume habituel",
+        "empty": "Aucun volume prévu pour cette sélection."
+      },
       "tabs": {
         "forecast": "Prévision",
         "quality": "Qualité du modèle",
@@ -384,6 +391,9 @@
         "approved": "Approuvés"
       },
       "calendar": {
+        "currentMonth": "Mois de démo",
+        "previousMonth": "Mois précédent",
+        "nextMonth": "Mois suivant",
         "today": "Aujourd'hui",
         "legendConfirmed": "Confirmé",
         "legendEstimated": "Estimé",

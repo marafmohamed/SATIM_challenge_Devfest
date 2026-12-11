@@ -283,6 +283,13 @@
     },
     "forecasts": {
       "title": "Forecasts",
+      "channelMix": {
+        "title": "Channel mix",
+        "total": "{period} forecast",
+        "volumeShare": "{volume} transactions · {share} of total",
+        "change": "{change} vs. usual",
+        "empty": "No projected volume for this selection."
+      },
       "tabs": {
         "forecast": "Forecast",
         "quality": "Model quality",
@@ -384,6 +391,9 @@
         "approved": "Approved"
       },
       "calendar": {
+        "currentMonth": "Demo month",
+        "previousMonth": "Previous month",
+        "nextMonth": "Next month",
         "today": "Today",
         "legendConfirmed": "Confirmed",
         "legendEstimated": "Estimated",
