@@ -617,7 +617,7 @@ export async function seedMutableLiveState(
     });
 
     const returned = await tx.insert(schema.events).values(toInsertEvents)
-      .onConflictDoNothing({ target: schema.events.externalId })
+      .onConflictDoNothing()
       .returning();
     for (const ev of returned) {
       insertedEvents.push(ev);
