@@ -115,6 +115,59 @@
   --sidebar-ring: var(--brand-primary);
 }
 
+.dark {
+  /* SATIM Operations Console — Midnight Navy Dark Theme (single-hue elevation) */
+  --brand-primary: #EF3B31;
+  --brand-dark: #DC2626;
+  --brand-tint: rgba(239, 59, 49, 0.14);
+  --sidebar-bg: #070C17;
+  --bg-canvas: #0A111F;
+  --bg-subtle: #142038;
+  --border-default: rgba(255, 255, 255, 0.09);
+  --text-primary: #F1F5F9;
+  --text-muted: #94A3B8;
+  --status-warn: #FBBF24;
+  --status-ok: #4ADE80;
+  --accent-blue: #60A5FA;
+  --accent-blue-tint: rgba(96, 165, 250, 0.14);
+
+  /* Mapped shadcn semantic tokens */
+  --background: var(--bg-canvas);
+  --foreground: var(--text-primary);
+  --card: #0F182B;
+  --card-foreground: var(--text-primary);
+  --popover: #131E34;
+  --popover-foreground: var(--text-primary);
+  --primary: #E1251B;
+  --primary-foreground: #FFFFFF;
+  --secondary: var(--bg-subtle);
+  --secondary-foreground: var(--text-primary);
+  --muted: var(--bg-subtle);
+  --muted-foreground: var(--text-muted);
+  --accent: #192744;
+  --accent-foreground: var(--text-primary);
+  --destructive: #EF4444;
+  --border: var(--border-default);
+  --input: rgba(255, 255, 255, 0.13);
+  --ring: #EF3B31;
+
+  --chart-1: #F1F5F9;
+  --chart-2: #60A5FA;
+  --chart-3: #F87171;
+  --chart-4: #4ADE80;
+  --chart-5: #FBBF24;
+
+  /* Deepened operations rail anchored seamlessly against dark canvas */
+  --sidebar: var(--sidebar-bg);
+  --sidebar-foreground: #E2E8F0;
+  --sidebar-primary: #E1251B;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #131F36;
+  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-border: rgba(255, 255, 255, 0.07);
+  --sidebar-ring: #EF3B31;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -138,6 +191,10 @@
   text-decoration-color: rgba(71, 85, 105, 0.45);
   text-underline-offset: 4px;
   text-decoration-thickness: 1px;
+}
+
+.dark .metric-label-dotted {
+  text-decoration-color: rgba(148, 163, 184, 0.45);
 }
 
 /* Subtle live peak pulse (respects prefers-reduced-motion) */
@@ -271,6 +328,16 @@
   background-size: 220% 100%;
 }
 
+.dark .ai-badge-sheen {
+  background-image: linear-gradient(
+    110deg,
+    rgba(30, 58, 138, 0.34) 0%,
+    rgba(37, 99, 235, 0.28) 45%,
+    rgba(49, 46, 129, 0.34) 55%,
+    rgba(30, 58, 138, 0.34) 100%
+  );
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .ai-badge-sheen {
     animation: ai-badge-sheen 4.5s ease-in-out infinite;
@@ -340,6 +407,10 @@
   background-color: rgba(241, 245, 249, 0.7);
 }
 
+.dark .satim-calendar .satim-day-cell:hover {
+  background-color: rgba(25, 39, 68, 0.65);
+}
+
 .satim-calendar .satim-day-load-high {
   background-color: rgba(255, 241, 240, 0.72) !important;
 }
@@ -348,10 +419,26 @@
   background-color: rgba(255, 228, 226, 0.85) !important;
 }
 
+.dark .satim-calendar .satim-day-load-high {
+  background-color: rgba(239, 59, 49, 0.12) !important;
+}
+
+.dark .satim-calendar .satim-day-load-high:hover {
+  background-color: rgba(239, 59, 49, 0.2) !important;
+}
+
 .satim-calendar .satim-day-load-med {
   background-color: rgba(244, 245, 247, 0.75) !important;
 }
 
 .satim-calendar .satim-day-load-med:hover {
   background-color: rgba(236, 239, 244, 0.9) !important;
+}
+
+.dark .satim-calendar .satim-day-load-med {
+  background-color: rgba(20, 32, 56, 0.72) !important;
+}
+
+.dark .satim-calendar .satim-day-load-med:hover {
+  background-color: rgba(25, 39, 68, 0.9) !important;
 }

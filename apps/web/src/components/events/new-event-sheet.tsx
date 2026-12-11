@@ -101,9 +101,9 @@ const CONFIDENCE_STYLES = {
 
 const SCRUBBER_TONES = {
   neutral: "border-foreground/30 bg-background",
-  warning: "border-status-warn/50 bg-amber-50",
+  warning: "border-status-warn/50 bg-amber-50 dark:bg-amber-500/15",
   peak: "border-brand-primary/50 bg-brand-tint",
-  confirmed: "border-status-ok/45 bg-emerald-50",
+  confirmed: "border-status-ok/45 bg-emerald-50 dark:bg-emerald-500/15",
   information: "border-accent-blue/45 bg-accent-blue-tint",
 };
 

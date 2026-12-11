@@ -736,7 +736,7 @@ export function AiAssistantProvider({
                           <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3 text-xs">
                             <div className="flex items-center justify-between gap-2">
                               <span className="font-semibold text-foreground">{msg.draft.title}</span>
-                              <span className="rounded-sm bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-status-warn">
+                              <span className="rounded-sm bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-status-warn dark:bg-amber-500/15">
                                 {t("draftTag")}
                               </span>
                             </div>

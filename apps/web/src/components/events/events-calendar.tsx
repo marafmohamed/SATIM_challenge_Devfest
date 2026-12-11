@@ -173,10 +173,10 @@ export function EventsCalendar({
     const isProposed = evt.confidence === "proposed" || isPending;
 
     const chipStyle = isProposed
-      ? "border-dashed border-amber-400/90 bg-amber-50 text-amber-950"
+      ? "border-dashed border-amber-400/90 bg-amber-50 text-amber-950 dark:border-amber-400/50 dark:bg-amber-500/15 dark:text-amber-200"
       : hasPeak
-        ? "border-brand-primary/40 bg-white text-foreground shadow-2xs"
-        : "border-border/90 bg-white text-foreground";
+        ? "border-brand-primary/40 bg-white text-foreground shadow-2xs dark:bg-card"
+        : "border-border/90 bg-white text-foreground dark:bg-card";
 
     return (
       <div
@@ -389,7 +389,7 @@ export function EventsCalendar({
           {t("legendPeak")}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-2.5 rounded-xs border border-dashed border-amber-400 bg-amber-50" />
+          <span className="size-2.5 rounded-xs border border-dashed border-amber-400 bg-amber-50 dark:border-amber-400/60 dark:bg-amber-500/20" />
           {t("legendProposed")}
         </span>
         {timeline && (

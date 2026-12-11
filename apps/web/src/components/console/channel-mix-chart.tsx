@@ -6,6 +6,7 @@ import { ChevronRightIcon } from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import type { ChannelShare } from "@/lib/data";
+import { useChartTheme } from "@/lib/use-chart-theme";
 import { EChart } from "./echart";
 import { ChannelIcon } from "./icons";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,7 @@ export function ChannelMixChart({
   const t = useTranslations("pages.forecasts.channelMix");
   const tCommon = useTranslations("common");
   const format = useFormatter();
+  const chartTheme = useChartTheme();
   const [hoveredIndex, setHoveredIndex] = React.useState<number | null>(null);
 
   const total = items.reduce((sum, item) => sum + item.volume, 0);
@@ -53,7 +55,7 @@ export function ChannelMixChart({
       items.map((item) => ({
         channel: item.channel,
         name: tCommon(`channels.${item.channel}`),
-        color: item.hasPeak ? "#E1251B" : CHANNEL_COLORS[item.channel],
+        color: CHANNEL_COLORS[item.channel],
         volume: format.number(item.volume),
         compactVolume: format.number(item.volume, {
           notation: "compact",
@@ -87,13 +89,13 @@ export function ChannelMixChart({
         renderMode: "html",
         appendTo: "body",
         extraCssText:
-          "max-width:calc(100vw - 24px);box-shadow:0 10px 25px -5px rgba(15,23,42,0.12);border-radius:8px;",
-        backgroundColor: "#ffffff",
-        borderColor: "#e2e8f0",
+          `max-width:calc(100vw - 24px);box-shadow:${chartTheme.tooltipShadow};border-radius:8px;`,
+        backgroundColor: chartTheme.tooltipBg,
+        borderColor: chartTheme.tooltipBorder,
         borderWidth: 1,
         padding: [10, 12],
         textStyle: {
-          color: "#0f172a",
+          color: chartTheme.ink,
           fontSize: 12,
           fontFamily: "var(--font-plus-jakarta), sans-serif",
         },
@@ -102,12 +104,12 @@ export function ChannelMixChart({
           if (!seg) return "";
           const deltaColor =
             seg.hasPeak
-              ? "#E1251B"
+              ? chartTheme.satimRed
               : seg.deltaPct > 0
-                ? "#16A34A"
-                : "#475569";
+                ? chartTheme.okGreen
+                : chartTheme.slate;
           const peakRow = seg.hasPeak
-            ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #e2e8f0;font-size:11px;font-weight:600;color:#E1251B;">● ${escapeHtml(tCommon("status.expectedPeak"))}</div>`
+            ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid ${chartTheme.tooltipDivider};font-size:11px;font-weight:600;color:${chartTheme.satimRed};">● ${escapeHtml(tCommon("status.expectedPeak"))}</div>`
             : "";
           return `<div style="min-width:175px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px;">
@@ -117,7 +119,7 @@ export function ChannelMixChart({
               </span>
               <strong style="font-variant-numeric:tabular-nums;">${escapeHtml(seg.share)}</strong>
             </div>
-            <div style="font-size:11px;color:#475569;font-variant-numeric:tabular-nums;">${escapeHtml(t("volumeShare", { volume: seg.volume, share: seg.share }))}</div>
+            <div style="font-size:11px;color:${chartTheme.slate};font-variant-numeric:tabular-nums;">${escapeHtml(t("volumeShare", { volume: seg.volume, share: seg.share }))}</div>
             <div style="margin-top:2px;font-size:11px;font-weight:600;color:${deltaColor};font-variant-numeric:tabular-nums;">${escapeHtml(seg.delta)}</div>
             ${peakRow}
           </div>`;
@@ -150,7 +152,7 @@ export function ChannelMixChart({
         },
       ],
     }),
-    [segments, t, tCommon]
+    [segments, t, tCommon, chartTheme]
   );
 
   return (

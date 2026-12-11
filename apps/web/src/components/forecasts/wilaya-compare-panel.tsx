@@ -17,6 +17,7 @@ import {
   type WilayaGeoForecast,
 } from "@/lib/data";
 import { EChart } from "@/components/console/echart";
+import { useChartTheme } from "@/lib/use-chart-theme";
 import { ChannelIcon } from "@/components/console/icons";
 import { Button } from "@/components/ui/button";
 import {
@@ -54,6 +55,7 @@ export function WilayaComparePanel({
 }: WilayaComparePanelProps) {
   const locale = useLocale();
   const format = useFormatter();
+  const chartTheme = useChartTheme();
   const t = useTranslations("pages.forecasts.geo.compare");
   const tCommon = useTranslations("common");
   const tEvents = useTranslations("eventsData");
@@ -95,24 +97,24 @@ export function WilayaComparePanel({
       tooltip: {
         trigger: "axis",
         confine: true,
-        backgroundColor: "#FFFFFF",
-        borderColor: "#E2E8F0",
+        backgroundColor: chartTheme.tooltipBg,
+        borderColor: chartTheme.tooltipBorder,
         borderWidth: 1,
-        textStyle: { color: "#0F172A", fontSize: 11.5 },
+        textStyle: { color: chartTheme.ink, fontSize: 11.5 },
       },
       xAxis: {
         type: "category",
         data: labels,
         boundaryGap: false,
-        axisLine: { lineStyle: { color: "#E2E8F0" } },
+        axisLine: { lineStyle: { color: chartTheme.border } },
         axisTick: { show: false },
-        axisLabel: { color: "#64748B", fontSize: 10.5, hideOverlap: true },
+        axisLabel: { color: chartTheme.muted, fontSize: 10.5, hideOverlap: true },
       },
       yAxis: {
         type: "value",
-        splitLine: { lineStyle: { color: "#F1F5F9", type: "dashed" } },
+        splitLine: { lineStyle: { color: chartTheme.splitLine, type: "dashed" } },
         axisLabel: {
-          color: "#64748B",
+          color: chartTheme.muted,
           fontSize: 10.5,
           formatter: (val: number) => compactNum(val),
         },
@@ -130,7 +132,7 @@ export function WilayaComparePanel({
         };
       }),
     };
-  }, [comparedWilayas, mode, horizon, format, locale, compactNum]);
+  }, [comparedWilayas, mode, horizon, format, locale, compactNum, chartTheme]);
 
   // Grouped channel mix comparison bar EChart
   const channelCompareOption = React.useMemo<EChartsCoreOption>(() => {
@@ -144,26 +146,26 @@ export function WilayaComparePanel({
         trigger: "axis",
         axisPointer: { type: "shadow" },
         confine: true,
-        backgroundColor: "#FFFFFF",
-        borderColor: "#E2E8F0",
+        backgroundColor: chartTheme.tooltipBg,
+        borderColor: chartTheme.tooltipBorder,
         borderWidth: 1,
-        textStyle: { color: "#0F172A", fontSize: 11.5 },
+        textStyle: { color: chartTheme.ink, fontSize: 11.5 },
         valueFormatter: (val: unknown) => `${Number(val ?? 0)}%`,
       },
       xAxis: {
         type: "category",
         data: channelLabels,
-        axisLine: { lineStyle: { color: "#E2E8F0" } },
+        axisLine: { lineStyle: { color: chartTheme.border } },
         axisTick: { show: false },
-        axisLabel: { color: "#475569", fontSize: 11 },
+        axisLabel: { color: chartTheme.slate, fontSize: 11 },
       },
       yAxis: {
         type: "value",
         max: 100,
         splitNumber: 4,
-        splitLine: { lineStyle: { color: "#F1F5F9", type: "dashed" } },
+        splitLine: { lineStyle: { color: chartTheme.splitLine, type: "dashed" } },
         axisLabel: {
-          color: "#64748B",
+          color: chartTheme.muted,
           fontSize: 10.5,
           formatter: "{value}%",
         },
@@ -182,7 +184,7 @@ export function WilayaComparePanel({
         };
       }),
     };
-  }, [comparedWilayas, locale, tCommon]);
+  }, [comparedWilayas, locale, tCommon, chartTheme]);
 
   return (
     <section

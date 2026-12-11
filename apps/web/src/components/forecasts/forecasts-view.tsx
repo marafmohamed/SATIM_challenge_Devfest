@@ -80,6 +80,7 @@ import {
   type ImpactTimeScope,
 } from "@/components/forecasts/event-impact-picker";
 import { GeoForecastView } from "@/components/forecasts/geo-forecast-view";
+import { useChartTheme } from "@/lib/use-chart-theme";
 import { cn } from "@/lib/utils";
 
 type ForecastTab = "forecast" | "history" | "impact" | "geo";
@@ -110,6 +111,7 @@ export function ForecastsView() {
   const tEvents = useTranslations("eventsData");
   const tAi = useTranslations("aiAssistant");
   const format = useFormatter();
+  const chartTheme = useChartTheme();
   const formatPercent = React.useCallback(
     (value: number, signDisplay?: "always") =>
       format.number(value / 100, {
@@ -271,6 +273,16 @@ export function ForecastsView() {
   const [historyMonth, setHistoryMonth] = React.useState<string>(
     () => latestHistoryDate?.slice(5, 7) ?? "all"
   );
+  const historyDefaultSyncedRef = React.useRef<boolean>(Boolean(latestHistoryDate));
+
+  // Once async timeline data first resolves, default History cleanly to the latest observed month
+  React.useEffect(() => {
+    if (!historyDefaultSyncedRef.current && latestHistoryDate) {
+      historyDefaultSyncedRef.current = true;
+      setHistoryYear(latestHistoryDate.slice(0, 4));
+      setHistoryMonth(latestHistoryDate.slice(5, 7));
+    }
+  }, [latestHistoryDate]);
 
   const activeHistoryYear = availableYears.includes(historyYear)
     ? historyYear
@@ -290,7 +302,7 @@ export function ForecastsView() {
   const activeHistoryMonth =
     historyMonth === "all" || availableMonthsForYear.includes(historyMonth)
       ? historyMonth
-      : "all";
+      : (availableMonthsForYear[availableMonthsForYear.length - 1] ?? "all");
 
   const historyScopedTimeline = React.useMemo(() => {
     const prefix =
@@ -769,20 +781,20 @@ export function ForecastsView() {
       tooltip: {
         trigger: "item",
         confine: true,
-        backgroundColor: "#FFFFFF",
-        borderColor: "#E2E8F0",
+        backgroundColor: chartTheme.tooltipBg,
+        borderColor: chartTheme.tooltipBorder,
         borderWidth: 1,
         padding: [8, 12],
         textStyle: {
-          color: "#0F172A",
+          color: chartTheme.ink,
           fontSize: 12,
           fontFamily: "var(--font-plus-jakarta), sans-serif",
         },
         extraCssText:
-          "box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12); border-radius: 8px;",
+          `box-shadow: ${chartTheme.tooltipShadow}; border-radius: 8px;`,
         formatter: (params: unknown) => {
           const p = params as { name?: string; value?: number };
-          return `<div style="font-weight:600;">${p.name ?? ""}</div><div style="margin-top:2px;color:#475569;font-variant-numeric:tabular-nums;">+${p.value ?? 0}% ${t("impact.driverTooltipSuffix")}</div>`;
+          return `<div style="font-weight:600;">${p.name ?? ""}</div><div style="margin-top:2px;color:${chartTheme.slate};font-variant-numeric:tabular-nums;">+${p.value ?? 0}% ${t("impact.driverTooltipSuffix")}</div>`;
         },
       },
       xAxis: {
@@ -796,7 +808,7 @@ export function ForecastsView() {
         axisLine: { show: false },
         axisTick: { show: false },
         axisLabel: {
-          color: "#0F172A",
+          color: chartTheme.ink,
           fontSize: 11,
           fontWeight: 500,
           width: 112,
@@ -810,7 +822,7 @@ export function ForecastsView() {
           data: reversed.map((f) => ({
             value: f.contributionPct,
             itemStyle: {
-              color: f.isPrimaryEvent ? "#E1251B" : "#2563EB",
+              color: f.isPrimaryEvent ? chartTheme.satimRed : chartTheme.forecastBlue,
               borderRadius: [0, 4, 4, 0],
             },
           })),
@@ -818,14 +830,14 @@ export function ForecastsView() {
             show: true,
             position: "right",
             formatter: "+{c}%",
-            color: "#0F172A",
+            color: chartTheme.ink,
             fontSize: 11,
             fontWeight: 600,
           },
         },
       ],
     };
-  }, [activeImpact, t]);
+  }, [activeImpact, t, chartTheme]);
 
   const networkTrendChartOption = React.useMemo<EChartsCoreOption>(() => {
     const pts = networkTrend?.series ?? [];
@@ -845,11 +857,12 @@ export function ForecastsView() {
       tooltip: {
         trigger: "axis",
         confine: true,
-        backgroundColor: "#FFFFFF",
-        borderColor: "#E2E8F0",
+        backgroundColor: chartTheme.tooltipBg,
+        borderColor: chartTheme.tooltipBorder,
         borderWidth: 1,
         padding: [8, 12],
-        textStyle: { color: "#0F172A", fontSize: 12 },
+        textStyle: { color: chartTheme.ink, fontSize: 12 },
+        extraCssText: `box-shadow: ${chartTheme.tooltipShadow}; border-radius: 8px;`,
         formatter: (params: unknown) => {
           const list = Array.isArray(params) ? params : [params];
           const first = list[0] as { dataIndex?: number } | undefined;
@@ -863,18 +876,18 @@ export function ForecastsView() {
         type: "category",
         data: labels,
         boundaryGap: false,
-        axisLine: { lineStyle: { color: "#E2E8F0" } },
+        axisLine: { lineStyle: { color: chartTheme.border } },
         axisTick: { show: false },
-        axisLabel: { color: "#64748B", fontSize: 11, hideOverlap: true },
+        axisLabel: { color: chartTheme.muted, fontSize: 11, hideOverlap: true },
       },
       yAxis: {
         type: "value",
         name: tBank("networkIndexAxis"),
         nameLocation: "middle",
         nameGap: 40,
-        nameTextStyle: { color: "#64748B", fontSize: 11 },
-        splitLine: { lineStyle: { color: "#F1F5F9", type: "dashed" } },
-        axisLabel: { color: "#64748B", fontSize: 11 },
+        nameTextStyle: { color: chartTheme.muted, fontSize: 11 },
+        splitLine: { lineStyle: { color: chartTheme.splitLine, type: "dashed" } },
+        axisLabel: { color: chartTheme.muted, fontSize: 11 },
       },
       series: [
         {
@@ -882,8 +895,8 @@ export function ForecastsView() {
           type: "line",
           smooth: 0.25,
           showSymbol: false,
-          lineStyle: { color: "#2563EB", width: 2.25 },
-          itemStyle: { color: "#2563EB" },
+          lineStyle: { color: chartTheme.forecastBlue, width: 2.25 },
+          itemStyle: { color: chartTheme.forecastBlue },
           areaStyle: {
             color: {
               type: "linear",
@@ -892,18 +905,18 @@ export function ForecastsView() {
               x2: 0,
               y2: 1,
               colorStops: [
-                { offset: 0, color: "rgba(37, 99, 235, 0.14)" },
-                { offset: 1, color: "rgba(37, 99, 235, 0.01)" },
+                { offset: 0, color: chartTheme.isDark ? "rgba(96, 165, 250, 0.2)" : "rgba(37, 99, 235, 0.14)" },
+                { offset: 1, color: chartTheme.isDark ? "rgba(96, 165, 250, 0.01)" : "rgba(37, 99, 235, 0.01)" },
               ],
             },
           },
           markLine: {
             silent: true,
             symbol: "none",
-            lineStyle: { color: "#94A3B8", type: "dashed", width: 1.25 },
+            lineStyle: { color: chartTheme.muted, type: "dashed", width: 1.25 },
             label: {
               formatter: "100",
-              color: "#64748B",
+              color: chartTheme.muted,
               fontSize: 10,
               position: "insideEndTop",
             },
@@ -916,14 +929,14 @@ export function ForecastsView() {
                   symbol: "circle",
                   symbolSize: 7,
                   showSymbol: true,
-                  itemStyle: { color: "#E1251B", borderColor: "#FFFFFF", borderWidth: 1.5 },
+                  itemStyle: { color: chartTheme.satimRed, borderColor: chartTheme.cardBg, borderWidth: 1.5 },
                 }
               : {}),
           })),
         },
       ],
     };
-  }, [networkTrend, format, tBank]);
+  }, [networkTrend, format, tBank, chartTheme]);
 
   const sheetEvent: EventItem | null = React.useMemo(
     () =>

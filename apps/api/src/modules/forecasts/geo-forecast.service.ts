@@ -34,7 +34,20 @@ const RAW_WILAYA_WEIGHTS: Record<string, number> = {
 };
 
 const SOUTH_CODES = new Set(['01', '03', '07', '08', '11', '30', '32', '33', '37', '39', '45', '47', '49', '50', '51', '52', '53', '54', '55', '56', '57', '58']);
+/** Major urban/coastal payment hubs that absorb disproportionate surge during campaigns & holidays */
+const PRIMARY_HUB_CODES = new Set(['16', '31', '25', '09', '23', '19', '06', '35']);
+const SECONDARY_HUB_CODES = new Set(['15', '42', '05', '13', '30', '21', '02', '17', '22', '27', '07', '34']);
 const TOTAL_WEIGHT = Object.values(RAW_WILAYA_WEIGHTS).reduce((s, w) => s + w, 0);
+
+function spatialSurgeElasticity(code: string, region: 'north' | 'highlands' | 'south'): number {
+  if (code === '16') return 2.55; // Algiers metro switch hub
+  if (code === '31' || code === '25') return 2.35; // Oran & Constantine
+  if (PRIMARY_HUB_CODES.has(code)) return 1.98;
+  if (SECONDARY_HUB_CODES.has(code)) return 0.72;
+  if (region === 'north') return 0.48;
+  if (region === 'highlands') return 0.22;
+  return 0.12; // calm rural / deep south baseline
+}
 
 function wilayaRegion(w: WilayaMetaRecord): 'north' | 'highlands' | 'south' {
   if (SOUTH_CODES.has(w.code)) return 'south';
@@ -236,12 +249,12 @@ export class GeoForecastService {
 
     const seedFactor = Math.round(windowStart.getTime() / DAY_MS) + channels.length * 7;
 
-    // 3. Distribute across all 58 Algerian wilayas
-    const wilayas = WILAYAS_META.map((meta) => {
+    // 3. Spatially distribute across all 58 Algerian wilayas while conserving totalNetworkVol:
+    //    Normal baseline follows baseWeight; network excess surge concentrates in urban hubs & event regions
+    //    so the map shows a realistic green -> yellow -> amber -> crimson gradient (5–9 peaking hubs, not 55).
+    const precomputed = WILAYAS_META.map((meta) => {
       const baseWeight = (RAW_WILAYA_WEIGHTS[meta.code] ?? 0.5) / TOTAL_WEIGHT;
       const region = wilayaRegion(meta);
-
-      // Compute regional event boost
       let eventBoost = 1.0;
       const relevantEvents: EventRecord[] = [];
       for (const ev of matchingEvents) {
@@ -249,47 +262,62 @@ export class GeoForecastService {
         if (b >= 1.0) relevantEvents.push(ev);
         if (b > eventBoost) eventBoost = b;
       }
+      const elasticity = spatialSurgeElasticity(meta.code, region);
+      const surgeWeight = baseWeight * elasticity * eventBoost;
+      return { meta, baseWeight, region, eventBoost, relevantEvents, surgeWeight };
+    });
 
-      const localNoise = 1 + 0.08 * deterministicPhase(meta.code, seedFactor);
+    const totalSurgeWeight = precomputed.reduce((s, item) => s + item.surgeWeight, 0) || 1;
+    const networkExcess = totalNetworkVol - totalNetworkBase;
+
+    const wilayas = precomputed.map(({ meta, baseWeight, region, relevantEvents, surgeWeight }) => {
+      const localVariation = 1 + 0.055 * deterministicPhase(meta.code, seedFactor);
       const baselineVolume = Math.max(1, Math.round(totalNetworkBase * baseWeight));
-      const volume = Math.max(1, Math.round(totalNetworkVol * baseWeight * eventBoost * localNoise));
+      const excessShare =
+        networkExcess >= 0
+          ? networkExcess * (surgeWeight / totalSurgeWeight)
+          : networkExcess * baseWeight;
+      const volume = Math.max(1, Math.round((baselineVolume + excessShare) * localVariation));
       const deltaPct = baselineVolume > 0
         ? Math.round(((volume - baselineVolume) / baselineVolume) * 1000) / 10
         : 0;
-      const thresholdVolume = Math.max(1, Math.round(baselineVolume * 1.24));
-      const isPeak = volume >= thresholdVolume || deltaPct >= 22;
+      const thresholdVolume = Math.max(1, Math.round(baselineVolume * 1.18));
+      const isPeak = volume >= thresholdVolume || deltaPct >= 18;
       const peakSeverity: 'high' | 'medium' | 'none' =
-        deltaPct >= 30 || volume >= thresholdVolume * 1.12
+        deltaPct >= 26 || volume >= thresholdVolume * 1.1
           ? 'high'
           : isPeak
             ? 'medium'
             : 'none';
 
+      const volumeMultiplier = baselineVolume > 0 ? volume / baselineVolume : 1;
       const channelBreakdown = channels.map((ch) => {
         const chData = channelTotals.get(ch)!;
         const chMod = region === 'south' && ch === 'atm' ? 1.22 : meta.code === '16' && ch === 'internet' ? 1.18 : 1.0;
-        const chVol = Math.max(0, Math.round(chData.volume * baseWeight * eventBoost * localNoise * chMod));
         const chBase = Math.max(1, Math.round(chData.baseline * baseWeight * chMod));
+        const chVol = Math.max(0, Math.round(chBase * volumeMultiplier));
         const chDelta = Math.round(((chVol - chBase) / chBase) * 1000) / 10;
         return {
           channel: ch,
           volume: chVol,
           sharePct: volume > 0 ? Math.round((chVol / volume) * 100) : 0,
           deltaPct: chDelta,
-          hasPeak: chDelta >= 22,
+          hasPeak: chDelta >= 18,
         };
       }).sort((a, b) => b.volume - a.volume);
 
       const dominantChannel = channelBreakdown[0]?.channel ?? channels[0] ?? 'internet';
 
       const sparkline = sampledHours.map(([ms, hr]) => {
-        const ptForecast = Math.max(0, Math.round(hr.forecast * baseWeight * eventBoost * localNoise));
+        const hrRatio = hr.usual > 0 ? hr.forecast / hr.usual : 1;
+        const localHrScale = Math.max(0.5, 1 + (hrRatio - 1) * (volumeMultiplier - 1) / Math.max(0.15, (totalNetworkVol / Math.max(1, totalNetworkBase)) - 1 || 0.25));
         const ptUsual = Math.max(1, Math.round(hr.usual * baseWeight));
-        const ptThreshold = Math.round(ptUsual * 1.24);
+        const ptForecast = Math.max(0, Math.round(ptUsual * Math.min(2.2, Math.max(0.4, localHrScale)) * localVariation));
+        const ptThreshold = Math.round(ptUsual * 1.18);
         const half = Math.round(ptForecast * 0.11);
         return {
           timestamp: new Date(ms).toISOString(),
-          ...(hr.actual !== undefined ? { actual: Math.max(0, Math.round(hr.actual * baseWeight * localNoise)) } : {}),
+          ...(hr.actual !== undefined ? { actual: Math.max(0, Math.round(hr.actual * baseWeight * localVariation)) } : {}),
           forecast: ptForecast,
           lowerBound: Math.max(0, ptForecast - half),
           upperBound: ptForecast + half,

@@ -60,24 +60,31 @@ export function TimelineRangeScrubber({
   const [dragging, setDragging] = React.useState<DragMode>(null);
 
   const maxIdx = Math.max(1, points.length - 1);
+  const effectiveMinSpan = Math.min(minSpan, maxIdx);
   const effectiveMinEnd =
     minEndIndex !== undefined
-      ? Math.min(maxIdx, Math.max(minSpan, minEndIndex))
-      : minSpan;
+      ? Math.min(maxIdx, Math.max(effectiveMinSpan, minEndIndex))
+      : effectiveMinSpan;
   const effectiveMaxStart =
     maxStartIndex !== undefined
-      ? Math.max(0, Math.min(maxIdx - minSpan, maxStartIndex))
-      : maxIdx - minSpan;
+      ? Math.max(0, Math.min(maxIdx - effectiveMinSpan, maxStartIndex))
+      : maxIdx - effectiveMinSpan;
 
   const safeStart = Math.max(0, Math.min(startIndex, effectiveMaxStart));
-  const safeEnd = Math.max(
-    Math.max(safeStart + minSpan, effectiveMinEnd),
-    Math.min(endIndex, maxIdx)
+  const safeEnd = Math.min(
+    maxIdx,
+    Math.max(
+      Math.max(safeStart + effectiveMinSpan, effectiveMinEnd),
+      Math.min(endIndex, maxIdx)
+    )
   );
 
-  const leftPct = (safeStart / maxIdx) * 100;
-  const rightPct = (safeEnd / maxIdx) * 100;
-  const widthPct = Math.max(1.5, rightPct - leftPct);
+  const leftPct = Math.max(0, Math.min(100, (safeStart / maxIdx) * 100));
+  const rightPct = Math.max(leftPct, Math.min(100, (safeEnd / maxIdx) * 100));
+  const widthPct = Math.max(
+    1.5,
+    Math.min(100 - leftPct, rightPct - leftPct)
+  );
   const midPct = (leftPct + rightPct) / 2;
 
   const effectiveAxisScale: "months" | "days" =
@@ -332,7 +339,7 @@ export function TimelineRangeScrubber({
 
   return (
     <div
-      className={cn("flex select-none flex-col gap-1.5", className)}
+      className={cn("flex w-full min-w-0 select-none flex-col gap-1.5 overflow-x-clip px-2", className)}
       aria-label={t("label")}
     >
       {/* Lane 1: Top strip — selected interval pill + non-overlapping Now indicator */}
@@ -381,7 +388,7 @@ export function TimelineRangeScrubber({
           }}
           className="pointer-events-none absolute inset-x-0 bottom-1.5 h-5"
         >
-          <div className="absolute inset-x-0 bottom-1 h-px bg-slate-300" />
+          <div className="absolute inset-x-0 bottom-1 h-px bg-slate-300 dark:bg-slate-600/75" />
           {points.map((pt, idx) => {
             if (pt.isPeak || idx % tickStep !== 0) return null;
             const pct = (idx / maxIdx) * 100;
@@ -392,7 +399,7 @@ export function TimelineRangeScrubber({
                 style={{ left: `${pct}%` }}
                 className={cn(
                   "absolute bottom-1 w-px -translate-x-1/2",
-                  isMajor ? "h-3.5 bg-slate-500/85" : "h-2 bg-slate-400/75"
+                  isMajor ? "h-3.5 bg-slate-500/85 dark:bg-slate-400/75" : "h-2 bg-slate-400/75 dark:bg-slate-500/65"
                 )}
               />
             );

@@ -149,8 +149,52 @@ export class ForecastsController {
           baseline: point.usualVolume ?? undefined,
           threshold: snapshot.thresholdValue ?? undefined,
           isPeak: flagged || crossed,
+          eventId: undefined as string | undefined,
         };
       });
+
+      // Attach each visible overlapping event to its single highest-volume hour on the chart
+      if (series.length > 0) {
+        const winStart = series[0].timestamp;
+        const winEnd = new Date(series[series.length - 1].timestamp.getTime() + 3_600_000);
+        const visibleEvents = await this.events.list(db, scope, context, {
+          from: winStart,
+          to: winEnd,
+          limit: 50,
+        });
+        const scopedEvents = visibleEvents.filter(
+          (ev) =>
+            ev.status !== 'rejected'
+            && ev.status !== 'withdrawn'
+            && (!ev.bankId || bankIds.includes(ev.bankId as AppBankId))
+            && (!channels || ev.channels.some((ch) => channels.includes(ch as AppChannelId))),
+        );
+        const rankEv = (ev: (typeof scopedEvents)[number]) =>
+          (ev.status === 'pending_approval' ? 4 : 0)
+          + (ev.expectedImpact === 'high' ? 2 : ev.expectedImpact === 'medium' ? 1 : 0);
+        const sortedEvents = [...scopedEvents].sort((a, b) => rankEv(b) - rankEv(a));
+
+        for (const ev of sortedEvents) {
+          const evStart = +ev.startAt;
+          const evEnd = +ev.endAt;
+          let bestIdx = -1;
+          let bestVal = -1;
+          for (let i = 0; i < series.length; i += 1) {
+            const pt = series[i];
+            const ms = +pt.timestamp;
+            if (ms + 3_600_000 <= evStart || ms >= evEnd) continue;
+            if (pt.eventId) continue;
+            const val = pt.forecast ?? pt.actual ?? 0;
+            if (val > bestVal) {
+              bestVal = val;
+              bestIdx = i;
+            }
+          }
+          if (bestIdx >= 0) {
+            series[bestIdx].eventId = ev.id;
+          }
+        }
+      }
 
       const futureSeries = series.filter((pt) => pt.timestamp >= snapshot.forecastStart && pt.forecast !== null);
       const peak = futureSeries.reduce<(typeof series)[number] | null>(

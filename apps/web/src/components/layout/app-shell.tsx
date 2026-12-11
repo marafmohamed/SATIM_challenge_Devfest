@@ -17,7 +17,6 @@ import {
 import { AiButton } from "@/components/ui/ai-button";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import {
   Sheet,
   SheetContent,
@@ -34,8 +33,7 @@ import {
 import { AccountDialogButton } from "@/components/layout/account-dialog";
 import { LocaleSwitcher } from "@/components/layout/locale-switcher";
 import { NotificationBell } from "@/components/layout/notification-bell";
-import { TenantSwitcher } from "@/components/layout/tenant-switcher";
-import { DemoTimelineSwitcher } from "@/components/layout/demo-timeline-switcher";
+import { ThemeSwitch } from "@/components/layout/theme-switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BANK_OVERVIEW, getBankRoute } from "@/lib/bank-routes";
 import { isSatimRole, type UserRole } from "@/lib/demo-accounts";
@@ -209,18 +207,8 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           <p className="truncate text-sm font-semibold tracking-tight text-white">
             {tBrand("name")}
           </p>
-          <p className="truncate text-[11px] text-slate-400">
-            {tBrand("console")}
-          </p>
         </div>
       </div>
-
-      {/* Tenant / Role switcher */}
-      <div className="p-3">
-        <TenantSwitcher onNavigate={onNavigate} />
-      </div>
-
-      <Separator className="bg-sidebar-border" />
 
       {/* Navigation */}
       <nav className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
@@ -230,9 +218,8 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         )}
       </nav>
 
-      {/* Quiet presenter demo timeline switcher + account + sign out */}
+      {/* Account + sign out */}
       <div className="flex shrink-0 flex-col gap-1 border-t border-sidebar-border p-3">
-        <DemoTimelineSwitcher />
         <AccountDialogButton className={NAV_ACTION_CLASS} />
         <Button
           type="button"
@@ -377,6 +364,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             >
               <span className="hidden sm:inline">{tAi("buttonLabel")}</span>
             </AiButton>
+            <ThemeSwitch />
             <LocaleSwitcher />
           </div>
         </header>
