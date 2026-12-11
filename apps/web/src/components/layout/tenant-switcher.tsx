@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { DEMO_ACCOUNTS } from "@/lib/demo-accounts";
+import type { BankId } from "@/lib/data";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { useRouter } from "@/i18n/navigation";
 
@@ -25,7 +26,7 @@ export function TenantSwitcher({ onNavigate }: { onNavigate?: () => void }) {
   const tBanks = useTranslations("common.banks");
   const { account } = useDemoSession();
   const router = useRouter();
-  const workspaceName = (bankId: (typeof WORKSPACES)[number]) =>
+  const workspaceName = (bankId: BankId | null) =>
     bankId ? tBanks(bankId) : t("satimWorkspace");
   const workspace = workspaceName(account.bankId);
   const role = t(`pickerRoles.${account.role}`);

@@ -64,6 +64,7 @@
     "alerts": "Alertes",
     "audit": "Journal d'audit",
     "bankSpace": "Espace banque",
+    "tvWall": "Écran TV",
     "openMenu": "Ouvrir le menu de navigation",
     "signOut": "Se déconnecter",
     "signingOut": "Déconnexion…",
@@ -206,6 +207,7 @@
       "pendingApproval": "En attente",
       "approved": "Approuvé",
       "rejected": "Rejeté",
+      "withdrawn": "Retiré",
       "org_private": "Privé",
       "expectedPeak": "Pic de volume attendu",
       "readOnly": "Accès lecture seule"
@@ -247,6 +249,9 @@
       "eventRejected": "Événement rejeté",
       "eventPublished": "Événement publié au calendrier",
       "eventSubmitted": "Événement soumis pour validation",
+      "eventUpdated": "Événement mis à jour",
+      "eventWithdrawn": "Événement retiré",
+      "actionFailed": "L'action a échoué. Veuillez réessayer.",
       "thresholdSaved": "Seuil enregistré",
       "demoReset": "Démo réinitialisée à J−7"
     },
@@ -301,8 +306,10 @@
     "yennayerDesc": "Jour férié national stimulant les achats TPE, Cartes et retraits GAB.",
     "history": {
       "created": "Créé",
+      "updated": "Modifié",
       "approved": "Approuvé",
       "rejected": "Rejeté",
+      "withdrawn": "Retiré",
       "forecast_updated": "Prévision mise à jour",
       "aadlCreated": "Soumis pour validation au calendrier réseau",
       "aadlApproved": "Confirmé avec la fenêtre opérationnelle AADL",
@@ -366,7 +373,14 @@
     "schedule": "Fenêtre",
     "source": "Origine",
     "historyTitle": "Historique d'audit",
-    "historyEmpty": "Aucune activité enregistrée."
+    "historyEmpty": "Aucune activité enregistrée.",
+    "editEvent": "Modifier",
+    "withdrawEvent": "Retirer",
+    "withdrawDialogTitle": "Retirer cet événement ?",
+    "withdrawDialogDesc": "« {title} » sera marqué comme retiré et exclu des prévisions actives tout en conservant son historique d'audit.",
+    "withdrawConfirm": "Retirer l'événement",
+    "withdrawReasonLabel": "Motif (facultatif)",
+    "withdrawReasonPlaceholder": "Ex. : Campagne reportée par l'équipe monétique."
   },
   "pages": {
     "overview": {
@@ -703,6 +717,8 @@
       },
       "form": {
         "title": "Déclarer un événement",
+        "editTitle": "Modifier l'événement",
+        "saveChanges": "Enregistrer",
         "subtitleOperator": "Les événements Opérateur sont publiés directement au calendrier réseau.",
         "eventTitle": "Titre de l'événement",
         "eventTitlePlaceholder": "Ex. : Tranche AADL phase 3",
@@ -877,8 +893,10 @@
       },
       "actions": {
         "event_created": "Événement créé",
+        "event_updated": "Événement modifié",
         "event_approved": "Événement approuvé",
         "event_rejected": "Événement rejeté",
+        "event_withdrawn": "Événement retiré",
         "alert_acknowledged": "Alerte acquittée",
         "threshold_updated": "Seuil modifié"
       },
@@ -909,7 +927,54 @@
       "focusedPeak": "Créneau de l’alerte · {time} · {forecast} demandes prévues · seuil de {threshold}",
       "timeNotInRange": "L’heure de l’alerte est hors de cette période de prévision.",
       "alertReason": "La prévision intègre l’effet estimé de l’événement {event}.",
-      "eventUnavailable": "Cet événement est indisponible dans cet espace."
+      "eventUnavailable": "Cet événement est indisponible dans cet espace.",
+      "networkTrendInline": "Réseau {change}",
+      "trendScopeLabel": "Périmètre de tendance",
+      "myBankScope": "Ma banque",
+      "networkTrendScope": "Tendance réseau",
+      "networkTrendChartTitle": "Tendance consolidée du réseau",
+      "networkTrendMeta": "{banks} banques actives · indice anonymisé",
+      "networkTrendTooltip": "Tendance agrégée et indexée sur l'ensemble des banques du réseau (100 = habituel). Aucun volume individuel ni événement privé n'est révélé.",
+      "networkIndexLabel": "Indice réseau",
+      "networkIndexAxis": "Indice (100 = habituel)",
+      "networkBaseline100": "Base habituelle (100)",
+      "networkTrendSummary": "Réseau {change} vs habituel"
     }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "unreadCount": "{count, plural, one {1 notification non lue} other {# notifications non lues}}",
+    "markAllRead": "Tout marquer lu",
+    "empty": "Aucune notification pour le moment.",
+    "types": {
+      "event_submitted": "Nouvelle déclaration",
+      "event_updated": "Déclaration modifiée",
+      "event_withdrawn": "Déclaration retirée",
+      "event_approved": "Événement approuvé",
+      "event_rejected": "Événement rejeté"
+    }
+  },
+  "tv": {
+    "title": "SATIM Live Ops",
+    "live": "EN DIRECT",
+    "banksConnected": "{count} BANQUES",
+    "refreshRate": "AUTO 15s",
+    "exit": "Quitter",
+    "kpi": {
+      "nextPeak": "Pic attendu",
+      "clear": "RAS",
+      "withinThreshold": "Dans les seuils configurés",
+      "forecast24h": "Prévision · 24h",
+      "vsUsual": "vs habituel",
+      "activePeaks": "Pics actifs",
+      "pendingQueue": "File de validation",
+      "queueClear": "Aucune déclaration en attente"
+    },
+    "volumeTitle": "Volumes observés et prévus (48h)",
+    "channelMixTitle": "Charge par canal (24h)",
+    "peakTag": "PIC",
+    "activePeaksTitle": "Pics de volume attendus actifs",
+    "regionalLoadTitle": "Charge régionale",
+    "northFocus": "Nord Algérie"
   }
 }

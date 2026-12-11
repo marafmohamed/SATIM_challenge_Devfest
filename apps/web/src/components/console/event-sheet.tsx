@@ -4,10 +4,12 @@ import * as React from "react";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
+  ArrowUturnLeftIcon,
   CalendarDaysIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  PencilSquareIcon,
   PlusIcon,
   XMarkIcon,
 } from "@heroicons/react/20/solid";
@@ -55,6 +57,7 @@ import {
   StatusBadge,
 } from "./status-badges";
 import { ExpandableText } from "./expandable-text";
+import { NewEventSheet } from "@/components/events/new-event-sheet";
 import { PAYMENT_TIME_ZONE, paymentDate } from "@/lib/payment-time";
 import { cn } from "@/lib/utils";
 
@@ -115,16 +118,22 @@ export function EventSheet({
   const tApprovals = useTranslations("pages.events.approvals");
   const format = useFormatter();
   const router = useRouter();
-  const { queryContext, approveEvent, rejectEvent } = useDemoReplay();
+  const { queryContext, approveEvent, rejectEvent, withdrawEvent } = useDemoReplay();
   const { account } = useDemoSession();
 
   const [inlineRejectOpen, setInlineRejectOpen] = React.useState(false);
   const rejectTrigger = React.useRef<HTMLButtonElement | null>(null);
   const [inlineRejectReason, setInlineRejectReason] = React.useState("");
+  const [withdrawOpen, setWithdrawOpen] = React.useState(false);
+  const [withdrawReason, setWithdrawReason] = React.useState("");
+  const withdrawTrigger = React.useRef<HTMLButtonElement | null>(null);
+  const [editingEvent, setEditingEvent] = React.useState<EventItem | null>(null);
 
   React.useEffect(() => {
     setInlineRejectOpen(false);
     setInlineRejectReason("");
+    setWithdrawOpen(false);
+    setWithdrawReason("");
   }, [open, event?.id, dateKey]);
 
   const isOperator = account.role === "OPERATOR";
@@ -153,7 +162,17 @@ export function EventSheet({
       .sort((a, b) => a.peakAt.localeCompare(b.peakAt));
   }, [event, isOperator, allAlerts, queryContext.demoStep]);
 
-  if (!event && !dateKey) return null;
+  const editSheetElement = (
+    <NewEventSheet
+      open={editingEvent !== null}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) setEditingEvent(null);
+      }}
+      editEvent={editingEvent}
+    />
+  );
+
+  if (!event && !dateKey) return editSheetElement;
 
   const formattedDayHeading = dateKey
     ? format.dateTime(new Date(`${dateKey}T12:00:00Z`), {
@@ -177,6 +196,7 @@ export function EventSheet({
   if (!event && dateKey) {
     const isEmpty = dayEvents.length === 0;
     return (
+      <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
           aria-describedby={undefined}
@@ -313,11 +333,13 @@ export function EventSheet({
           )}
         </DialogContent>
       </Dialog>
+      {editSheetElement}
+      </>
     );
   }
 
   // Mode 2: Single Event Overview Dialog
-  if (!event) return null;
+  if (!event) return editSheetElement;
 
   const start = new Date(event.startAt);
   const end = new Date(event.endAt);
@@ -348,6 +370,24 @@ export function EventSheet({
 
   const isPendingOperator =
     event.status === "pending_approval" && isOperator;
+  const canEdit =
+    !event.sharedOnly &&
+    event.status !== "withdrawn" &&
+    (isOperator
+      ? event.visibility === "global"
+      : account.role === "BANK_ADMIN" &&
+        event.bankId === account.bankId &&
+        (event.status === "pending_approval" || event.status === "org_private"));
+  const canWithdraw =
+    !event.sharedOnly &&
+    event.status !== "withdrawn" &&
+    (isOperator
+      ? event.visibility === "global"
+      : account.role === "BANK_ADMIN" && event.bankId === account.bankId);
+  const showViewForecast =
+    event.status === "approved" && !event.sharedOnly && isOperator;
+  const showFooter =
+    isPendingOperator || canEdit || canWithdraw || showViewForecast;
   const isHighLift = event.linkedToPeak || event.expectedImpact === "high";
   const primaryChannel = event.channels[0] ?? "all";
 
@@ -415,7 +455,21 @@ export function EventSheet({
     onOpenChange(false);
   }
 
+  async function handleConfirmWithdraw() {
+    if (!event) return;
+    try {
+      await withdrawEvent(event.id, withdrawReason);
+      toast.success(tCommon("toasts.eventWithdrawn"));
+      setWithdrawOpen(false);
+      setWithdrawReason("");
+      onOpenChange(false);
+    } catch {
+      toast.error(tCommon("toasts.actionFailed"));
+    }
+  }
+
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent aria-describedby={undefined} className="sm:max-w-xl">
         <div className="flex max-h-[78dvh] flex-col gap-4 overflow-y-auto pr-0.5">
@@ -683,6 +737,35 @@ export function EventSheet({
             </div>
           </ConfirmAction>
 
+          <ConfirmAction
+            open={withdrawOpen}
+            onOpenChange={setWithdrawOpen}
+            returnFocus={withdrawTrigger}
+            title={tSheet("withdrawDialogTitle")}
+            description={tSheet("withdrawDialogDesc", {
+              title: resolveEventTitle(event, tEvents),
+            })}
+            confirmLabel={tSheet("withdrawConfirm")}
+            onConfirm={() => void handleConfirmWithdraw()}
+            destructive
+          >
+            <div className="flex flex-col gap-2">
+              <label
+                htmlFor="event-dialog-withdraw-reason"
+                className="text-sm font-medium"
+              >
+                {tSheet("withdrawReasonLabel")}
+              </label>
+              <Textarea
+                id="event-dialog-withdraw-reason"
+                value={withdrawReason}
+                onChange={(e) => setWithdrawReason(e.target.value)}
+                placeholder={tSheet("withdrawReasonPlaceholder")}
+                rows={2}
+              />
+            </div>
+          </ConfirmAction>
+
           {/* Collapsible Audit History */}
           {!event.sharedOnly && (
             <details
@@ -754,10 +837,43 @@ export function EventSheet({
         </div>
 
         {/* Footer actions */}
-        {(isPendingOperator ||
-          (event.status === "approved" && !event.sharedOnly && isOperator)) &&
-          (
-            <DialogFooter>
+        {showFooter && (
+          <DialogFooter className="flex-wrap gap-2 sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              {canEdit && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5 bg-card shadow-none"
+                  onClick={() => {
+                    const target = event;
+                    onOpenChange(false);
+                    setEditingEvent(target);
+                  }}
+                >
+                  <PencilSquareIcon aria-hidden="true" className="size-4" />
+                  {tSheet("editEvent")}
+                </Button>
+              )}
+              {canWithdraw && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5 border-brand-primary/30 bg-card text-brand-primary shadow-none hover:bg-brand-tint hover:text-brand-dark"
+                  onClick={(click) => {
+                    withdrawTrigger.current = click.currentTarget;
+                    setWithdrawOpen(true);
+                  }}
+                >
+                  <ArrowUturnLeftIcon aria-hidden="true" className="size-4" />
+                  {tSheet("withdrawEvent")}
+                </Button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
               {isPendingOperator ? (
                 <>
                   <Button
@@ -788,7 +904,7 @@ export function EventSheet({
                     }
                   />
                 </>
-              ) : (
+              ) : showViewForecast ? (
                 <Button
                   type="button"
                   size="sm"
@@ -804,10 +920,13 @@ export function EventSheet({
                   {tCommon("actions.viewForecast")}
                   <ArrowRightIcon aria-hidden="true" className="size-3.5" />
                 </Button>
-              )}
-            </DialogFooter>
-          )}
+              ) : null}
+            </div>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
+    {editSheetElement}
+    </>
   );
 }

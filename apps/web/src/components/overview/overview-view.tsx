@@ -35,6 +35,7 @@ import {
   useAlertsQuery,
   useEventsQuery,
   useForecastQuery,
+  useNetworkTrendQuery,
 } from "@/lib/api/hooks";
 import { isActiveAlert } from "@/lib/data";
 import { PAYMENT_TIME_ZONE } from "@/lib/payment-time";
@@ -78,6 +79,7 @@ export function OverviewView() {
   const forecast1h = useForecastQuery(queryContext, "1h");
   const forecast = useForecastQuery(queryContext, "24h");
   const forecast7d = useForecastQuery(queryContext, "7d");
+  const networkTrend = useNetworkTrendQuery(queryContext, "24h");
 
   const horizonGlances = React.useMemo(
     () => [
@@ -232,7 +234,7 @@ export function OverviewView() {
           </dd>
           <dd
             className={cn(
-              "mt-0.5 text-xs font-medium tabular-nums",
+              "mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs font-medium tabular-nums",
               forecast.summary.deltaPct >= 20
                 ? "text-brand-primary"
                 : forecast.summary.deltaPct > 0
@@ -240,12 +242,25 @@ export function OverviewView() {
                   : "text-status-ok"
             )}
           >
-            {t("forecastVsUsual", {
-              change: format.number(forecast.summary.deltaPct / 100, {
-                style: "percent",
-                signDisplay: "exceptZero",
-              }),
-            })}
+            <span>
+              {t("forecastVsUsual", {
+                change: format.number(forecast.summary.deltaPct / 100, {
+                  style: "percent",
+                  signDisplay: "exceptZero",
+                }),
+              })}
+            </span>
+            {!isOperator && networkTrend && (
+              <span className="font-normal text-muted-foreground">
+                ·{" "}
+                {tBank("networkTrendInline", {
+                  change: format.number(networkTrend.deltaPct / 100, {
+                    style: "percent",
+                    signDisplay: "exceptZero",
+                  }),
+                })}
+              </span>
+            )}
           </dd>
         </div>
 

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ForecastEngineModule } from '../forecasts/engine/forecast-engine.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { EventsDeclareSkill } from './events-declare.skill';
 import { EventsCreateTool, EventsListTool } from './events.agent-tools';
 import { EventsController } from './events.controller';
@@ -12,7 +13,7 @@ import { EventWriteService } from './event-write.service';
  * are inert unless the agent module is loaded and enabled.
  */
 @Module({
-  imports: [ForecastEngineModule],
+  imports: [ForecastEngineModule, NotificationsModule],
   controllers: [EventsController],
   providers: [EventReadService, EventWriteService, EventsService, EventsCreateTool, EventsListTool, EventsDeclareSkill],
   exports: [EventsService, EventReadService],

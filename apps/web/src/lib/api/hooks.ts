@@ -22,6 +22,8 @@ import {
   type GeoHorizonOption,
   type GeoMode,
   type ModelMetricsResponse,
+  type NetworkTrendResponse,
+  type NotificationItem,
 } from "@/lib/data";
 import { apiFetch } from "./client";
 import { IS_API_MODE } from "./config";
@@ -204,7 +206,7 @@ export function useEventsQuery(ctx: DataQueryContext): EventItem[] {
   return React.useMemo(() => {
     if (!IS_API_MODE) return events;
     return events.filter((ev) => {
-      if (ctx.bankIds && ctx.bankIds.length > 0 && ev.bankId !== null && !ctx.bankIds.includes(ev.bankId as "bank_a" | "bank_b")) {
+      if (ctx.bankIds && ctx.bankIds.length > 0 && ev.bankId !== null && !ctx.bankIds.includes(ev.bankId)) {
         return false;
       }
       if (ctx.channels && ctx.channels.length > 0 && !ev.channels.some((c) => ctx.channels!.includes(c))) {
@@ -415,4 +417,133 @@ export function useGeoForecastQuery(
     (raw) => mapApiGeo(raw as ApiGeoDto),
     apiRevision
   );
+}
+
+export function useNetworkTrendQuery(
+  ctx: DataQueryContext,
+  horizon: ForecastHorizon
+): NetworkTrendResponse {
+  const { apiRevision, activeReplayStep } = useDemoReplay();
+  const fallback = React.useMemo<NetworkTrendResponse>(() => {
+    const net = dataSource.getOverviewForecast(
+      { ...ctx, bankId: "all", bankIds: undefined },
+      horizon
+    );
+    return {
+      horizon,
+      nowIso: net.nowIso,
+      deltaPct: net.summary.deltaPct,
+      horizons: [
+        { horizon: "1h", deltaPct: net.summary.deltaPct },
+        { horizon: "24h", deltaPct: net.summary.deltaPct },
+        { horizon: "7d", deltaPct: net.summary.deltaPct },
+      ],
+      series: net.series.map((pt) => {
+        const base = pt.baseline && pt.baseline > 0 ? pt.baseline : pt.forecast;
+        const indexPct = base > 0 ? Math.round((pt.forecast / base) * 1000) / 10 : 100;
+        const deltaPct = base > 0 ? Math.round(((pt.forecast - base) / base) * 1000) / 10 : 0;
+        return { timestamp: pt.timestamp, indexPct, deltaPct };
+      }),
+    };
+  }, [ctx, horizon]);
+
+  const path = React.useMemo(() => {
+    if (!IS_API_MODE) return null;
+    const params = new URLSearchParams({ horizon });
+    if (ctx.channels && ctx.channels.length > 0) {
+      params.set("channels", ctx.channels.join(","));
+    } else if (ctx.channel && ctx.channel !== "all") {
+      params.set("channel", ctx.channel);
+    }
+    if (activeReplayStep) params.set("demoStep", activeReplayStep);
+    return `/forecasts/network-trend?${params.toString()}`;
+  }, [ctx.channels, ctx.channel, horizon, activeReplayStep]);
+
+  return useApiQuery(
+    IS_API_MODE,
+    path,
+    fallback,
+    (raw) => raw as NetworkTrendResponse,
+    apiRevision
+  );
+}
+
+export function useNotificationsQuery() {
+  const { token } = useDemoSession();
+  const { apiRevision, bumpApiRevision } = useDemoReplay();
+  const [items, setItems] = React.useState<NotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = React.useState(0);
+
+  const load = React.useCallback(
+    async (signal?: AbortSignal) => {
+      if (!IS_API_MODE || !token) return;
+      try {
+        const res = await apiFetch<{ items: NotificationItem[]; unreadCount: number }>(
+          "/notifications?limit=30",
+          { token, signal }
+        );
+        if (!signal?.aborted) {
+          setItems(res.items ?? []);
+          setUnreadCount(res.unreadCount ?? 0);
+        }
+      } catch {
+        // Ignore transient polling failures
+      }
+    },
+    [token]
+  );
+
+  React.useEffect(() => {
+    if (!IS_API_MODE || !token) {
+      setItems([]);
+      setUnreadCount(0);
+      return;
+    }
+    const controller = new AbortController();
+    void load(controller.signal);
+
+    // Lightweight 10s polling when tab is visible so two-window demos update live
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void load();
+      }
+    }, 10_000);
+
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+    };
+  }, [token, apiRevision, load]);
+
+  const markRead = React.useCallback(
+    async (id: string) => {
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === id && !item.readAt
+            ? { ...item, readAt: new Date().toISOString() }
+            : item
+        )
+      );
+      setUnreadCount((c) => Math.max(0, c - 1));
+      if (!IS_API_MODE || !token) return;
+      try {
+        await apiFetch(`/notifications/${id}/read`, { method: "PATCH", token });
+        bumpApiRevision();
+      } catch {}
+    },
+    [token, bumpApiRevision]
+  );
+
+  const markAllRead = React.useCallback(async () => {
+    const now = new Date().toISOString();
+    setItems((prev) => prev.map((item) => ({ ...item, readAt: item.readAt ?? now })));
+    setUnreadCount(0);
+    if (!IS_API_MODE || !token) return;
+    try {
+      await apiFetch("/notifications/read-all", { method: "PATCH", token });
+      bumpApiRevision();
+    } catch {}
+  }, [token, bumpApiRevision]);
+
+  return { items, unreadCount, markRead, markAllRead };
 }

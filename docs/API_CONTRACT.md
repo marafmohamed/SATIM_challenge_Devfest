@@ -54,6 +54,7 @@ All endpoints automatically enforce tenant isolation (`bankId` filter for `BANK_
 | `GET` | `/api/forecasts/metrics` | `startDate`, `endDate`, `channels`, `bankIds`, `demoStep`. | `{ modelName, baselineName, mape, baselineMape, improvementFactor, peaksCaught, peaksTotal, peakDetectionRate, falseAlarms, falseAlarmRate, lastEvaluatedAt, byHorizon, testSeries }`. |
 | `GET` | `/api/forecasts/event-impact` | `eventId`, optional `channel`, `bankIds`, `demoStep`. | `{ eventId, items, largestIncrease, liftInterval, isHypothetical, primaryChannel, selectedChannel, series, channelSummaries, peakComposition, factors }`. Supports read-only hypothetical simulation for `pending_approval` events. |
 | `GET` | `/api/forecasts/geo` | `mode` (`forecast\|historical`), `horizon` (`1h\|24h\|7d\|custom`), `from`, `to`, `channels`, `bankIds`, `demoStep`. | `{ mode, horizon, customRange?, nowIso, wilayas[58], topSurging[5], totalVolume, peakWilayaCount, northPeakCount, minVolume, maxVolume }`. |
+| `GET` | `/api/forecasts/network-trend` | `horizon` (`1h\|24h\|7d`), optional `channels`. Accessible to all authenticated roles (including Bank Space). | `{ horizon, asOf, activeBankCount, deltaPct, series: [{ timestamp, indexValue, deltaPct, isPeak }] }`. Strictly anonymized 5-bank index (`100 = usual`); never discloses peer bank volumes or private events. |
 | `POST` | `/api/forecasts/recalculate` | Operator only. `{ bankIds?, channels?, reason? }` | `{ issuedAt, forecastStart, refreshedRuns, bankIds, channels }`. Executes 2-pass with/without-event recalculation + alert evaluation and appends an audit entry. |
 
 ## 3. Event Calendar & Governance
@@ -64,8 +65,10 @@ The REST controller and agent tools share event reads and transactional writes i
 | :--- | :--- | :--- |
 | `GET` | `/api/events` | Returns an array of calendar previews scoped to the caller. Filters include `from`, `to`, `status`, `category`, and `channel`. Algiers dates and offset-bearing timestamps are accepted. |
 | `GET` | `/api/events/:id` | Returns event details, available version, and permitted actions. Shared calendar excerpts omit author, description, and version. Hidden and missing records return 404. |
-| `POST` | `/api/events` | Declares as a bank admin or operator. Returns 201 and an event DTO with its version. An optional `Idempotency-Key` makes retries safe. Reusing a key with different input returns 409. |
-| `PATCH` | `/api/events/:id/status` | Operator approves or rejects with `{ status, comment?, expectedVersion? }` and receives the updated event and version. Rejection requires a comment. With `expectedVersion`, identical retries succeed and conflicting or stale decisions return 409. |
+| `POST` | `/api/events` | Declares as a bank admin or operator. Returns 201 and an event DTO with its version. An optional `Idempotency-Key` makes retries safe. Reusing a key with different input returns 409. Bank submissions notify `OPERATOR`. |
+| `PATCH` | `/api/events/:id` | Updates event fields (`title`, `category`, `startAt`, `endAt`, `channels`, `expectedImpact`, `confidence`, `description`). `BANK_ADMIN` may edit own `pending_approval` or `org_private` declarations; `OPERATOR` may edit non-withdrawn global events. Recalculates forecasts if active and appends `event_updated` audit + notification. |
+| `POST` | `/api/events/:id/withdraw` | Soft-withdraws an event (`status = 'withdrawn'`), preserving version & audit history. Optional `{ comment? }`. Excludes from active forecasts, recalculates if previously eligible, and notifies the counterpart party. |
+| `PATCH` | `/api/events/:id/status` | Operator approves or rejects with `{ status, comment?, expectedVersion? }` and receives the updated event and version. Rejection requires a comment. With `expectedVersion`, identical retries succeed and conflicting or stale decisions return 409. Notifies the submitting bank. |
 | `GET` | `/api/events/:id/history` | Returns an array with actors, timestamps, transitions, and permitted comments. Hidden or shared-only history returns 404. |
 
 Submit title, category, dates, channels, expected impact, confidence, visibility, and optional description. The server derives the author, bank, and status. Invalid dates or channels return 400. Supplying `demoStep` to a write returns 400.
@@ -103,7 +106,10 @@ The Declare event sheet submits the reviewed form to the Events API and adds the
 | `GET` | `/api/alerts/history` | Returns `{ period, through, items }` for `period=24h\|7d\|30d` combining live alerts and historical labeled peaks. |
 | `GET` | `/api/audit` | Operator-only append-only audit feed (`?action=&bankId=&search=&limit=`) returning `{ items, total }` with resolved target labels and before/after summaries. |
 | `GET` | `/api/banks` | Returns `{ items }` of authorized banks (all 5 `bank_a`–`bank_e` for Operator; own bank only for Bank roles). |
-| `POST` | `/api/demo/reset` | Authenticated demo reset: clears and re-seeds mutable live tables while preserving immutable `hourly_volumes` and replay fixtures. |
+| `GET` | `/api/notifications` | Returns tenant-scoped two-way workflow notifications `{ items, unreadCount }` (Operator receives bank submissions/edits/withdrawals; Banks receive approve/reject/withdrawal decisions for their `bank_id`). |
+| `PATCH` | `/api/notifications/:id/read` | Marks a single authorized notification as read (`readAt = NOW()`). |
+| `PATCH` | `/api/notifications/read-all` | Marks all unread notifications for the caller's role/tenant as read. |
+| `POST` | `/api/demo/reset` | Authenticated demo reset: clears and re-seeds mutable live tables (including curated alerts and notifications) while preserving immutable `hourly_volumes` and replay fixtures. |
 
 **Alert Payload (`AlertDto`):**
 ```json

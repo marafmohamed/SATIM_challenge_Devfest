@@ -1,7 +1,7 @@
 export type ChannelId = "cards" | "mobile" | "internet" | "pos" | "atm";
 export type ChannelFilter = "all" | ChannelId;
 export type BankId = "bank_a" | "bank_b" | "bank_c" | "bank_d" | "bank_e";
-export type BankFilter = "all" | "bank_a" | "bank_b";
+export type BankFilter = "all" | BankId;
 export type ForecastHorizon = "1h" | "24h" | "7d";
 
 export type DemoStepId =
@@ -36,11 +36,12 @@ export type EventStatus =
   | "pending_approval"
   | "approved"
   | "rejected"
-  | "org_private";
+  | "org_private"
+  | "withdrawn";
 
 export interface EventHistoryEntry {
   id: string;
-  action: "created" | "approved" | "rejected" | "forecast_updated";
+  action: "created" | "updated" | "approved" | "rejected" | "withdrawn" | "forecast_updated";
   actorEmail: string;
   timestamp: string;
   commentKey?: string;
@@ -238,10 +239,45 @@ export interface ChannelThreshold {
 
 export type AuditActionType =
   | "event_created"
+  | "event_updated"
   | "event_approved"
   | "event_rejected"
+  | "event_withdrawn"
   | "alert_acknowledged"
   | "threshold_updated";
+
+export type NotificationType =
+  | "event_submitted"
+  | "event_updated"
+  | "event_withdrawn"
+  | "event_approved"
+  | "event_rejected";
+
+export interface NotificationItem {
+  id: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  eventId: string | null;
+  actorEmail: string;
+  href: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface NetworkTrendPoint {
+  timestamp: string;
+  indexPct: number;
+  deltaPct: number;
+}
+
+export interface NetworkTrendResponse {
+  horizon: ForecastHorizon;
+  nowIso: string;
+  deltaPct: number;
+  horizons: Array<{ horizon: ForecastHorizon; deltaPct: number }>;
+  series: NetworkTrendPoint[];
+}
 
 export interface AuditLogEntry {
   id: string;

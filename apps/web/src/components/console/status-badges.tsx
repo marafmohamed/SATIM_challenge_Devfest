@@ -6,6 +6,7 @@ import {
   CheckCircleIcon,
   ClockIcon,
   LockClosedIcon,
+  MinusCircleIcon,
   XCircleIcon,
 } from "@heroicons/react/20/solid";
 import type {
@@ -88,6 +89,10 @@ export function StatusBadge({
     org_private: {
       icon: <LockClosedIcon className="size-3.5 text-muted-foreground" />,
       classes: "text-muted-foreground bg-surface-subtle border-border",
+    },
+    withdrawn: {
+      icon: <MinusCircleIcon className="size-3.5 text-muted-foreground" />,
+      classes: "text-muted-foreground bg-surface-subtle border-border line-through",
     },
   };
 

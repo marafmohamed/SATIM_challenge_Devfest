@@ -11,6 +11,7 @@ import {
   ChartBarIcon,
   ClipboardDocumentListIcon,
   Squares2X2Icon,
+  TvIcon,
 } from "@heroicons/react/24/outline";
 import { AiButton } from "@/components/ui/ai-button";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
@@ -30,6 +31,7 @@ import {
   useAiAssistant,
 } from "@/components/layout/ai-assistant-sheet";
 import { LocaleSwitcher } from "@/components/layout/locale-switcher";
+import { NotificationBell } from "@/components/layout/notification-bell";
 import { TenantSwitcher } from "@/components/layout/tenant-switcher";
 import { DemoTimelineSwitcher } from "@/components/layout/demo-timeline-switcher";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -338,6 +340,20 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {!bankAccount && (
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 bg-card px-2.5 text-xs font-medium shadow-none max-sm:w-8 max-sm:px-0"
+              >
+                <Link href="/tv" aria-label={tNav("tvWall")}>
+                  <TvIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+                  <span className="hidden md:inline">{tNav("tvWall")}</span>
+                </Link>
+              </Button>
+            )}
+            <NotificationBell />
             <AiButton
               onClick={() => openAssistant()}
               aria-label={tAi("buttonLabel")}
@@ -364,18 +380,25 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { isReady, isSignedIn } = useDemoSession();
+  const { account, isReady, isSignedIn } = useDemoSession();
   const isLogin = pathname === "/login";
+  const isTvWall = pathname === "/tv";
 
   React.useEffect(() => {
     if (isReady && !isSignedIn && !isLogin) {
       const next = encodeURIComponent(pathname + window.location.search);
       router.replace(`/login?next=${next}`);
+    } else if (isReady && isSignedIn && isTvWall && account.role !== "OPERATOR") {
+      router.replace(BANK_OVERVIEW);
     }
-  }, [isReady, isSignedIn, isLogin, pathname, router]);
+  }, [account.role, isReady, isSignedIn, isLogin, isTvWall, pathname, router]);
 
   if (isLogin) return children;
   if (!isReady || !isSignedIn) return null;
+  if (isTvWall) {
+    if (account.role !== "OPERATOR") return null;
+    return <React.Fragment key={account.id}>{children}</React.Fragment>;
+  }
 
   return (
     <AiAssistantProvider>

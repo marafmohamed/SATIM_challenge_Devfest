@@ -137,7 +137,7 @@ export function EventsCalendar({
 
   const calendarEvents = React.useMemo<EventInput[]>(() => {
     return events
-      .filter((e) => e.status !== "rejected")
+      .filter((e) => e.status !== "rejected" && e.status !== "withdrawn")
       .map((evt) => ({
         id: evt.id,
         title: resolveEventTitle(evt, tEvents),
@@ -154,6 +154,7 @@ export function EventsCalendar({
         .filter(
           (event) =>
             event.status !== "rejected" &&
+            event.status !== "withdrawn" &&
             paymentDate(event.startAt).slice(0, 7) <= monthKey &&
             exclusiveCalendarEnd(event.endAt) > `${monthKey}-01`
         )

@@ -7,9 +7,9 @@ import { banks, users, type UserRole } from './identity';
 export type EventImpact = 'low' | 'medium' | 'high';
 export type EventConfidence = 'confirmed' | 'estimated' | 'proposed';
 export type EventVisibility = 'global' | 'org_private';
-export type EventStatus = 'pending_approval' | 'approved' | 'rejected' | 'org_private';
+export type EventStatus = 'pending_approval' | 'approved' | 'rejected' | 'org_private' | 'withdrawn';
 export type EventSourceType = 'calendar' | 'declared';
-export type EventHistoryAction = 'created' | 'updated' | 'approved' | 'rejected';
+export type EventHistoryAction = 'created' | 'updated' | 'approved' | 'rejected' | 'withdrawn';
 
 export const events = pgTable('events', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -61,8 +61,8 @@ export const events = pgTable('events', {
     END
   `),
   check('events_visibility_scope_check', sql`
-    (${table.visibility} = 'org_private' AND ${table.status} = 'org_private' AND ${table.bankId} IS NOT NULL)
-    OR (${table.visibility} = 'global' AND ${table.status} IN ('pending_approval', 'approved', 'rejected'))
+    (${table.visibility} = 'org_private' AND ${table.status} IN ('org_private', 'withdrawn') AND ${table.bankId} IS NOT NULL)
+    OR (${table.visibility} = 'global' AND ${table.status} IN ('pending_approval', 'approved', 'rejected', 'withdrawn'))
   `),
 ]);
 

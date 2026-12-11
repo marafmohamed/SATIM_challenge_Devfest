@@ -35,8 +35,10 @@ import { cn } from "@/lib/utils";
 const ACTION_FILTERS: Array<"all" | AuditActionType> = [
   "all",
   "event_created",
+  "event_updated",
   "event_approved",
   "event_rejected",
+  "event_withdrawn",
   "alert_acknowledged",
   "threshold_updated",
 ];
@@ -110,6 +112,10 @@ export function AuditView() {
         return "bg-status-ok";
       case "event_rejected":
         return "bg-brand-primary";
+      case "event_withdrawn":
+        return "bg-slate-400";
+      case "event_updated":
+        return "bg-indigo-500";
       case "threshold_updated":
         return "bg-status-warn";
       case "event_created":

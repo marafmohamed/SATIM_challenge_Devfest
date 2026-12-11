@@ -1095,21 +1095,77 @@ export async function seedMutableLiveState(
       }
     }
 
-    // Keep top 8 highest-signal active alerts so the dashboard is crisp and actionable
-    const topAlerts = candidateAlerts
-      .sort((a, b) => {
-        const sevRank = { high: 0, medium: 1, low: 2 };
-        return sevRank[a.severity] - sevRank[b.severity] || b.forecastVolume - a.forecastVolume;
-      })
-      .slice(0, 8);
+    // Curate 4 crisp, channel-distinct active alerts with realistic High/Medium/Low spread
+    const sortedCandidates = [...candidateAlerts].sort((a, b) => b.forecastVolume - a.forecastVolume);
+    const curatedAlerts: Array<typeof schema.alerts.$inferInsert> = [];
+    const usedChannels = new Set<string>();
+    const preferredOrder: Array<{ bankId?: string; channel: string; severity: schema.AlertSeverity }> = [
+      { bankId: 'bank_c', channel: 'atm', severity: 'high' },
+      { bankId: 'bank_a', channel: 'internet', severity: 'medium' },
+      { bankId: 'bank_b', channel: 'mobile', severity: 'medium' },
+      { bankId: 'bank_a', channel: 'pos', severity: 'low' },
+    ];
 
-    if (topAlerts.length > 0) {
-      await tx.insert(schema.alerts).values(topAlerts).onConflictDoNothing();
-      alertsCount = topAlerts.length;
+    for (const pref of preferredOrder) {
+      const match =
+        sortedCandidates.find((a) => a.bankId === pref.bankId && a.channel === pref.channel)
+        ?? sortedCandidates.find((a) => a.channel === pref.channel && !usedChannels.has(a.channel));
+      if (match) {
+        usedChannels.add(match.channel);
+        curatedAlerts.push({ ...match, severity: pref.severity });
+      }
+    }
+    if (curatedAlerts.length < 3) {
+      for (const cand of sortedCandidates) {
+        if (curatedAlerts.length >= 4) break;
+        if (usedChannels.has(cand.channel)) continue;
+        usedChannels.add(cand.channel);
+        curatedAlerts.push(cand);
+      }
+    }
+
+    if (curatedAlerts.length > 0) {
+      await tx.insert(schema.alerts).values(curatedAlerts).onConflictDoNothing();
+      alertsCount = curatedAlerts.length;
+    }
+
+    // Seed initial two-way notifications (pending submissions for Operator + prior approval for Bank A)
+    const pendingForNotif = insertedEvents.filter((e) => e.status === 'pending_approval');
+    const initialNotifs: Array<typeof schema.notifications.$inferInsert> = pendingForNotif.map((ev) => ({
+      recipientRole: 'OPERATOR',
+      recipientBankId: null,
+      type: 'event_submitted',
+      title: ev.title,
+      body: `${ev.bankId ?? 'Member bank'} submitted a declaration for approval.`,
+      eventId: ev.id,
+      actorEmail: ev.createdBy,
+      href: '/events?status=pending',
+      readAt: null,
+      createdAt: ev.createdAt,
+    }));
+
+    const bankAApproved = insertedEvents.find((e) => e.bankId === 'bank_a' && e.status === 'approved');
+    if (bankAApproved) {
+      initialNotifs.push({
+        recipientRole: 'BANK',
+        recipientBankId: 'bank_a',
+        type: 'event_approved',
+        title: bankAApproved.title,
+        body: 'Approved by SATIM operations and included in the network forecast.',
+        eventId: bankAApproved.id,
+        actorEmail: 'operator@satim.demo',
+        href: '/bank-space/events',
+        readAt: null,
+        createdAt: bankAApproved.updatedAt,
+      });
+    }
+
+    if (initialNotifs.length > 0) {
+      await tx.insert(schema.notifications).values(initialNotifs);
     }
 
     console.log(
-      `Seeded live state: ${insertedEvents.length} events, ${peakLabelsCount} peak labels, ${auditCount} audit entries, ${forecastRunsCount} forecast runs, ${alertsCount} active alerts.`,
+      `Seeded live state: ${insertedEvents.length} events, ${peakLabelsCount} peak labels, ${auditCount} audit entries, ${forecastRunsCount} forecast runs, ${alertsCount} active alerts, ${initialNotifs.length} notifications.`,
     );
   });
 
@@ -1158,6 +1214,7 @@ export async function resetMutableLiveState(db: NodePgDatabase<typeof schema>) {
       await tx.delete(schema.alerts).where(isNull(schema.alerts.forecastRunId));
     }
 
+    await tx.delete(schema.notifications);
     await tx.delete(schema.forecastEvaluations);
     await tx.delete(schema.historicalPeakLabels);
     await tx.delete(schema.eventDeclarationRequests);

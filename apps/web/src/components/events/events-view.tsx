@@ -102,6 +102,7 @@ const STATUSES: Array<"all" | EventStatus> = [
   "approved",
   "pending_approval",
   "rejected",
+  "withdrawn",
   "org_private",
 ];
 
@@ -156,9 +157,9 @@ export function EventsView({
   );
   const [calendarScope, setCalendarScope] = React.useState("all");
   const [searchQuery, setSearchQuery] = React.useState("");
-  const [sorting, setSorting] = React.useState<SortingState>([
-    { id: isOperator ? "startAt" : "updatedAt", desc: true },
-  ]);
+  const [sorting, setSorting] = React.useState<SortingState>(
+    isOperator ? [] : [{ id: "updatedAt", desc: true }]
+  );
 
   // Unified Event / Calendar Day Dialog state
   const [selectedId, setSelectedId] = React.useState<string | null>(
@@ -215,7 +216,8 @@ export function EventsView({
 
   const filteredEvents = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return allEvents.filter((evt) => {
+    const nowMs = Date.parse(nowIso);
+    const list = allEvents.filter((evt) => {
       if (!isOperator && activeTab === "list" && evt.bankId !== account.bankId) {
         return false;
       }
@@ -266,6 +268,16 @@ export function EventsView({
       }
       return true;
     });
+
+    // Upcoming / active-window events lead chronologically; past events follow most-recent-first
+    return list.sort((a, b) => {
+      const aUpcoming = Date.parse(a.endAt) >= nowMs;
+      const bUpcoming = Date.parse(b.endAt) >= nowMs;
+      if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1;
+      return aUpcoming
+        ? a.startAt.localeCompare(b.startAt)
+        : b.startAt.localeCompare(a.startAt);
+    });
   }, [
     account.bankId,
     activeTab,
@@ -273,6 +285,7 @@ export function EventsView({
     calendarScope,
     categoryFilter,
     isOperator,
+    nowIso,
     searchQuery,
     selectedBanks,
     selectedChannels,
@@ -297,7 +310,9 @@ export function EventsView({
     return filteredEvents
       .filter(
         (evt) =>
-          evt.status !== "rejected" && eventCoversDate(evt, selectedDateKey)
+          evt.status !== "rejected" &&
+          evt.status !== "withdrawn" &&
+          eventCoversDate(evt, selectedDateKey)
       )
       .sort((a, b) => a.startAt.localeCompare(b.startAt));
   }, [filteredEvents, selectedDateKey]);
@@ -307,7 +322,10 @@ export function EventsView({
   function handleCalendarDateClick(dateKey: string) {
     const matches = filteredEvents
       .filter(
-        (evt) => evt.status !== "rejected" && eventCoversDate(evt, dateKey)
+        (evt) =>
+          evt.status !== "rejected" &&
+          evt.status !== "withdrawn" &&
+          eventCoversDate(evt, dateKey)
       )
       .sort((a, b) => a.startAt.localeCompare(b.startAt));
 

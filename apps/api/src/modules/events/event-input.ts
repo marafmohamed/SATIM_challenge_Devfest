@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { choice, HOUR_MS, isoDate } from '../read-context';
 
-export const eventStatuses = ['pending_approval', 'approved', 'rejected', 'org_private'] as const;
+export const eventStatuses = ['pending_approval', 'approved', 'rejected', 'org_private', 'withdrawn'] as const;
 const categories = [
   'payday', 'ramadan', 'eid', 'school_start', 'football_match', 'housing_deadline',
   'ticket_drop', 'national_holiday', 'bank_campaign', 'other',

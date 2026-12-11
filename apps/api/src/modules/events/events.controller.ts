@@ -66,4 +66,28 @@ export class EventsController {
     const { scope, user } = tenant(request);
     return this.writes.review(scope, user, uuid(id, 'id'), body);
   }
+
+  @Patch(':id')
+  update(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(CreateEventSchema)) body: CreateEventInput,
+    @Query('demoStep') step?: unknown,
+  ) {
+    if (step !== undefined) throw new BadRequestException('Replay phases are read-only.');
+    const { scope, user } = tenant(request);
+    return this.writes.update(scope, user, uuid(id, 'id'), body);
+  }
+
+  @Post(':id/withdraw')
+  withdraw(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() body?: Record<string, unknown>,
+    @Query('demoStep') step?: unknown,
+  ) {
+    if (step !== undefined) throw new BadRequestException('Replay phases are read-only.');
+    const { scope, user } = tenant(request);
+    return this.writes.withdraw(scope, user, uuid(id, 'id'), body);
+  }
 }

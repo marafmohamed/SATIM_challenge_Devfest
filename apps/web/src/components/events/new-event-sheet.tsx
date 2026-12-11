@@ -30,11 +30,14 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { IS_API_MODE } from "@/lib/api/config";
+import { resolveEventDescription, resolveEventTitle } from "@/lib/data";
 import type {
   ChannelId,
   EventCategory,
   EventConfidence,
   EventImpact,
+  EventItem,
   EventStatus,
   EventVisibility,
 } from "@/lib/data/types";
@@ -51,7 +54,7 @@ import {
   requestEventDraft,
   type EventDraftFields,
 } from "@/lib/event-draft";
-import { PAYMENT_TIME_OFFSET, paymentDate } from "@/lib/payment-time";
+import { PAYMENT_TIME_OFFSET, paymentDate, paymentTime } from "@/lib/payment-time";
 import { cn } from "@/lib/utils";
 import { EventDatePicker } from "./event-date-picker";
 
@@ -68,16 +71,20 @@ const INITIAL_FIELDS: EventDraftFields = {
   description: "",
 };
 
+const API_REFERENCE_DATE = "2026-11-01";
+const API_DEFAULT_DATE = "2026-11-04";
+
 function defaultFields(today: string): EventDraftFields {
-  const date = today > INITIAL_FIELDS.startDate ? today : INITIAL_FIELDS.startDate;
+  const baseDate = IS_API_MODE ? API_DEFAULT_DATE : INITIAL_FIELDS.startDate;
+  const date = today > baseDate ? today : baseDate;
   return { ...INITIAL_FIELDS, startDate: date, endDate: date };
 }
 
-function getEventWindow(fields: EventDraftFields, today: string) {
+function getEventWindow(fields: EventDraftFields, minDate: string) {
   const start = Date.parse(`${fields.startDate}T${fields.startTime}${PAYMENT_TIME_OFFSET}`);
   const end = Date.parse(`${fields.endDate}T${fields.endTime}${PAYMENT_TIME_OFFSET}`);
 
-  if (fields.startDate < today) return { error: "startDatePast" } as const;
+  if (fields.startDate < minDate) return { error: "startDatePast" } as const;
   if (fields.endDate < fields.startDate) return { error: "endDateBeforeStart" } as const;
   if (!Number.isFinite(start) || !Number.isFinite(end)) return { error: "invalidEventDates" } as const;
   if (end <= start) return { error: "endTimeAfterStart" } as const;
@@ -252,25 +259,34 @@ interface NewEventSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated?: (eventId: string) => void;
+  onUpdated?: (eventId: string) => void;
   initialDraft?: EventDraftValues | null;
+  editEvent?: EventItem | null;
 }
 
 export function NewEventSheet({
   open,
   onOpenChange,
   onCreated,
+  onUpdated,
   initialDraft = null,
+  editEvent = null,
 }: NewEventSheetProps) {
   const t = useTranslations("pages.events.form");
+  const tEventsData = useTranslations("eventsData");
   const common = useTranslations("common");
   const confirmation = useTranslations("common.confirmations");
   const tBank = useTranslations("pages.bankSpace");
   const locale = useLocale();
   const { account, token } = useDemoSession();
-  const { createEvent, ingestServerEvent } = useDemoReplay();
+  const { createEvent, updateEvent, ingestServerEvent } = useDemoReplay();
   const isOperator = account.role === "OPERATOR";
+  const isEditing = editEvent !== null;
   const id = React.useId();
-  const today = paymentDate(new Date());
+  const today = IS_API_MODE ? API_REFERENCE_DATE : paymentDate(new Date());
+  const editStartDate = editEvent ? paymentDate(editEvent.startAt) : null;
+  const minAllowedDate =
+    editStartDate && editStartDate < today ? editStartDate : today;
   const [fields, setFields] = React.useState(() => defaultFields(today));
   const [visibility, setVisibility] = React.useState<EventVisibility>("global");
   const [error, setError] = React.useState<string | null>(null);
@@ -285,7 +301,7 @@ export function NewEventSheet({
   const [conversation, setConversation] = React.useState<AgentTurn[]>([]);
   const threadRef = React.useRef<HTMLOListElement | null>(null);
   const isFollowUp = conversation.some((turn) => turn.role === "assistant");
-  const eventWindow = getEventWindow(fields, today);
+  const eventWindow = getEventWindow(fields, minAllowedDate);
   const dateError = eventWindow.error === "startDatePast" || eventWindow.error === "endDateBeforeStart";
   const timeError = eventWindow.error === "endTimeAfterStart";
   const hasScheduleError = dateError || timeError;
@@ -299,10 +315,29 @@ export function NewEventSheet({
   }, [conversation.length]);
 
   React.useEffect(() => {
-    if (!open || !initialDraft) return;
-    setFields((previous) => ({ ...previous, ...readDraftFields(initialDraft) }));
-    setError(null);
-  }, [open, initialDraft]);
+    if (!open) return;
+    if (editEvent) {
+      setFields({
+        title: resolveEventTitle(editEvent, tEventsData),
+        category: editEvent.category,
+        startDate: paymentDate(editEvent.startAt),
+        startTime: paymentTime(editEvent.startAt),
+        endDate: paymentDate(editEvent.endAt),
+        endTime: paymentTime(editEvent.endAt),
+        channels: [...editEvent.channels],
+        expectedImpact: editEvent.expectedImpact,
+        confidence: editEvent.confidence,
+        description: resolveEventDescription(editEvent, tEventsData),
+      });
+      setVisibility(editEvent.visibility);
+      setError(null);
+      return;
+    }
+    if (initialDraft) {
+      setFields((previous) => ({ ...previous, ...readDraftFields(initialDraft) }));
+      setError(null);
+    }
+  }, [open, editEvent, initialDraft, tEventsData]);
 
   function update<K extends keyof EventDraftFields>(key: K, value: EventDraftFields[K]) {
     setFields((previous) => ({ ...previous, [key]: value }));
@@ -439,9 +474,24 @@ export function NewEventSheet({
       return;
     }
 
-    const schedule = getEventWindow(fields, paymentDate(new Date()));
+    const schedule = getEventWindow(fields, minAllowedDate);
     if (schedule.error) {
       setError(t(schedule.error));
+      return;
+    }
+
+    if (isEditing && editEvent) {
+      void saveEditedEvent(editEvent.id, {
+        title,
+        description,
+        category,
+        channels,
+        expectedImpact,
+        confidence,
+        startAt: schedule.start,
+        endAt: schedule.end,
+        visibility: editEvent.visibility,
+      });
       return;
     }
 
@@ -457,6 +507,28 @@ export function NewEventSheet({
       endAt: schedule.end,
       visibility: isOperator ? "global" : visibility,
     });
+  }
+
+  async function saveEditedEvent(
+    eventId: string,
+    input: Parameters<typeof createEvent>[0]
+  ) {
+    isSubmitting.current = true;
+    try {
+      await updateEvent(eventId, input);
+      toast.success(common("toasts.eventUpdated"), {
+        description: input.title.trim(),
+        position: "top-center",
+        duration: 4500,
+      });
+      setError(null);
+      handleOpenChange(false);
+      onUpdated?.(eventId);
+    } catch {
+      setError(t("eventSaveFailed"));
+    } finally {
+      isSubmitting.current = false;
+    }
   }
 
   /** Saves the reviewed form in Postgres; keeps the browser-only save when the API is unreachable. */
@@ -521,8 +593,14 @@ export function NewEventSheet({
         aria-describedby={isOperator ? `${id}-sheet-description` : undefined}
       >
         <SheetHeader className="border-b border-border px-4 py-4 pr-14 sm:px-6 sm:pr-14">
-          <SheetTitle className="text-lg font-semibold tracking-tight">{t("title")}</SheetTitle>
-          {isOperator && <SheetDescription id={`${id}-sheet-description`} className="text-xs">{t("subtitleOperator")}</SheetDescription>}
+          <SheetTitle className="text-lg font-semibold tracking-tight">
+            {isEditing ? t("editTitle") : t("title")}
+          </SheetTitle>
+          {isOperator && !isEditing && (
+            <SheetDescription id={`${id}-sheet-description`} className="text-xs">
+              {t("subtitleOperator")}
+            </SheetDescription>
+          )}
         </SheetHeader>
 
         <form onSubmit={(event) => {
@@ -530,6 +608,7 @@ export function NewEventSheet({
           submitEvent(true);
         }} className="flex flex-1 flex-col justify-between">
           <FieldGroup className="px-4 py-4 sm:px-6">
+            {!isEditing && (
             <Collapsible className="rounded-lg border border-border bg-surface-subtle">
               <CollapsibleTrigger asChild>
                 <AiButton className="group/draft w-full justify-start">
@@ -602,6 +681,7 @@ export function NewEventSheet({
                 </Field>
               </CollapsibleContent>
             </Collapsible>
+            )}
 
             {error && <p role="alert" className="rounded-md border border-brand-primary/30 bg-brand-tint px-3 py-2 text-xs font-medium text-brand-dark">{error}</p>}
 
@@ -642,7 +722,7 @@ export function NewEventSheet({
                       <EventDatePicker
                         id={`${id}-${boundary}-date`}
                         value={fields[`${boundary}Date`]}
-                        minDate={!isStart && fields.startDate > today ? fields.startDate : today}
+                        minDate={!isStart && fields.startDate > minAllowedDate ? fields.startDate : minAllowedDate}
                         errorId={invalidDate ? scheduleErrorId : undefined}
                         onChange={isStart ? updateStartDate : (date) => update("endDate", date)}
                       />
@@ -692,7 +772,7 @@ export function NewEventSheet({
               return { value: confidence, label: common(`confidence.${confidence}`), tone, icon: <Icon className={cn("size-5", color)} /> };
             })} />
 
-            {!isOperator && (
+            {!isOperator && !isEditing && (
               <EventChoice<EventVisibility> label={t("visibility")} value={visibility} onChange={setVisibility}
                 options={[
                   { value: "global", label: tBank("reviewVisibility"), tone: "information", icon: <GlobeAltIcon className="size-5 text-accent-blue" /> },
@@ -710,7 +790,13 @@ export function NewEventSheet({
           <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3 sm:px-6">
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>{t("cancel")}</Button>
             <Button ref={submitButton} type="submit" className="star-action" disabled={isDrafting || hasScheduleError}>
-              {isOperator ? t("submitOperator") : visibility === "org_private" ? tBank("savePrivate") : tBank("submitForReview")}
+              {isEditing
+                ? t("saveChanges")
+                : isOperator
+                  ? t("submitOperator")
+                  : visibility === "org_private"
+                    ? tBank("savePrivate")
+                    : tBank("submitForReview")}
             </Button>
           </div>
         </form>

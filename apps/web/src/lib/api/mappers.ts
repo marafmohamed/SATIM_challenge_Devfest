@@ -91,9 +91,13 @@ export function mapApiEventHistory(rows: ApiEventHistoryDto[]): EventHistoryEntr
         ? "approved"
         : row.action === "rejected"
           ? "rejected"
-          : row.action === "forecast_updated"
-            ? "forecast_updated"
-            : "created";
+          : row.action === "updated"
+            ? "updated"
+            : row.action === "withdrawn"
+              ? "withdrawn"
+              : row.action === "forecast_updated"
+                ? "forecast_updated"
+                : "created";
     return {
       id: row.id,
       action,
@@ -458,8 +462,10 @@ export interface ApiAuditDto {
 
 const VALID_AUDIT_ACTIONS = new Set<AuditActionType>([
   "event_created",
+  "event_updated",
   "event_approved",
   "event_rejected",
+  "event_withdrawn",
   "alert_acknowledged",
   "threshold_updated",
 ]);
@@ -467,9 +473,7 @@ const VALID_AUDIT_ACTIONS = new Set<AuditActionType>([
 export function mapApiAudit(dto: ApiAuditDto): AuditLogEntry | null {
   const action: AuditActionType = VALID_AUDIT_ACTIONS.has(dto.action as AuditActionType)
     ? (dto.action as AuditActionType)
-    : dto.action === "event_updated"
-      ? "event_created"
-      : "threshold_updated";
+    : "threshold_updated";
 
   const role =
     dto.actorRole === "OPERATOR" ||

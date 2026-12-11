@@ -64,6 +64,7 @@
     "alerts": "Alerts",
     "audit": "Audit log",
     "bankSpace": "Bank space",
+    "tvWall": "TV wall",
     "openMenu": "Open navigation menu",
     "signOut": "Sign out",
     "signingOut": "Signing out…",
@@ -206,6 +207,7 @@
       "pendingApproval": "Pending approval",
       "approved": "Approved",
       "rejected": "Rejected",
+      "withdrawn": "Withdrawn",
       "org_private": "Private",
       "expectedPeak": "Expected volume peak",
       "readOnly": "Read-only access"
@@ -247,6 +249,9 @@
       "eventRejected": "Event rejected",
       "eventPublished": "Event published to calendar",
       "eventSubmitted": "Event submitted for approval",
+      "eventUpdated": "Event updated",
+      "eventWithdrawn": "Event withdrawn",
+      "actionFailed": "Action failed. Please try again.",
       "thresholdSaved": "Threshold updated",
       "demoReset": "Demo reset to Day −7"
     },
@@ -301,8 +306,10 @@
     "yennayerDesc": "National holiday driving retail POS, card, and ATM cash withdrawals across Algeria.",
     "history": {
       "created": "Created",
+      "updated": "Updated",
       "approved": "Approved",
       "rejected": "Rejected",
+      "withdrawn": "Withdrawn",
       "forecast_updated": "Forecast updated",
       "aadlCreated": "Submitted for network calendar review",
       "aadlApproved": "Confirmed with AADL operations window",
@@ -366,7 +373,14 @@
     "schedule": "Window",
     "source": "Source",
     "historyTitle": "Audit history",
-    "historyEmpty": "No activity recorded."
+    "historyEmpty": "No activity recorded.",
+    "editEvent": "Edit",
+    "withdrawEvent": "Withdraw",
+    "withdrawDialogTitle": "Withdraw this event?",
+    "withdrawDialogDesc": "“{title}” will be marked as withdrawn and excluded from active forecasts while keeping its audit trail.",
+    "withdrawConfirm": "Withdraw event",
+    "withdrawReasonLabel": "Reason (optional)",
+    "withdrawReasonPlaceholder": "e.g. Campaign postponed by acquiring team."
   },
   "pages": {
     "overview": {
@@ -703,6 +717,8 @@
       },
       "form": {
         "title": "Declare event",
+        "editTitle": "Edit event",
+        "saveChanges": "Save changes",
         "subtitleOperator": "Operator events publish directly to the network calendar.",
         "eventTitle": "Event title",
         "eventTitlePlaceholder": "e.g. AADL Phase 3 installment window",
@@ -877,8 +893,10 @@
       },
       "actions": {
         "event_created": "Created event",
+        "event_updated": "Updated event",
         "event_approved": "Approved event",
         "event_rejected": "Rejected event",
+        "event_withdrawn": "Withdrew event",
         "alert_acknowledged": "Acknowledged alert",
         "threshold_updated": "Updated threshold"
       },
@@ -909,7 +927,54 @@
       "focusedPeak": "Alert window · {time} · {forecast} requests forecast · {threshold} cutoff",
       "timeNotInRange": "The alert hour is outside this forecast window.",
       "alertReason": "The forecast includes the estimated impact of {event}.",
-      "eventUnavailable": "This event is unavailable in this workspace."
+      "eventUnavailable": "This event is unavailable in this workspace.",
+      "networkTrendInline": "Network {change}",
+      "trendScopeLabel": "Forecast view scope",
+      "myBankScope": "My bank",
+      "networkTrendScope": "Network trend",
+      "networkTrendChartTitle": "Consolidated network trend",
+      "networkTrendMeta": "{banks} active banks · anonymized index",
+      "networkTrendTooltip": "Indexed aggregate trend across all active network banks (100 = usual). Individual bank volumes and private events are never disclosed.",
+      "networkIndexLabel": "Network index",
+      "networkIndexAxis": "Index (100 = usual)",
+      "networkBaseline100": "Usual baseline (100)",
+      "networkTrendSummary": "Network {change} vs. usual"
     }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "unreadCount": "{count, plural, one {1 unread notification} other {# unread notifications}}",
+    "markAllRead": "Mark all read",
+    "empty": "No notifications yet.",
+    "types": {
+      "event_submitted": "New declaration",
+      "event_updated": "Declaration updated",
+      "event_withdrawn": "Declaration withdrawn",
+      "event_approved": "Event approved",
+      "event_rejected": "Event rejected"
+    }
+  },
+  "tv": {
+    "title": "SATIM Live Ops",
+    "live": "LIVE",
+    "banksConnected": "{count} BANKS",
+    "refreshRate": "AUTO 15s",
+    "exit": "Exit",
+    "kpi": {
+      "nextPeak": "Expected peak",
+      "clear": "All clear",
+      "withinThreshold": "Within configured thresholds",
+      "forecast24h": "Forecast · 24h",
+      "vsUsual": "vs. usual",
+      "activePeaks": "Active peaks",
+      "pendingQueue": "Pending queue",
+      "queueClear": "No pending declarations"
+    },
+    "volumeTitle": "48h Observed & Forecast Volume",
+    "channelMixTitle": "24h Channel Load",
+    "peakTag": "PEAK",
+    "activePeaksTitle": "Active Expected Volume Peaks",
+    "regionalLoadTitle": "Regional Load",
+    "northFocus": "North Algeria"
   }
 }
