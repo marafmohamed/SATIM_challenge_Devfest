@@ -631,7 +631,14 @@
           "filling": "Remplissage en cours…",
           "filled": "Brouillon ajouté. Vérifiez les informations avant de soumettre.",
           "empty": "Aucun détail trouvé. Ajoutez des dates ou des canaux, puis réessayez.",
-          "unavailable": "La rédaction assistée est indisponible. Remplissez le formulaire ci-dessous."
+          "unavailable": "La rédaction assistée est indisponible. Remplissez le formulaire ci-dessous.",
+          "send": "Envoyer",
+          "sending": "Mise à jour du brouillon…",
+          "followUpPlaceholder": "Demandez une modification, répondez à la question ou demandez pourquoi…",
+          "restart": "Recommencer",
+          "you": "Vous",
+          "agent": "Agent IA",
+          "conversation": "Conversation avec l’agent IA"
         },
         "description": "Notes opérationnelles",
         "descriptionPlaceholder": "Détails de la fenêtre ou du profil de charge attendu.",

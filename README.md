@@ -101,9 +101,13 @@ npm run db:seed            # Seed demo accounts, thresholds, events, and alerts
 npm run skills:sync        # Sync .agents/skills -> .claude/skills
 ```
 
-## Decoupled AI Assistant
+## Decoupled AI Assistant & Agent
 
-All Featherless AI integration lives inside `apps/api/src/modules/ai-assistant` behind an `LlmProvider` interface and `AI_ASSISTANT_ENABLED`. Core platform routes work 100% when `AI_ASSISTANT_ENABLED=false`.
+LLM providers live in `apps/api/src/modules/ai-assistant`, behind an `LlmProvider` interface and `AI_ASSISTANT_ENABLED`. AI Grid is the default provider, and Featherless is available with `AI_PROVIDER=featherless`.
+
+The reusable AI agent (`apps/api/src/modules/agent`, `AI_AGENT_ENABLED`) calls server tools under the signed-in user's permissions. On the Declare event sheet, it turns a description (French, English or mixed) into a proposed declaration that fills the form. Over several rounds the user can ask for changes, answer its questions or ask why; it explains each proposal and declines misleading requests such as "approve it directly". Nothing is saved until the user submits the form, which goes to operator approval. To enable it, set `AI_ASSISTANT_ENABLED=true`, `AI_AGENT_ENABLED=true` and `AIGRID_API_KEY` in `.env`. See `docs/API_CONTRACT.md` §5b.
+
+Core platform routes work 100% when either flag is `false`.
 
 ## AI Tools Used During Development
 

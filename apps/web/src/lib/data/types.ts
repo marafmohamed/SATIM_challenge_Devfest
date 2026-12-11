@@ -68,6 +68,8 @@ export interface EventItem {
   linkedToPeak: boolean;
   history: EventHistoryEntry[];
   sharedOnly?: boolean;
+  /** Set when the event is persisted by the API (e.g. declared by the AI agent). */
+  source?: "api";
 }
 
 export interface ForecastPoint {

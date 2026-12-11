@@ -19,6 +19,10 @@ import {
   type RejectedEventRecord,
   type ThresholdOverride,
 } from "@/lib/data";
+import {
+  updateServerEventStatus,
+  type ServerEventDto,
+} from "@/lib/event-draft";
 
 export interface CreateEventInput {
   title: string;
@@ -42,6 +46,8 @@ interface DemoReplayContextValue {
   approveEvent: (eventId: string) => void;
   rejectEvent: (eventId: string, comment: string) => void;
   createEvent: (input: CreateEventInput) => EventItem;
+  /** Adds (or refreshes) an event persisted by the API, e.g. declared by the AI agent. */
+  ingestServerEvent: (event: ServerEventDto) => EventItem;
   acknowledgeAlert: (alertId: string) => void;
   updateThreshold: (
     channel: ChannelId,
@@ -61,6 +67,83 @@ const DemoReplayContext = React.createContext<DemoReplayContextValue | null>(
 
 const STORAGE_KEY = "satim_demo_replay_v3";
 
+const LIFT_BY_IMPACT: Record<EventImpact, { est: number; low: number; high: number }> = {
+  high: { est: 32, low: 24, high: 41 },
+  medium: { est: 18, low: 12, high: 24 },
+  low: { est: 9, low: 5, high: 13 },
+};
+
+function buildEventItem({
+  id,
+  input,
+  status,
+  bankId,
+  createdBy,
+  createdAt,
+  source,
+}: {
+  id: string;
+  input: CreateEventInput;
+  status: EventItem["status"];
+  bankId: EventItem["bankId"];
+  createdBy: string;
+  createdAt: string;
+  source?: EventItem["source"];
+}): EventItem {
+  const lift = LIFT_BY_IMPACT[input.expectedImpact];
+  return {
+    id,
+    titleKey: "",
+    descriptionKey: "",
+    customTitle: input.title.trim(),
+    customDescription: input.description.trim(),
+    category: input.category,
+    startAt: input.startAt,
+    endAt: input.endAt,
+    channels: input.channels,
+    expectedImpact: input.expectedImpact,
+    confidence: input.confidence,
+    visibility: input.visibility,
+    status,
+    bankId,
+    createdBy,
+    estimatedLiftPct: lift.est,
+    liftRangeLowPct: lift.low,
+    liftRangeHighPct: lift.high,
+    linkedToPeak: input.expectedImpact === "high" && status === "approved",
+    history: [
+      {
+        id: `h-c-${Date.now()}`,
+        action: "created",
+        actorEmail: createdBy,
+        timestamp: createdAt,
+        customComment: input.description.trim() || undefined,
+      },
+    ],
+    ...(source ? { source } : {}),
+  };
+}
+
+function createdAuditEntry(
+  created: EventItem,
+  actorEmail: string,
+  actorRole: AuditLogEntry["actorRole"],
+  timestamp: string
+): AuditLogEntry {
+  return {
+    id: `aud-cr-${Date.now()}`,
+    timestamp,
+    actorEmail,
+    actorRole,
+    action: "event_created",
+    targetLabel: created.customTitle ?? created.id,
+    bankId: created.bankId,
+    beforeValue: "—",
+    afterValue: created.status,
+    comment: created.customDescription || undefined,
+  };
+}
+
 interface PersistedReplay {
   demoStep: DemoStepId;
   approvedEventIds: string[];
@@ -76,7 +159,7 @@ export function DemoReplayProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const { account } = useDemoSession();
+  const { account, token } = useDemoSession();
   const [demoStep, setDemoStepState] = React.useState<DemoStepId>("day_m1");
   const [approvedEventIds, setApprovedEventIds] = React.useState<string[]>([]);
   const [rejectedEvents, setRejectedEvents] = React.useState<
@@ -240,8 +323,12 @@ export function DemoReplayProvider({
         },
         ...prev,
       ]);
+      if (target.source === "api") {
+        // Keep Postgres in step; the local decision already applies.
+        void updateServerEventStatus({ id: eventId, status: "approved", email: account.email, token }).catch(() => {});
+      }
     },
-    [queryContext, account.email, account.role]
+    [queryContext, account.email, account.role, token]
   );
 
   const rejectEvent = React.useCallback(
@@ -281,8 +368,11 @@ export function DemoReplayProvider({
         },
         ...prev,
       ]);
+      if (target.source === "api") {
+        void updateServerEventStatus({ id: eventId, status: "rejected", comment, email: account.email, token }).catch(() => {});
+      }
     },
-    [queryContext, account.email, account.role]
+    [queryContext, account.email, account.role, token]
   );
 
   const createEvent = React.useCallback(
@@ -290,69 +380,69 @@ export function DemoReplayProvider({
       if (account.role === "BANK_USER") throw new Error("Event declaration requires a write role");
       const isOperator = account.role === "OPERATOR";
       const nowIso = new Date().toISOString();
-      const liftMap: Record<EventImpact, { est: number; low: number; high: number }> = {
-        high: { est: 32, low: 24, high: 41 },
-        medium: { est: 18, low: 12, high: 24 },
-        low: { est: 9, low: 5, high: 13 },
-      };
-      const lift = liftMap[input.expectedImpact];
       const status = isOperator
         ? "approved"
         : input.visibility === "org_private"
           ? "org_private"
           : "pending_approval";
 
-      const created: EventItem = {
+      const created = buildEventItem({
         id: `evt-custom-${crypto.randomUUID()}`,
-        titleKey: "",
-        descriptionKey: "",
-        customTitle: input.title.trim(),
-        customDescription: input.description.trim(),
-        category: input.category,
-        startAt: input.startAt,
-        endAt: input.endAt,
-        channels: input.channels,
-        expectedImpact: input.expectedImpact,
-        confidence: input.confidence,
-        visibility: input.visibility,
+        input,
         status,
         bankId: account.bankId,
         createdBy: account.email,
-        estimatedLiftPct: lift.est,
-        liftRangeLowPct: lift.low,
-        liftRangeHighPct: lift.high,
-        linkedToPeak: input.expectedImpact === "high" && status === "approved",
-        history: [
-          {
-            id: `h-c-${Date.now()}`,
-            action: "created",
-            actorEmail: account.email,
-            timestamp: nowIso,
-            customComment: input.description.trim() || undefined,
-          },
-        ],
-      };
+        createdAt: nowIso,
+      });
 
       setCreatedEvents((prev) => [created, ...prev]);
       setCustomAuditLogs((prev) => [
-        {
-          id: `aud-cr-${Date.now()}`,
-          timestamp: nowIso,
-          actorEmail: account.email,
-          actorRole: account.role,
-          action: "event_created",
-          targetLabel: created.customTitle ?? created.id,
-          bankId: created.bankId,
-          beforeValue: "—",
-          afterValue: status,
-          comment: created.customDescription || undefined,
-        },
+        createdAuditEntry(created, account.email, account.role, nowIso),
         ...prev,
       ]);
 
       return created;
     },
     [account.bankId, account.email, account.role]
+  );
+
+  const ingestServerEvent = React.useCallback(
+    (event: ServerEventDto): EventItem => {
+      const item = buildEventItem({
+        id: event.id,
+        input: {
+          title: event.title,
+          description: event.description,
+          category: event.category,
+          startAt: event.startAt,
+          endAt: event.endAt,
+          channels: event.channels,
+          expectedImpact: event.expectedImpact,
+          confidence: event.confidence,
+          visibility: event.visibility,
+        },
+        status: event.status,
+        bankId: event.bankId,
+        createdBy: event.createdBy || account.email,
+        createdAt: event.createdAt,
+        source: "api",
+      });
+      const isNew = !createdEvents.some((existing) => existing.id === item.id);
+
+      setCreatedEvents((prev) =>
+        prev.some((existing) => existing.id === item.id)
+          ? prev.map((existing) => (existing.id === item.id ? item : existing))
+          : [item, ...prev]
+      );
+      if (isNew) {
+        setCustomAuditLogs((prev) => [
+          createdAuditEntry(item, item.createdBy, account.role, event.createdAt),
+          ...prev,
+        ]);
+      }
+      return item;
+    },
+    [createdEvents, account.email, account.role]
   );
 
   const acknowledgeAlert = React.useCallback(
@@ -463,6 +553,7 @@ export function DemoReplayProvider({
       approveEvent,
       rejectEvent,
       createEvent,
+      ingestServerEvent,
       acknowledgeAlert,
       updateThreshold,
       resetDemo,
@@ -479,6 +570,7 @@ export function DemoReplayProvider({
       approveEvent,
       rejectEvent,
       createEvent,
+      ingestServerEvent,
       acknowledgeAlert,
       updateThreshold,
       resetDemo,

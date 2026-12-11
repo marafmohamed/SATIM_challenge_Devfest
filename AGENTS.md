@@ -18,16 +18,21 @@ Read `docs/PROJECT.md`, `DESIGN.md`, and `docs/API_CONTRACT.md` before making ch
 ## 3. Repository Structure & Tech Stack
 - `apps/web` — **Next.js** (App Router, TypeScript), Tailwind CSS, **shadcn/ui**, **Heroicons** (`@heroicons/react` — do not use Lucide), **ReactBits** (for lively KPI/status polish), **next-intl** (`en` and `fr` from Day 1), `@tanstack/react-table`, and a rich charting library (Apache ECharts or ApexCharts).
 - `apps/api` — **NestJS** (TypeScript), **Drizzle ORM**, **PostgreSQL**.
-- `apps/api/src/modules/ai-assistant` — **Featherless AI** integration, strictly decoupled (see Section 4).
+- `apps/api/src/modules/ai-assistant` — LLM providers (**AI Grid** by default, **Featherless AI** optional; both OpenAI-compatible) and the read-only `/api/ai/*` assistant, strictly decoupled (see Section 4).
+- `apps/api/src/modules/agent` — generic, reusable **AI agent** (tool-calling loop, skill/tool registry, run audit log). Feature modules declare their own tools and skills (`src/common/agent`); see `docs/API_CONTRACT.md` §5b.
 - `services/ml` — Python synthetic data generator + forecasting engine (compute via **AI Grid**; keep integration flexible behind a simple HTTP or file/DB boundary).
 - `docs/` — `PROJECT.md`, `API_CONTRACT.md`, and `design-references/` (visual reference screenshots).
 - **Docker & Docker Compose** — Containerize Postgres, API, and Web for fast local onboarding and jury deployment.
 
 ## 4. Critical Architecture & Domain Guardrails
-- **Decoupled AI Assistant (Featherless AI):**
-  - Keep all Featherless AI logic inside `apps/api/src/modules/ai-assistant` behind an `LlmProvider` interface and an `AI_ASSISTANT_ENABLED` env flag.
-  - Core features (dashboard, forecasts, calendar, alerts, approvals) must work 100% if this module is disabled or removed.
-  - **Human-in-the-loop:** The AI assistant has read-only access to platform data and only returns structured drafts or plain-language summaries. It must **never** directly publish events or alter forecasts without explicit human approval.
+- **Decoupled AI Assistant & Agent (AI Grid / Featherless AI):**
+  - Keep all LLM provider logic inside `apps/api/src/modules/ai-assistant` behind the `LlmProvider` interface and the `AI_ASSISTANT_ENABLED` env flag. The agent runtime lives in `apps/api/src/modules/agent` behind `AI_AGENT_ENABLED`.
+  - Core features (dashboard, forecasts, calendar, alerts, approvals) must work 100% if these modules are disabled or removed.
+  - **Human-in-the-loop:**
+    - The `/api/ai/*` assistant is read-only and returns only structured drafts or plain-language summaries.
+    - The agent may write **only through domain services, with the signed-in user's own permissions**. Agent-written event declarations always land as `pending_approval` (or `org_private` when the user chose private), even for the operator. The Declare event sheet goes further: the agent only proposes and fills the form, and the user reviews, edits and submits it.
+    - The agent must **never** approve, reject or publish events, change thresholds, or alter forecasts. Operator approval stays the human gate.
+    - Never expose such actions as agent tools.
 - **Strict Tenant Isolation & Simple Access Levels:**
   - Support **1 Payment Operator (Central Admin / Ops)** and **2 simulated Member Banks (Bank A, Bank B)** with strict `bank_id` isolation—Bank A must never see Bank B's private events or bank-specific forecasts.
   - Within the **Bank** role, keep a lightweight two-level access model: **Bank Admin** (primary hackathon focus, full access to all bank features—declaring/managing events, viewing bank forecasts, and alerts) and **Bank User** (same bank tenant and UI shell, simply gated to a smaller subset of actions such as read-only viewing or limited submissions). Do not build a complex RBAC/ACL engine.

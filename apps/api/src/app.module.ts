@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from './db/database.module';
+import { AgentModule } from './modules/agent/agent.module';
 import { AiAssistantModule } from './modules/ai-assistant/ai-assistant.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { EventsModule } from './modules/events/events.module';
 import { HealthModule } from './modules/health/health.module';
 
 @Module({
@@ -9,8 +11,10 @@ import { HealthModule } from './modules/health/health.module';
     DatabaseModule,
     AuthModule,
     HealthModule,
-    // Strictly decoupled: removing AiAssistantModule leaves all core routes intact.
+    EventsModule,
+    // Strictly decoupled: removing AiAssistantModule and AgentModule leaves all core routes intact.
     AiAssistantModule,
+    AgentModule,
   ],
 })
 export class AppModule {}

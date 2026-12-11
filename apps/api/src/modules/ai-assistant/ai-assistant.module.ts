@@ -2,28 +2,24 @@ import { Module } from '@nestjs/common';
 import { AiAssistantController } from './ai-assistant.controller';
 import { AiAssistantService } from './ai-assistant.service';
 import { DisabledLlmProvider } from './disabled-llm.provider';
-import { FeatherlessLlmProvider } from './featherless-llm.provider';
+import { createLlmProviderFromEnv } from './llm-provider.factory';
 import { LLM_PROVIDER } from './llm-provider.interface';
 
 @Module({
   controllers: [AiAssistantController],
   providers: [
-    FeatherlessLlmProvider,
     DisabledLlmProvider,
     {
       provide: LLM_PROVIDER,
-      inject: [FeatherlessLlmProvider, DisabledLlmProvider],
-      useFactory: (
-        featherless: FeatherlessLlmProvider,
-        disabled: DisabledLlmProvider,
-      ) => {
-        return process.env.AI_ASSISTANT_ENABLED === 'true'
-          ? featherless
-          : disabled;
-      },
+      inject: [DisabledLlmProvider],
+      // AI_PROVIDER selects AI Grid (default) or Featherless; both are OpenAI-compatible.
+      useFactory: (disabled: DisabledLlmProvider) =>
+        process.env.AI_ASSISTANT_ENABLED === 'true'
+          ? createLlmProviderFromEnv()
+          : disabled,
     },
     AiAssistantService,
   ],
-  exports: [AiAssistantService],
+  exports: [AiAssistantService, LLM_PROVIDER],
 })
 export class AiAssistantModule {}
