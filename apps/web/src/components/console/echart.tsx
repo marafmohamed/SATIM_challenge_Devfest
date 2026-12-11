@@ -131,32 +131,57 @@ export function EChart({
 
   React.useEffect(() => {
     const chart = instanceRef.current;
-    if (!chart) return;
-    chart.dispatchAction({ type: "downplay", seriesIndex: 0 });
-    if (highlightedIndex !== null) {
-      chart.dispatchAction({
-        type: "highlight",
-        seriesIndex: 0,
-        dataIndex: highlightedIndex,
-      });
-    }
-  }, [highlightedIndex]);
+    if (!chart || chart.isDisposed()) return;
+    chart.setOption(reduceMotion ? { ...option, animation: false } : option, {
+      notMerge: true,
+      lazyUpdate: true,
+    });
+  }, [option, reduceMotion]);
 
   React.useEffect(() => {
     const chart = instanceRef.current;
-    if (!chart) return;
-    chart.dispatchAction({ type: "downplay" });
-    if (highlightedSeriesName) {
-      chart.dispatchAction({
-        type: "highlight",
-        seriesName: highlightedSeriesName,
-      });
+    if (!chart || chart.isDisposed()) return;
+    const mounted = chart.getOption() as { series?: Array<{ name?: string }> } | undefined;
+    if (!Array.isArray(mounted?.series) || mounted.series.length === 0) return;
+    try {
+      chart.dispatchAction({ type: "downplay", seriesIndex: 0 });
+      if (highlightedIndex !== null) {
+        chart.dispatchAction({
+          type: "highlight",
+          seriesIndex: 0,
+          dataIndex: highlightedIndex,
+        });
+      }
+    } catch {
+      // Ignore transient highlight calls while ECharts reconciles new series
     }
-  }, [highlightedSeriesName]);
+  }, [highlightedIndex, option]);
 
   React.useEffect(() => {
     const chart = instanceRef.current;
-    if (!chart || !zoomCommand) return;
+    if (!chart || chart.isDisposed()) return;
+    const mounted = chart.getOption() as { series?: Array<{ name?: string }> } | undefined;
+    const seriesList = Array.isArray(mounted?.series) ? mounted.series : [];
+    if (seriesList.length === 0) return;
+    try {
+      chart.dispatchAction({ type: "downplay" });
+      if (
+        highlightedSeriesName &&
+        seriesList.some((s) => s && s.name === highlightedSeriesName)
+      ) {
+        chart.dispatchAction({
+          type: "highlight",
+          seriesName: highlightedSeriesName,
+        });
+      }
+    } catch {
+      // Guard against ECharts "Unknown dataType undefined" when series update mid-hover
+    }
+  }, [highlightedSeriesName, option]);
+
+  React.useEffect(() => {
+    const chart = instanceRef.current;
+    if (!chart || chart.isDisposed() || !zoomCommand) return;
     if (zoomCommand.type === "reset") {
       chart.dispatchAction({ type: "dataZoom", start: 0, end: 100 });
       zoomHandlerRef.current?.(false);
@@ -184,15 +209,6 @@ export function EChart({
       zoomHandlerRef.current?.(nextStart > 0.5 || nextEnd < 99.5);
     }
   }, [zoomCommand]);
-
-  React.useEffect(() => {
-    const chart = instanceRef.current;
-    if (!chart) return;
-    chart.setOption(reduceMotion ? { ...option, animation: false } : option, {
-      notMerge: true,
-      lazyUpdate: true,
-    });
-  }, [option, reduceMotion]);
 
   return (
     <div

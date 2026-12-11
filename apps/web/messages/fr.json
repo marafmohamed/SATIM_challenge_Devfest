@@ -151,6 +151,13 @@
       "channelsSelected": "{count} canaux"
     },
     "loadingForecast": "Chargement de la prévision",
+    "pagination": {
+      "showing": "Affichage {start}–{end} sur {total}",
+      "perPage": "Par page",
+      "pageOf": "Page {page} / {totalPages}",
+      "previous": "Page précédente",
+      "next": "Page suivante"
+    },
     "showMore": "Afficher plus",
     "showLess": "Afficher moins",
     "allChannels": "Tous les canaux",

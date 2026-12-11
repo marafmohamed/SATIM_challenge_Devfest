@@ -77,6 +77,7 @@ import {
   type ConcreteBankId,
 } from "@/components/console/bank-combobox";
 import { ChannelCombobox } from "@/components/console/channel-combobox";
+import { DataPagination } from "@/components/console/data-pagination";
 import { EventSheet } from "@/components/console/event-sheet";
 import { CategoryIcon } from "@/components/console/icons";
 import { ChannelPill, StatusBadge } from "@/components/console/status-badges";
@@ -160,6 +161,12 @@ export function EventsView({
   const [sorting, setSorting] = React.useState<SortingState>(
     isOperator ? [] : [{ id: "updatedAt", desc: true }]
   );
+  const [listPage, setListPage] = React.useState(1);
+  const [listPageSize, setListPageSize] = React.useState(10);
+
+  React.useEffect(() => {
+    setListPage(1);
+  }, [searchQuery, categoryFilter, statusFilter, selectedBanks, selectedChannels, activeTab]);
 
   // Unified Event / Calendar Day Dialog state
   const [selectedId, setSelectedId] = React.useState<string | null>(
@@ -507,6 +514,12 @@ export function EventsView({
     getSortedRowModel: getSortedRowModel(),
   });
 
+  const allTableRows = table.getRowModel().rows;
+  const paginatedRows = React.useMemo(() => {
+    const start = (listPage - 1) * listPageSize;
+    return allTableRows.slice(start, start + listPageSize);
+  }, [allTableRows, listPage, listPageSize]);
+
   function handleConfirmReject() {
     if (!rejectTarget || !rejectComment.trim()) return;
     rejectEvent(rejectTarget.id, rejectComment.trim());
@@ -701,19 +714,29 @@ export function EventsView({
         {/* TAB 2: SORTABLE LIST TABLE */}
         <TabsContent value="list" className="mt-0">
           {!isOperator && (
-            <div className="divide-y divide-border rounded-lg border border-border bg-card sm:hidden">
-              {table.getRowModel().rows.map(({ original }) => (
-                <EventRow
-                  key={original.id}
-                  event={original}
-                  onSelect={() => handleCalendarEventClick(original.id)}
-                />
-              ))}
-              {filteredEvents.length === 0 && (
-                <p className="p-6 text-center text-sm text-muted-foreground">
-                  {t("empty")}
-                </p>
-              )}
+            <div className="overflow-hidden rounded-lg border border-border bg-card sm:hidden">
+              <div className="divide-y divide-border">
+                {paginatedRows.map(({ original }) => (
+                  <EventRow
+                    key={original.id}
+                    event={original}
+                    onSelect={() => handleCalendarEventClick(original.id)}
+                  />
+                ))}
+                {filteredEvents.length === 0 && (
+                  <p className="p-6 text-center text-sm text-muted-foreground">
+                    {t("empty")}
+                  </p>
+                )}
+              </div>
+              <DataPagination
+                totalItems={allTableRows.length}
+                page={listPage}
+                pageSize={listPageSize}
+                pageSizeOptions={[10, 20, 50]}
+                onPageChange={setListPage}
+                onPageSizeChange={setListPageSize}
+              />
             </div>
           )}
           <div
@@ -760,7 +783,7 @@ export function EventsView({
                 ))}
               </TableHeader>
               <TableBody>
-                {table.getRowModel().rows.length === 0 ? (
+                {paginatedRows.length === 0 ? (
                   <TableRow className="hover:bg-transparent">
                     <TableCell
                       colSpan={table.getVisibleLeafColumns().length}
@@ -770,7 +793,7 @@ export function EventsView({
                     </TableCell>
                   </TableRow>
                 ) : (
-                  table.getRowModel().rows.map((row) => (
+                  paginatedRows.map((row) => (
                     <TableRow
                       key={row.id}
                       onClick={() => handleCalendarEventClick(row.original.id)}
@@ -802,6 +825,14 @@ export function EventsView({
                 )}
               </TableBody>
             </Table>
+            <DataPagination
+              totalItems={allTableRows.length}
+              page={listPage}
+              pageSize={listPageSize}
+              pageSizeOptions={[10, 20, 50]}
+              onPageChange={setListPage}
+              onPageSizeChange={setListPageSize}
+            />
           </div>
         </TabsContent>
 
