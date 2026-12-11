@@ -366,3 +366,35 @@ Fullscreen, no sidebar, dark canvas (`#0B1324`), official `SATIM` red banner mar
 ## 9. Out of scope (this phase)
 
 Backend endpoints, DB, auth changes, bank pages, AI assistant UI, real ML output.
+
+---
+
+## 10. Gap assessment vs. `PROJECT.md` & official SATIM challenge PDFs
+
+> Audited against `docs/PROJECT.md`, `docs/BACKEND_DASHBOARD_HANDOFF.md`, `4. DevFest challenge - SATIM_ TRANSACTION FORECAST.pdf` (14p), and `Transaction_Forecast_DevFest_Alger_2026.pdf` (8p + conceptual dashboard mockup).
+
+### 10.1 What is now built in the Operator UI (frontend, mock-backed)
+
+- **Overview (`/`)**: bare KPIs, channel/bank filters, active peak alerts (acknowledge + deep-link), upcoming events opening `EventSheet`, framed `1h / 24h / 7d` ECharts forecast, Event Day accuracy check, top-bar 5-step demo Horizon ribbon.
+- **Forecasts (`/forecasts`)**: *Forecast* tab (`1h / 24h / 7d / Custom` + `TimelineRangeScrubber` + Channel Mix + sortable breakdown table with `All periods / Peaks only`), *Model quality* tab (historical scrubber, Actual vs. Model vs. Baseline chart with caught-peak & false-alarm markers, horizon error matrix), *Event impact* tab (master/detail, with-vs-without chart, driver bars, direct approve action).
+- **Events (`/events`)**: FullCalendar *Calendar* view (category icons, confidence marks, volume load tinting), sortable *List* tab with category/bank/status filters, *Approvals* tab with inline before/after forecast preview + Reject-with-comment dialog + Approve CTA, `+ New event` slide-over form, and `EventSheet` with audit history.
+- **Alerts (`/alerts`)**: *Active* / *Acknowledged* / *Thresholds* tabs, severity/channel/horizon filters, `ThresholdBar` + 80% prediction interval, `Acknowledge`, and inline editable per-channel thresholds with live `"N alerts would fire"` preview.
+- **Audit log (`/audit`)**: filterable governance table (created, approved, rejected, acknowledged, threshold updated) with expandable Before/After + comment details.
+
+### 10.2 Still missing inside the Operator UI
+
+| Priority | Missing page or capability | Where the challenge PDF asks for it | Recommended addition |
+|---|---|---|---|
+| **High** | **Central Administration page (`/settings` or `/admin` — Banks, Accounts & Validation Rules)** | Feature 6 (p. 4): *"The central administration manages accounts, event categories, validation rules, thresholds, and access rights."* Conceptual mockup (FR PDF p. 7) also includes `Banques` and `Paramètres` in the Operator sidebar. | Add a clean **`/settings`** (or **`/admin`**) Operator page with 2 tabs: **(1) Member banks & accounts** (Bank A / Bank B list, roles `OPERATOR` / `BANK_ADMIN` / `BANK_USER`, indicative `capacity_tx_per_hour`, tenant isolation status) and **(2) Event categories & validation rules** (configure which categories auto-publish vs. require approval). |
+| **High** | **`Africa/Algiers` (`UTC+01:00`) timezone formatting** | Hard technical constraint (PDF p. 6 & p. 8): fixed `UTC+01:00` all year, ISO 8601 `YYYY-MM-DDTHH:MM:SS+01:00`. Currently the UI formats mock dates in `UTC`. | Switch mock timestamps and `format.dateTime` calls to `timeZone: "Africa/Algiers"` (`+01:00`) across all charts, tables, and sheets. |
+| **Medium** | **Unusual deviations & historical incident labels (`pic_inexpliqué`, `incident_baisse`, `maintenance`)** | Feature 1 (p. 3) & Edge cases (p. 11) + `BACKEND_DASHBOARD_HANDOFF.md`: detect *"expected peaks and unusual deviations from the usual level"* (actuals falling outside the 80% interval, downward drops, maintenance windows). | Add an **"Unusual deviation"** badge/marker on Forecasts charts & breakdown rows when an actual falls outside the 80% band, and surface `maintenance` / `incident_baisse` annotations on historical backtests. |
+| **Medium** | **Edit existing event (modification traceability)** | Feature 3 (p. 3) & Security validation (p. 12): *"keeps a history of creations and modifications."* Currently create, approve, and reject are supported, but not editing an existing event. | Add an **Edit** toggle inside `EventSheet` (for Operator / owning Bank Admin) that appends an `"updated"` entry to event history and `/audit`. |
+| **Medium** | **Multi-day peak grouping wording** | `BACKEND_DASHBOARD_HANDOFF.md`: distinguish *"Expected peaks on three consecutive days"* (≥1 flagged hour per day across 3 local days) vs. *"continuous three-day peak"* (uninterrupted 72h). | Add a summary banner/grouping helper on Alerts & Overview once real hourly backend alerts are wired. |
+| **Low (Optional)** | **Ops TV Wall (`/wall`)** | Optional Advanced Feature (PDF p. 5 & FR PDF p. 8): fullscreen dark display for operations-room screens with large KPIs, hero curve, and active alerts. | Build `/wall` (no sidebar, `#0B1324` canvas, official `satim-banner-red.png`, 56px KPIs) only if time remains after Bank space, Backend, and AI Assistant. |
+
+### 10.3 Missing outside the Operator UI (next project phases)
+
+1. **Member Bank Space (`/bank-space`, mandatory — Feature 6):** Currently a placeholder. Needs a dedicated bank-facing workspace for `Bank A` and `Bank B` (`BANK_ADMIN` + read-only `BANK_USER`) with strict tenant isolation (`org_private` events invisible to peer banks), bank-scoped forecasts, event declaration status tracking, and bank-scoped alerts.
+2. **AI Assistant UI (10% of rubric — Feature 5.6, decoupled):** Natural-language event drafting (`"AADL payment campaign around the 17th"` → structured draft pre-filling `NewEventSheet` for human review), plain-language alert summaries, and grounded platform Q&A drawer (`"What is the next expected peak?"`).
+3. **Live Backend & ML Wiring (`apps/api` + `services/ml`):** Swap `mockDataSource` → `apiDataSource` against `docs/API_CONTRACT.md` and `docs/BACKEND_DASHBOARD_HANDOFF.md` (`BNK_01`/`BNK_02` mapping, `ECOMMERCE` ↔ `internet`, real `transactions_hourly_train.csv` model outputs, and `capacity_tx_per_hour` indicator if modeled).
+4. **Optional `/login` screen:** Lightweight demo login gate (complementing the quick sidebar role switcher) if judges want to test named bank/operator login explicitly.

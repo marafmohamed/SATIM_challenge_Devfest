@@ -1,13 +1,58 @@
 "use client";
 
 import * as React from "react";
-import { ChevronRightIcon } from "@heroicons/react/20/solid";
+import {
+  ArrowsUpDownIcon,
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CheckCircleIcon,
+  ChevronRightIcon,
+  PlusIcon,
+} from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
-import { EventSheet } from "@/components/console/event-sheet";
-import { CategoryIcon } from "@/components/console/icons";
-import { StatusBadge } from "@/components/console/status-badges";
+import { toast } from "sonner";
+import { flexRender, type SortingState } from "@tanstack/react-table";
+import {
+  getCoreRowModel,
+  getSortedRowModel,
+  useLegacyTable,
+  type LegacyColumnDef,
+} from "@tanstack/react-table/legacy";
+import {
+  dataSource,
+  resolveEventDescription,
+  resolveEventTitle,
+  type BankFilter,
+  type EventCategory,
+  type EventItem,
+  type EventStatus,
+} from "@/lib/data";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
+import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -17,149 +62,637 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { dataSource, type EventItem } from "@/lib/data";
+import { Textarea } from "@/components/ui/textarea";
+import { EventSheet } from "@/components/console/event-sheet";
+import {
+  EventComparisonLegend,
+  ForecastChart,
+} from "@/components/console/forecast-chart";
+import { CategoryIcon } from "@/components/console/icons";
+import {
+  ChannelPill,
+  ConfidenceMark,
+  StatusBadge,
+} from "@/components/console/status-badges";
+import { EventsCalendar } from "./events-calendar";
+import { NewEventSheet } from "./new-event-sheet";
 
-const TABS = ["all", "pending", "approved"] as const;
+const CATEGORIES: Array<"all" | EventCategory> = [
+  "all",
+  "housing_deadline",
+  "payday",
+  "football_match",
+  "school_start",
+  "eid",
+  "national_holiday",
+  "other",
+];
 
-function EventsTable({
-  events,
-  onSelect,
-  pendingOnly,
-}: {
-  events: EventItem[];
-  onSelect: (id: string) => void;
-  pendingOnly: boolean;
-}) {
-  const t = useTranslations("pages.events");
-  const tEvents = useTranslations("eventsData");
-  const tCommon = useTranslations("common");
-  const format = useFormatter();
+const STATUSES: Array<"all" | EventStatus> = [
+  "all",
+  "approved",
+  "pending_approval",
+  "rejected",
+  "org_private",
+];
 
-  return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card">
-      <Table aria-label={t("title")} className="table-fixed">
-        <TableHeader>
-          <TableRow className="bg-surface-subtle/60 hover:bg-surface-subtle/60">
-            <TableHead scope="col" className="w-[60%] px-3 text-xs text-muted-foreground sm:w-[44%] sm:px-4">
-              {t("table.event")}
-            </TableHead>
-            <TableHead scope="col" className="hidden w-[19%] px-4 text-xs text-muted-foreground sm:table-cell">
-              {t("table.dates")}
-            </TableHead>
-            <TableHead scope="col" className="hidden w-[17%] px-4 text-xs text-muted-foreground sm:table-cell">
-              {t("table.scope")}
-            </TableHead>
-            <TableHead scope="col" className="px-3 text-xs text-muted-foreground sm:px-4">
-              {t("table.status")}
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {events.map((event) => {
-            const title = tEvents(event.titleKey);
-            const scope = tCommon(`banks.${event.bankId ?? "global"}`);
-            const dates = format.dateTimeRange(new Date(event.startAt), new Date(event.endAt), {
-              day: "numeric",
-              month: "short",
-              timeZone: "UTC",
-            }).replace(/\s*–\s*/g, " – ");
-
-            return (
-              <TableRow key={event.id} onClick={() => onSelect(event.id)} className="group/event cursor-pointer">
-                <TableCell className="px-3 py-3 whitespace-normal sm:px-4">
-                  <div className="flex items-start gap-3">
-                    <span className="mt-0.5 hidden size-8 shrink-0 items-center justify-center rounded-md bg-surface-subtle text-muted-foreground sm:flex">
-                      <CategoryIcon category={event.category} aria-hidden="true" className="size-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        aria-haspopup="dialog"
-                        className="-mx-1 h-auto justify-start px-1 py-0 text-left leading-snug font-semibold whitespace-normal hover:bg-transparent hover:underline"
-                      >
-                        {title}
-                      </Button>
-                      <p className="mt-0.5 hidden text-xs text-muted-foreground sm:block">
-                        {tCommon(`categories.${event.category}`)}
-                      </p>
-                      <p className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs tabular-nums text-muted-foreground sm:hidden">
-                        <span>{dates}</span>
-                        <span>{scope}</span>
-                      </p>
-                    </div>
-                  </div>
-                </TableCell>
-                <TableCell className="hidden px-4 text-xs whitespace-normal tabular-nums text-muted-foreground sm:table-cell">
-                  {dates}
-                </TableCell>
-                <TableCell className="hidden px-4 text-xs whitespace-normal text-muted-foreground sm:table-cell">
-                  {scope}
-                </TableCell>
-                <TableCell className="px-3 sm:px-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <StatusBadge status={event.status} className="whitespace-normal [&>svg]:shrink-0" />
-                    <ChevronRightIcon
-                      aria-hidden="true"
-                      className="hidden size-4 shrink-0 text-muted-foreground group-hover/event:text-foreground lg:block"
-                    />
-                  </div>
-                </TableCell>
-              </TableRow>
-            );
-          })}
-          {events.length === 0 && (
-            <TableRow className="hover:bg-transparent">
-              <TableCell colSpan={4} className="px-4 py-9 text-center text-sm whitespace-normal text-muted-foreground">
-                {t(pendingOnly ? "emptyPending" : "empty")}
-              </TableCell>
-            </TableRow>
-          )}
-        </TableBody>
-      </Table>
-    </div>
-  );
-}
+const BANKS: BankFilter[] = ["all", "bank_a", "bank_b"];
 
 export function EventsView({ showPending }: { showPending: boolean }) {
   const t = useTranslations("pages.events");
-  const { queryContext } = useDemoReplay();
+  const tCommon = useTranslations("common");
+  const tEvents = useTranslations("eventsData");
+  const format = useFormatter();
+
+  const { account } = useDemoSession();
+  const { queryContext, approveEvent, rejectEvent } = useDemoReplay();
+
+  const isOperator = account.role === "OPERATOR";
+  const canCreate = account.role !== "BANK_USER";
+
+  const [activeTab, setActiveTab] = React.useState<
+    "calendar" | "list" | "approvals"
+  >(showPending && isOperator ? "approvals" : "calendar");
+  const [categoryFilter, setCategoryFilter] = React.useState<
+    "all" | EventCategory
+  >("all");
+  const [bankFilter, setBankFilter] = React.useState<BankFilter>("all");
+  const [statusFilter, setStatusFilter] = React.useState<"all" | EventStatus>(
+    "all"
+  );
+  const [sorting, setSorting] = React.useState<SortingState>([
+    { id: "startAt", desc: true },
+  ]);
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
-  const events = dataSource.getEvents(queryContext)
-    .sort((a, b) => b.startAt.localeCompare(a.startAt));
-  const selected = events.find((event) => event.id === selectedId) ?? null;
+  const [newSheetOpen, setNewSheetOpen] = React.useState(false);
+
+  // Reject dialog state
+  const [rejectTarget, setRejectTarget] = React.useState<EventItem | null>(null);
+  const [rejectComment, setRejectComment] = React.useState("");
+
+  const effectiveBank: BankFilter = isOperator
+    ? bankFilter
+    : ((account.bankId as BankFilter) ?? "bank_a");
+
+  const scopedCtx = React.useMemo(
+    () => ({
+      ...queryContext,
+      bankId: effectiveBank,
+      channel: "all" as const,
+    }),
+    [queryContext, effectiveBank]
+  );
+
+  const allEvents = React.useMemo(
+    () => dataSource.getEvents(scopedCtx),
+    [scopedCtx]
+  );
+
+  const timeline = React.useMemo(
+    () => dataSource.getTimelineSeries(scopedCtx),
+    [scopedCtx]
+  );
+
+  const filteredEvents = React.useMemo(() => {
+    return allEvents.filter((evt) => {
+      if (categoryFilter !== "all" && evt.category !== categoryFilter) {
+        return false;
+      }
+      if (statusFilter !== "all" && evt.status !== statusFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [allEvents, categoryFilter, statusFilter]);
+
+  const pendingEvents = React.useMemo(
+    () =>
+      allEvents
+        .filter((e) => e.status === "pending_approval")
+        .sort((a, b) => a.startAt.localeCompare(b.startAt)),
+    [allEvents]
+  );
+
+  const selectedEvent =
+    allEvents.find((event) => event.id === selectedId) ?? null;
+
+  // TanStack Table columns for List tab
+  const columns = React.useMemo<LegacyColumnDef<EventItem>[]>(
+    () => [
+      {
+        accessorKey: "titleKey",
+        header: t("table.event"),
+        cell: ({ row }) => {
+          const evt = row.original;
+          return (
+            <div className="flex items-center gap-2.5">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-surface-subtle text-muted-foreground">
+                <CategoryIcon category={evt.category} className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate font-medium text-foreground">
+                  {resolveEventTitle(evt, tEvents)}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {tCommon(`categories.${evt.category}`)}
+                </p>
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: "startAt",
+        header: t("table.dates"),
+        cell: ({ row }) => (
+          <span className="font-mono text-xs text-muted-foreground tabular-nums">
+            {format.dateTimeRange(
+              new Date(row.original.startAt),
+              new Date(row.original.endAt),
+              { day: "numeric", month: "short", timeZone: "UTC" }
+            )}
+          </span>
+        ),
+      },
+      {
+        id: "channels",
+        accessorFn: (row) => row.channels.join(","),
+        header: t("table.channels"),
+        cell: ({ row }) => (
+          <div className="flex flex-wrap gap-1">
+            {row.original.channels.slice(0, 2).map((ch) => (
+              <ChannelPill key={ch} channel={ch} />
+            ))}
+            {row.original.channels.length > 2 && (
+              <span className="inline-flex items-center rounded-md bg-surface-subtle px-1.5 py-0.5 text-xs text-muted-foreground">
+                +{row.original.channels.length - 2}
+              </span>
+            )}
+          </div>
+        ),
+      },
+      {
+        accessorKey: "estimatedLiftPct",
+        header: t("table.impact"),
+        cell: ({ row }) => (
+          <div className="flex items-center gap-2 text-xs">
+            <span className="font-mono font-semibold text-foreground tabular-nums">
+              +{row.original.estimatedLiftPct}%
+            </span>
+            <ConfidenceMark confidence={row.original.confidence} />
+            <span className="hidden text-muted-foreground xl:inline">
+              {tCommon(`confidence.${row.original.confidence}`)}
+            </span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "bankId",
+        header: t("table.scope"),
+        cell: ({ row }) => (
+          <span className="text-xs text-muted-foreground">
+            {tCommon(`banks.${row.original.bankId ?? "global"}`)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "status",
+        header: t("table.status"),
+        cell: ({ row }) => (
+          <div className="flex items-center justify-between gap-2">
+            <StatusBadge status={row.original.status} />
+            <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+          </div>
+        ),
+      },
+    ],
+    [t, tCommon, tEvents, format]
+  );
+
+  const table = useLegacyTable({
+    data: filteredEvents,
+    columns,
+    state: { sorting },
+    onSortingChange: setSorting,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+  });
+
+  function handleConfirmReject() {
+    if (!rejectTarget || !rejectComment.trim()) return;
+    rejectEvent(rejectTarget.id, rejectComment.trim());
+    toast(tCommon("toasts.eventRejected"));
+    setRejectTarget(null);
+    setRejectComment("");
+  }
 
   return (
     <div className="flex flex-col gap-6">
-      <Tabs key={String(showPending)} defaultValue={showPending ? "pending" : "all"} className="gap-6">
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) =>
+          setActiveTab(v as "calendar" | "list" | "approvals")
+        }
+        className="flex flex-col gap-6"
+      >
         <div className="flex flex-col gap-3 border-b border-border">
-          <h1 className="text-[28px] font-bold tracking-tight">{t("title")}</h1>
-          <TabsList variant="line" className="-mb-px w-full gap-2 p-0 sm:w-fit sm:gap-4">
-            {TABS.map((tab) => (
-              <TabsTrigger
-                key={tab}
-                value={tab}
-                className="min-w-0 rounded-none px-1 pb-2.5 text-xs font-medium whitespace-normal after:bg-brand-primary sm:text-sm sm:whitespace-nowrap"
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-[28px] font-bold tracking-tight text-foreground">
+              {t("title")}
+            </h1>
+            {canCreate && (
+              <Button
+                size="sm"
+                className="star-action gap-1.5 bg-brand-primary text-white hover:bg-brand-dark"
+                onClick={() => setNewSheetOpen(true)}
               >
-                {t(`tabs.${tab}`)}
+                <PlusIcon className="size-4" />
+                {t("newEvent")}
+              </Button>
+            )}
+          </div>
+
+          <TabsList variant="line" className="-mb-px gap-4 p-0">
+            <TabsTrigger
+              value="calendar"
+              className="rounded-none px-1 pb-2.5 text-sm font-medium after:bg-brand-primary"
+            >
+              {t("tabs.calendar")}
+            </TabsTrigger>
+            <TabsTrigger
+              value="list"
+              className="rounded-none px-1 pb-2.5 text-sm font-medium after:bg-brand-primary"
+            >
+              {t("tabs.list")}
+            </TabsTrigger>
+            {isOperator && (
+              <TabsTrigger
+                value="approvals"
+                className="rounded-none px-1 pb-2.5 text-sm font-medium after:bg-brand-primary"
+              >
+                <span>{t("tabs.approvals")}</span>
+                {pendingEvents.length > 0 && (
+                  <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 tabular-nums">
+                    {pendingEvents.length}
+                  </span>
+                )}
               </TabsTrigger>
-            ))}
+            )}
           </TabsList>
         </div>
-        {TABS.map((tab) => {
-          const visible = tab === "all" ? events : events.filter(
-            (event) => event.status === (tab === "pending" ? "pending_approval" : "approved")
-          );
-          return (
-            <TabsContent key={tab} value={tab} className="mt-0">
-              <EventsTable events={visible} onSelect={setSelectedId} pendingOnly={tab === "pending"} />
-            </TabsContent>
-          );
-        })}
+
+        {/* Shared filters for Calendar & List */}
+        {activeTab !== "approvals" && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={categoryFilter}
+              onValueChange={(v) =>
+                setCategoryFilter(v as "all" | EventCategory)
+              }
+            >
+              <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-3 text-xs font-medium shadow-none hover:bg-surface-subtle">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="start">
+                {CATEGORIES.map((cat) => (
+                  <SelectItem key={cat} value={cat}>
+                    {cat === "all"
+                      ? t("allCategories")
+                      : tCommon(`categories.${cat}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {isOperator && (
+              <Select
+                value={bankFilter}
+                onValueChange={(v) => setBankFilter(v as BankFilter)}
+              >
+                <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-3 text-xs font-medium shadow-none hover:bg-surface-subtle">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="start">
+                  {BANKS.map((bk) => (
+                    <SelectItem key={bk} value={bk}>
+                      {tCommon(`banks.${bk}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+
+            {activeTab === "list" && (
+              <Select
+                value={statusFilter}
+                onValueChange={(v) =>
+                  setStatusFilter(v as "all" | EventStatus)
+                }
+              >
+                <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-3 text-xs font-medium shadow-none hover:bg-surface-subtle">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="start">
+                  {STATUSES.map((st) => (
+                    <SelectItem key={st} value={st}>
+                      {st === "all"
+                        ? t("allStatuses")
+                        : tCommon(`status.${st}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
+        )}
+
+        {/* TAB 1: MONTH CALENDAR */}
+        <TabsContent value="calendar" className="mt-0">
+          <EventsCalendar
+            events={filteredEvents}
+            timeline={timeline}
+            onSelectEvent={(id) => setSelectedId(id)}
+          />
+        </TabsContent>
+
+        {/* TAB 2: SORTABLE LIST TABLE */}
+        <TabsContent value="list" className="mt-0">
+          <div className="overflow-hidden rounded-xl border border-border bg-card">
+            <Table aria-label={t("title")}>
+              <TableHeader>
+                {table.getHeaderGroups().map((hg) => (
+                  <TableRow
+                    key={hg.id}
+                    className="bg-surface-subtle/50 hover:bg-surface-subtle/50"
+                  >
+                    {hg.headers.map((header) => {
+                      const sorted = header.column.getIsSorted();
+                      return (
+                        <TableHead
+                          key={header.id}
+                          className="px-4 text-xs text-muted-foreground"
+                        >
+                          <button
+                            type="button"
+                            onClick={header.column.getToggleSortingHandler()}
+                            className="inline-flex items-center gap-1 font-medium transition-colors hover:text-foreground"
+                          >
+                            {flexRender(
+                              header.column.columnDef.header,
+                              header.getContext()
+                            )}
+                            {sorted === "asc" ? (
+                              <ArrowUpIcon className="size-3.5 text-foreground" />
+                            ) : sorted === "desc" ? (
+                              <ArrowDownIcon className="size-3.5 text-foreground" />
+                            ) : (
+                              <ArrowsUpDownIcon className="size-3.5 opacity-40" />
+                            )}
+                          </button>
+                        </TableHead>
+                      );
+                    })}
+                  </TableRow>
+                ))}
+              </TableHeader>
+              <TableBody>
+                {table.getRowModel().rows.length === 0 ? (
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell
+                      colSpan={6}
+                      className="px-4 py-10 text-center text-sm text-muted-foreground"
+                    >
+                      {t("empty")}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  table.getRowModel().rows.map((row) => (
+                    <TableRow
+                      key={row.id}
+                      onClick={() => setSelectedId(row.original.id)}
+                      className="h-14 cursor-pointer"
+                    >
+                      {row.getVisibleCells().map((cell) => (
+                        <TableCell key={cell.id} className="px-4">
+                          {flexRender(
+                            cell.column.columnDef.cell,
+                            cell.getContext()
+                          )}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </TabsContent>
+
+        {/* TAB 3: OPERATOR APPROVALS QUEUE WITH FORECAST PREVIEW */}
+        {isOperator && (
+          <TabsContent value="approvals" className="mt-0 flex flex-col gap-4">
+            {pendingEvents.length === 0 ? (
+              <div className="rounded-xl border border-border bg-card py-10">
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <CheckCircleIcon className="size-6 text-status-ok" />
+                    </EmptyMedia>
+                    <EmptyTitle>{t("emptyPending")}</EmptyTitle>
+                    <EmptyDescription>{t("emptyPendingDesc")}</EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              </div>
+            ) : (
+              pendingEvents.map((evt) => {
+                const impact = dataSource.getEventImpact(scopedCtx, evt.id);
+                const title = resolveEventTitle(evt, tEvents);
+                const description = resolveEventDescription(evt, tEvents);
+
+                return (
+                  <article
+                    key={evt.id}
+                    className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-subtle text-muted-foreground">
+                          <CategoryIcon
+                            category={evt.category}
+                            className="size-4"
+                          />
+                        </span>
+                        <div className="flex flex-col gap-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-semibold text-muted-foreground">
+                              {tCommon(`banks.${evt.bankId ?? "global"}`)}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              ·
+                            </span>
+                            <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                              {format.dateTime(new Date(evt.startAt), {
+                                weekday: "short",
+                                day: "numeric",
+                                month: "short",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                timeZone: "UTC",
+                              })}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedId(evt.id)}
+                            className="text-left text-base font-semibold text-foreground hover:underline"
+                          >
+                            {title}
+                          </button>
+                          <p className="max-w-2xl text-[13px] text-muted-foreground">
+                            {description}
+                          </p>
+                        </div>
+                      </div>
+                      <StatusBadge status={evt.status} />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {evt.channels.map((ch) => (
+                        <ChannelPill key={ch} channel={ch} />
+                      ))}
+                      <span className="ml-1 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <ConfidenceMark confidence={evt.confidence} />
+                        {tCommon(`confidence.${evt.confidence}`)} ·{" "}
+                        {tCommon(`impact.${evt.expectedImpact}`)}
+                      </span>
+                    </div>
+
+                    {/* Inline before/after forecast preview */}
+                    {impact && (
+                      <div className="rounded-lg border border-border/80 bg-surface-subtle/50 p-4">
+                        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-medium text-foreground">
+                            {t("approvals.forecastPreview", {
+                              channel: tCommon(
+                                `channels.${impact.primaryChannel}`
+                              ),
+                              pct: evt.estimatedLiftPct,
+                            })}
+                          </span>
+                          <EventComparisonLegend />
+                        </div>
+                        <ForecastChart
+                          series={impact.series}
+                          granularity="hourly"
+                          compareWithoutEvent
+                          height={135}
+                        />
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
+                      <span className="font-mono text-xs text-muted-foreground">
+                        {t("approvals.submittedBy", { email: evt.createdBy })}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setRejectTarget(evt);
+                            setRejectComment("");
+                          }}
+                        >
+                          {t("approvals.reject")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          className="star-action bg-brand-primary text-white hover:bg-brand-dark"
+                          onClick={() => {
+                            approveEvent(evt.id);
+                            toast.success(tCommon("toasts.eventApproved"));
+                          }}
+                        >
+                          {t("approvals.approve")}
+                        </Button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })
+            )}
+          </TabsContent>
+        )}
       </Tabs>
-      <EventSheet event={selected} open={selected !== null} onOpenChange={(open) => {
-        if (!open) setSelectedId(null);
-      }} />
+
+      {/* Reject event dialog with required comment */}
+      <Dialog
+        open={rejectTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRejectTarget(null);
+            setRejectComment("");
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("approvals.rejectDialogTitle")}</DialogTitle>
+            <DialogDescription>
+              {rejectTarget
+                ? t("approvals.rejectDialogDesc", {
+                    title: resolveEventTitle(rejectTarget, tEvents),
+                  })
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2 py-2">
+            <Label htmlFor="reject-reason" className="text-xs font-medium">
+              {t("approvals.rejectCommentLabel")}
+            </Label>
+            <Textarea
+              id="reject-reason"
+              value={rejectComment}
+              onChange={(e) => setRejectComment(e.target.value)}
+              placeholder={t("approvals.rejectCommentPlaceholder")}
+              rows={3}
+              className="bg-card text-sm"
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setRejectTarget(null);
+                setRejectComment("");
+              }}
+            >
+              {t("approvals.cancel")}
+            </Button>
+            <Button
+              disabled={!rejectComment.trim()}
+              onClick={handleConfirmReject}
+              className="bg-foreground text-background hover:bg-foreground/90"
+            >
+              {t("approvals.rejectConfirm")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <NewEventSheet
+        open={newSheetOpen}
+        onOpenChange={setNewSheetOpen}
+        onCreated={(id) => setSelectedId(id)}
+      />
+
+      <EventSheet
+        event={selectedEvent}
+        open={selectedEvent !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedId(null);
+        }}
+      />
     </div>
   );
 }

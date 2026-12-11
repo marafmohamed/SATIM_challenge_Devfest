@@ -12,7 +12,12 @@ import {
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { dataSource, type EventItem } from "@/lib/data";
+import {
+  dataSource,
+  resolveEventDescription,
+  resolveEventTitle,
+  type EventItem,
+} from "@/lib/data";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { CategoryIcon } from "./icons";
@@ -67,11 +72,11 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
             <StatusBadge status={event.status} className="ml-auto" />
           </div>
           <SheetTitle className="mt-1 text-lg font-semibold tracking-tight text-foreground">
-            {tEvents(event.titleKey)}
+            {resolveEventTitle(event, tEvents)}
           </SheetTitle>
           <ExpandableText
             key={event.id}
-            text={tEvents(event.descriptionKey)}
+            text={resolveEventDescription(event, tEvents)}
             className="text-[13px] text-muted-foreground"
           />
         </SheetHeader>
@@ -196,9 +201,12 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
                     <p className="wrap-anywhere text-xs text-muted-foreground">
                       {item.actorEmail}
                     </p>
-                    {item.commentKey && (
+                    {(item.customComment || item.commentKey) && (
                       <ExpandableText
-                        text={tEvents(`history.${item.commentKey}`)}
+                        text={
+                          item.customComment ??
+                          tEvents(`history.${item.commentKey}`)
+                        }
                         className="mt-0.5 text-[13px] text-foreground"
                       />
                     )}

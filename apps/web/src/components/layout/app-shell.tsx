@@ -9,6 +9,7 @@ import {
   BuildingLibraryIcon,
   CalendarDaysIcon,
   ChartBarIcon,
+  ClipboardDocumentListIcon,
   Squares2X2Icon,
 } from "@heroicons/react/24/outline";
 import { Link, usePathname } from "@/i18n/navigation";
@@ -29,8 +30,8 @@ import { HorizonRibbon } from "@/components/layout/horizon-ribbon";
 import { cn } from "@/lib/utils";
 
 type NavItem = {
-  href: "/" | "/forecasts" | "/events" | "/alerts" | "/bank-space";
-  labelKey: "overview" | "forecasts" | "events" | "alerts" | "bankSpace";
+  href: "/" | "/forecasts" | "/events" | "/alerts" | "/audit" | "/bank-space";
+  labelKey: "overview" | "forecasts" | "events" | "alerts" | "audit" | "bankSpace";
   icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
   section: "operations" | "member";
 };
@@ -58,6 +59,12 @@ const NAV_ITEMS: NavItem[] = [
     href: "/alerts",
     labelKey: "alerts",
     icon: BellAlertIcon,
+    section: "operations",
+  },
+  {
+    href: "/audit",
+    labelKey: "audit",
+    icon: ClipboardDocumentListIcon,
     section: "operations",
   },
   {

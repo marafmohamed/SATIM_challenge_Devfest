@@ -162,6 +162,10 @@
     "toasts": {
       "alertAcknowledged": "Alert acknowledged",
       "eventApproved": "Event approved. Forecast updated.",
+      "eventRejected": "Event rejected",
+      "eventPublished": "Event published to calendar",
+      "eventSubmitted": "Event submitted for approval",
+      "thresholdSaved": "Threshold updated",
       "demoReset": "Demo reset to Day −7"
     },
     "chart": {
@@ -202,6 +206,10 @@
     "mawlidDesc": "Religious holiday eve and day lifting retail POS and ATM cash withdrawals.",
     "novemberFirst": "November 1st holiday",
     "novemberFirstDesc": "National holiday weekend driving travel, card, and ATM activity.",
+    "utilityBilling": "Utility billing cycle",
+    "utilityBillingDesc": "Recurring electricity, water, and telecom bill settlement period across online and mobile channels.",
+    "yennayer": "Yennayer (Amazigh New Year)",
+    "yennayerDesc": "National holiday driving retail POS, card, and ATM cash withdrawals across Algeria.",
     "history": {
       "created": "Created",
       "approved": "Approved",
@@ -212,7 +220,8 @@
       "forecastRecalculated": "Expected surge applied to Internet and Mobile horizons",
       "recurringCalendar": "Scheduled national recurring cycle",
       "ticketWindow": "Awaiting confirmation of match ticketing window",
-      "nationalCalendar": "Pre-loaded Algerian national calendar"
+      "nationalCalendar": "Pre-loaded Algerian national calendar",
+      "thresholdSeasonalReview": "Adjusted ahead of December seasonal load"
     }
   },
   "alertsData": {
@@ -350,21 +359,73 @@
     },
     "events": {
       "title": "Events",
-      "empty": "No events in this view.",
-      "emptyPending": "No events awaiting approval.",
+      "newEvent": "New event",
+      "empty": "No events match these filters.",
+      "emptyPending": "No pending approvals.",
+      "emptyPendingDesc": "Bank-declared events awaiting operator review appear here.",
+      "allCategories": "All categories",
+      "allStatuses": "All statuses",
       "table": {
         "event": "Event",
+        "category": "Category",
         "dates": "Dates",
-        "scope": "Bank scope",
+        "channels": "Channels",
+        "impact": "Impact & confidence",
+        "scope": "Scope",
         "status": "Status"
       },
-      "declareAction": "Declare event",
+      "declareAction": "New event",
       "tabs": {
+        "calendar": "Calendar",
+        "list": "List",
+        "approvals": "Approvals",
         "all": "All events",
         "pending": "Pending approval",
         "approved": "Approved"
       },
-      "tableNote": "Events calendar and approval workflow coming in the next UI iteration.",
+      "calendar": {
+        "today": "Today",
+        "legendConfirmed": "Confirmed",
+        "legendEstimated": "Estimated",
+        "legendProposed": "Proposed / pending",
+        "legendPeak": "Expected volume peak",
+        "legendLoad": "Higher expected load"
+      },
+      "approvals": {
+        "submittedBy": "Submitted by {email}",
+        "forecastPreview": "If approved, estimated effect on {channel} (+{pct}% est.)",
+        "reject": "Reject…",
+        "approve": "Approve event",
+        "rejectDialogTitle": "Reject bank event",
+        "rejectDialogDesc": "Add a reason for {title}. The submitting bank will see this comment in the audit trail.",
+        "rejectCommentLabel": "Rejection reason",
+        "rejectCommentPlaceholder": "e.g. Overlapping window needs confirmed hours from acquiring team.",
+        "rejectConfirm": "Confirm rejection",
+        "cancel": "Cancel"
+      },
+      "form": {
+        "title": "Declare event",
+        "subtitleOperator": "Operator events publish directly to the network calendar.",
+        "subtitleBank": "Global events enter the operator approval queue; private events stay visible only to your bank.",
+        "eventTitle": "Event title",
+        "eventTitlePlaceholder": "e.g. AADL Phase 3 installment window",
+        "category": "Category",
+        "startAt": "Start date & time",
+        "endAt": "End date & time",
+        "channels": "Affected channels",
+        "impact": "Expected impact",
+        "confidence": "Confidence",
+        "visibility": "Visibility",
+        "visibilityGlobal": "Network calendar",
+        "visibilityPrivate": "Bank private only",
+        "description": "Operational notes",
+        "descriptionPlaceholder": "Expected load pattern or payment window details.",
+        "submitOperator": "Publish event",
+        "submitBank": "Submit event",
+        "cancel": "Cancel",
+        "validationRequired": "Enter a title and select at least one channel."
+      },
+      "tableNote": "Events calendar and approval workflow.",
       "governanceNoteOperator": "Operator mode: review and approve or reject bank-declared events.",
       "governanceNoteAdmin": "Bank Admin mode: declare events for your bank tenant and track approval status.",
       "governanceNoteUser": "Bank User mode: read-only access to approved national events and your bank's calendar."
@@ -373,13 +434,68 @@
       "horizon": "{duration} horizon",
       "priorityLevel": "{level, select, high {High priority} medium {Medium priority} low {Low priority} other {}}",
       "title": "Expected volume peak alerts",
-      "empty": "No alerts in this workspace.",
+      "empty": "No alerts match these filters.",
+      "emptyActive": "No active expected volume peaks.",
+      "emptyActiveDesc": "All monitored channels remain within configured thresholds.",
+      "emptyAck": "No acknowledged alerts yet.",
       "active": "Active",
       "acknowledged": "Acknowledged",
+      "tabs": {
+        "active": "Active",
+        "acknowledged": "Acknowledged",
+        "thresholds": "Thresholds"
+      },
+      "filters": {
+        "allSeverities": "All priorities",
+        "allHorizons": "All horizons"
+      },
+      "bar": {
+        "forecast": "{volume} forecast",
+        "threshold": "{threshold} threshold",
+        "over": "+{pct}% above threshold",
+        "range": "80% range: {low} – {high}"
+      },
+      "ackedBy": "Acknowledged by {email} · {time}",
+      "thresholds": {
+        "channel": "Channel",
+        "volume": "24h volume threshold",
+        "surge": "Surge threshold",
+        "updated": "Last updated",
+        "action": "Action",
+        "edit": "Edit",
+        "save": "Save threshold",
+        "cancel": "Cancel",
+        "preview": "With these values, {count, plural, =0 {0 alerts} one {1 alert} other {# alerts}} would fire over the next 14 days."
+      },
       "sampleChannel": "Internet · Housing deadline",
       "sampleTitle": "Expected volume peak — +38% estimated surge",
       "sampleAction": "Suggested verification: freeze gateway deployments and verify 3DS/OTP capacity with acquiring bank.",
-      "listNote": "Full alerts and thresholds console coming in the next UI iteration."
+      "listNote": "Alerts and thresholds console."
+    },
+    "audit": {
+      "title": "Audit log",
+      "allActions": "All actions",
+      "allActors": "All actors",
+      "empty": "No audit entries match these filters.",
+      "columns": {
+        "when": "When",
+        "actor": "Actor",
+        "action": "Action",
+        "target": "Target",
+        "scope": "Scope"
+      },
+      "actions": {
+        "event_created": "Created event",
+        "event_approved": "Approved event",
+        "event_rejected": "Rejected event",
+        "alert_acknowledged": "Acknowledged alert",
+        "threshold_updated": "Updated threshold"
+      },
+      "detail": {
+        "before": "Before",
+        "after": "After",
+        "comment": "Note"
+      }
     },
     "bankSpace": {
       "title": "Member bank space",

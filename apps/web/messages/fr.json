@@ -162,6 +162,10 @@
     "toasts": {
       "alertAcknowledged": "Alerte acquittée",
       "eventApproved": "Événement approuvé. Prévision mise à jour.",
+      "eventRejected": "Événement rejeté",
+      "eventPublished": "Événement publié au calendrier",
+      "eventSubmitted": "Événement soumis pour validation",
+      "thresholdSaved": "Seuil enregistré",
       "demoReset": "Démo réinitialisée à J−7"
     },
     "chart": {
@@ -202,6 +206,10 @@
     "mawlidDesc": "Veille et jour férié entraînant un surcroît de transactions TPE et retraits GAB.",
     "novemberFirst": "Fête du 1er Novembre",
     "novemberFirstDesc": "Week-end de fête nationale augmentant les flux Cartes, déplacements et retraits GAB.",
+    "utilityBilling": "Cycle de facturation",
+    "utilityBillingDesc": "Période récurrente de règlement des factures d'énergie, d'eau et télécoms sur Internet et Mobile.",
+    "yennayer": "Yennayer (Nouvel An amazigh)",
+    "yennayerDesc": "Jour férié national stimulant les achats TPE, Cartes et retraits GAB.",
     "history": {
       "created": "Créé",
       "approved": "Approuvé",
@@ -212,7 +220,8 @@
       "forecastRecalculated": "Hausse estimée intégrée aux horizons Internet et Mobile",
       "recurringCalendar": "Cycle national récurrent programmé",
       "ticketWindow": "En attente de confirmation de la fenêtre billetterie",
-      "nationalCalendar": "Calendrier national algérien préchargé"
+      "nationalCalendar": "Calendrier national algérien préchargé",
+      "thresholdSeasonalReview": "Ajusté avant la charge saisonnière de décembre"
     }
   },
   "alertsData": {
@@ -349,22 +358,74 @@
       }
     },
     "events": {
-      "empty": "Aucun événement dans cette vue.",
-      "emptyPending": "Aucun événement en attente de validation.",
+      "empty": "Aucun événement ne correspond à ces filtres.",
+      "emptyPending": "Aucune validation en attente.",
+      "emptyPendingDesc": "Les événements déclarés par les banques apparaissent ici pour examen.",
       "title": "Événements",
+      "newEvent": "Nouvel événement",
+      "allCategories": "Toutes les catégories",
+      "allStatuses": "Tous les statuts",
       "table": {
         "event": "Événement",
+        "category": "Catégorie",
         "dates": "Dates",
+        "channels": "Canaux",
+        "impact": "Impact & confiance",
         "scope": "Périmètre",
         "status": "Statut"
       },
-      "declareAction": "Déclarer un événement",
+      "declareAction": "Nouvel événement",
       "tabs": {
+        "calendar": "Calendrier",
+        "list": "Liste",
+        "approvals": "Validations",
         "all": "Tous",
         "pending": "En attente",
         "approved": "Approuvés"
       },
-      "tableNote": "Calendrier complet et file de validation prévus à la prochaine itération UI.",
+      "calendar": {
+        "today": "Aujourd'hui",
+        "legendConfirmed": "Confirmé",
+        "legendEstimated": "Estimé",
+        "legendProposed": "Proposé / en attente",
+        "legendPeak": "Pic de volume attendu",
+        "legendLoad": "Charge prévue élevée"
+      },
+      "approvals": {
+        "submittedBy": "Soumis par {email}",
+        "forecastPreview": "Si approuvé, impact estimé sur {channel} (+{pct} % est.)",
+        "reject": "Rejeter…",
+        "approve": "Approuver l'événement",
+        "rejectDialogTitle": "Rejeter l'événement bancaire",
+        "rejectDialogDesc": "Indiquez un motif pour {title}. La banque déclarante verra ce commentaire dans l'historique.",
+        "rejectCommentLabel": "Motif du rejet",
+        "rejectCommentPlaceholder": "Ex. : créneau chevauchant nécessitant confirmation horaire.",
+        "rejectConfirm": "Confirmer le rejet",
+        "cancel": "Annuler"
+      },
+      "form": {
+        "title": "Déclarer un événement",
+        "subtitleOperator": "Les événements Opérateur sont publiés directement au calendrier réseau.",
+        "subtitleBank": "Les événements réseau passent par la validation Opérateur ; les privés restent visibles uniquement par votre banque.",
+        "eventTitle": "Titre de l'événement",
+        "eventTitlePlaceholder": "Ex. : Tranche AADL phase 3",
+        "category": "Catégorie",
+        "startAt": "Début (date et heure)",
+        "endAt": "Fin (date et heure)",
+        "channels": "Canaux concernés",
+        "impact": "Impact attendu",
+        "confidence": "Confiance",
+        "visibility": "Visibilité",
+        "visibilityGlobal": "Calendrier réseau",
+        "visibilityPrivate": "Privé banque uniquement",
+        "description": "Notes opérationnelles",
+        "descriptionPlaceholder": "Détails de la fenêtre ou du profil de charge attendu.",
+        "submitOperator": "Publier l'événement",
+        "submitBank": "Soumettre l'événement",
+        "cancel": "Annuler",
+        "validationRequired": "Saisissez un titre et sélectionnez au moins un canal."
+      },
+      "tableNote": "Calendrier des événements et gouvernance.",
       "governanceNoteOperator": "Mode Opérateur : validez ou rejetez les événements déclarés par les banques.",
       "governanceNoteAdmin": "Mode Admin Banque : déclarez des événements pour votre banque et suivez leur validation.",
       "governanceNoteUser": "Mode Utilisateur Banque : consultation en lecture seule du calendrier national et de votre banque."
@@ -372,14 +433,69 @@
     "alerts": {
       "horizon": "Horizon {duration}",
       "priorityLevel": "{level, select, high {Priorité élevée} medium {Priorité moyenne} low {Priorité faible} other {}}",
-      "empty": "Aucune alerte dans cet espace.",
+      "empty": "Aucune alerte ne correspond à ces filtres.",
+      "emptyActive": "Aucun pic de volume attendu actif.",
+      "emptyActiveDesc": "Tous les canaux surveillés restent sous les seuils configurés.",
+      "emptyAck": "Aucune alerte acquittée pour le moment.",
       "active": "Active",
       "acknowledged": "Acquittée",
       "title": "Alertes de pic de volume attendu",
+      "tabs": {
+        "active": "Actives",
+        "acknowledged": "Acquittées",
+        "thresholds": "Seuils"
+      },
+      "filters": {
+        "allSeverities": "Toutes les priorités",
+        "allHorizons": "Tous les horizons"
+      },
+      "bar": {
+        "forecast": "{volume} prévu",
+        "threshold": "seuil {threshold}",
+        "over": "+{pct} % au-dessus du seuil",
+        "range": "Intervalle 80 % : {low} – {high}"
+      },
+      "ackedBy": "Acquittée par {email} · {time}",
+      "thresholds": {
+        "channel": "Canal",
+        "volume": "Seuil volume 24h",
+        "surge": "Seuil de hausse",
+        "updated": "Dernière modification",
+        "action": "Action",
+        "edit": "Modifier",
+        "save": "Enregistrer",
+        "cancel": "Annuler",
+        "preview": "Avec ces valeurs, {count, plural, =0 {0 alerte} one {1 alerte} other {# alertes}} se déclencheraient sur les 14 prochains jours."
+      },
       "sampleChannel": "Internet · Échéance logement",
       "sampleTitle": "Pic de volume attendu — hausse estimée de +38 %",
       "sampleAction": "Vérification suggérée : geler les déploiements passerelle et vérifier la capacité 3DS/OTP avec la banque acquéreuse.",
-      "listNote": "Console complète d'alertes et de seuils prévue à la prochaine itération UI."
+      "listNote": "Console d'alertes et de seuils."
+    },
+    "audit": {
+      "title": "Journal d'audit",
+      "allActions": "Toutes les actions",
+      "allActors": "Tous les acteurs",
+      "empty": "Aucune entrée d'audit ne correspond à ces filtres.",
+      "columns": {
+        "when": "Date",
+        "actor": "Acteur",
+        "action": "Action",
+        "target": "Cible",
+        "scope": "Périmètre"
+      },
+      "actions": {
+        "event_created": "Événement créé",
+        "event_approved": "Événement approuvé",
+        "event_rejected": "Événement rejeté",
+        "alert_acknowledged": "Alerte acquittée",
+        "threshold_updated": "Seuil modifié"
+      },
+      "detail": {
+        "before": "Avant",
+        "after": "Après",
+        "comment": "Note"
+      }
     },
     "bankSpace": {
       "title": "Espace banque membre",

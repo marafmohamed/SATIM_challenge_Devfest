@@ -3,7 +3,7 @@
 import { ArrowRightIcon } from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
-import type { EventItem } from "@/lib/data";
+import { resolveEventTitle, type EventItem } from "@/lib/data";
 import { CategoryIcon } from "./icons";
 import { StatusBadge } from "./status-badges";
 
@@ -24,7 +24,9 @@ export function EventRow({ event, onSelect }: { event: EventItem; onSelect: () =
         <CategoryIcon category={event.category} aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-semibold">{tEvents(event.titleKey)}</span>
+        <span className="block font-semibold">
+          {resolveEventTitle(event, tEvents)}
+        </span>
         <span className="block text-xs font-normal tabular-nums text-muted-foreground">
           <time dateTime={event.startAt}>
             {format.dateTime(new Date(event.startAt), {

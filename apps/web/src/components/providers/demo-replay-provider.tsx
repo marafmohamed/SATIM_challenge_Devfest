@@ -5,9 +5,31 @@ import { useDemoSession } from "@/components/providers/demo-session-provider";
 import {
   DEMO_STEPS,
   dataSource,
+  getDemoStepMeta,
+  type AuditLogEntry,
+  type ChannelId,
   type DataQueryContext,
   type DemoStepId,
+  type EventCategory,
+  type EventConfidence,
+  type EventImpact,
+  type EventItem,
+  type EventVisibility,
+  type RejectedEventRecord,
+  type ThresholdOverride,
 } from "@/lib/data";
+
+export interface CreateEventInput {
+  title: string;
+  description: string;
+  category: EventCategory;
+  startAt: string;
+  endAt: string;
+  channels: ChannelId[];
+  expectedImpact: EventImpact;
+  confidence: EventConfidence;
+  visibility: EventVisibility;
+}
 
 interface DemoReplayContextValue {
   demoStep: DemoStepId;
@@ -17,7 +39,14 @@ interface DemoReplayContextValue {
   approvedEventIds: string[];
   acknowledgedAlertIds: string[];
   approveEvent: (eventId: string) => void;
+  rejectEvent: (eventId: string, comment: string) => void;
+  createEvent: (input: CreateEventInput) => EventItem;
   acknowledgeAlert: (alertId: string) => void;
+  updateThreshold: (
+    channel: ChannelId,
+    absoluteVolume: number,
+    surgePct: number
+  ) => void;
   resetDemo: () => void;
   queryContext: DataQueryContext;
   pendingApprovalsCount: number;
@@ -29,12 +58,16 @@ const DemoReplayContext = React.createContext<DemoReplayContextValue | null>(
   null
 );
 
-const STORAGE_KEY = "satim_demo_replay_v1";
+const STORAGE_KEY = "satim_demo_replay_v2";
 
 interface PersistedReplay {
   demoStep: DemoStepId;
   approvedEventIds: string[];
+  rejectedEvents: Record<string, RejectedEventRecord>;
+  createdEvents: EventItem[];
   acknowledgedAlertIds: string[];
+  thresholdOverrides: Partial<Record<ChannelId, ThresholdOverride>>;
+  customAuditLogs: AuditLogEntry[];
 }
 
 export function DemoReplayProvider({
@@ -43,12 +76,21 @@ export function DemoReplayProvider({
   children: React.ReactNode;
 }) {
   const { account } = useDemoSession();
-  // Default to Day -1 so the first impression immediately highlights an active peak + alert + pending approval
   const [demoStep, setDemoStepState] = React.useState<DemoStepId>("day_m1");
   const [approvedEventIds, setApprovedEventIds] = React.useState<string[]>([]);
+  const [rejectedEvents, setRejectedEvents] = React.useState<
+    Record<string, RejectedEventRecord>
+  >({});
+  const [createdEvents, setCreatedEvents] = React.useState<EventItem[]>([]);
   const [acknowledgedAlertIds, setAcknowledgedAlertIds] = React.useState<
     string[]
   >([]);
+  const [thresholdOverrides, setThresholdOverrides] = React.useState<
+    Partial<Record<ChannelId, ThresholdOverride>>
+  >({});
+  const [customAuditLogs, setCustomAuditLogs] = React.useState<AuditLogEntry[]>(
+    []
+  );
   const [hydrated, setHydrated] = React.useState(false);
 
   React.useEffect(() => {
@@ -65,8 +107,23 @@ export function DemoReplayProvider({
         if (Array.isArray(parsed.approvedEventIds)) {
           setApprovedEventIds(parsed.approvedEventIds);
         }
+        if (parsed.rejectedEvents && typeof parsed.rejectedEvents === "object") {
+          setRejectedEvents(parsed.rejectedEvents);
+        }
+        if (Array.isArray(parsed.createdEvents)) {
+          setCreatedEvents(parsed.createdEvents);
+        }
         if (Array.isArray(parsed.acknowledgedAlertIds)) {
           setAcknowledgedAlertIds(parsed.acknowledgedAlertIds);
+        }
+        if (
+          parsed.thresholdOverrides &&
+          typeof parsed.thresholdOverrides === "object"
+        ) {
+          setThresholdOverrides(parsed.thresholdOverrides);
+        }
+        if (Array.isArray(parsed.customAuditLogs)) {
+          setCustomAuditLogs(parsed.customAuditLogs);
         }
       }
     } catch {
@@ -82,13 +139,26 @@ export function DemoReplayProvider({
       const payload: PersistedReplay = {
         demoStep,
         approvedEventIds,
+        rejectedEvents,
+        createdEvents,
         acknowledgedAlertIds,
+        thresholdOverrides,
+        customAuditLogs,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage errors
     }
-  }, [demoStep, approvedEventIds, acknowledgedAlertIds, hydrated]);
+  }, [
+    demoStep,
+    approvedEventIds,
+    rejectedEvents,
+    createdEvents,
+    acknowledgedAlertIds,
+    thresholdOverrides,
+    customAuditLogs,
+    hydrated,
+  ]);
 
   const setDemoStep = React.useCallback((step: DemoStepId) => {
     setDemoStepState(step);
@@ -108,33 +178,255 @@ export function DemoReplayProvider({
     });
   }, []);
 
-  const approveEvent = React.useCallback((eventId: string) => {
-    setApprovedEventIds((prev) =>
-      prev.includes(eventId) ? prev : [...prev, eventId]
-    );
-  }, []);
-
-  const acknowledgeAlert = React.useCallback((alertId: string) => {
-    setAcknowledgedAlertIds((prev) =>
-      prev.includes(alertId) ? prev : [...prev, alertId]
-    );
-  }, []);
-
-  const resetDemo = React.useCallback(() => {
-    setDemoStepState("day_m7");
-    setApprovedEventIds([]);
-    setAcknowledgedAlertIds([]);
-  }, []);
-
   const queryContext = React.useMemo<DataQueryContext>(
     () => ({
       demoStep,
       approvedEventIds,
+      rejectedEvents,
+      createdEvents,
       acknowledgedAlertIds,
-      bankId: account.bankId ?? "all",
+      thresholdOverrides,
+      customAuditLogs,
+      bankId: (account.bankId as "bank_a" | "bank_b" | null) ?? "all",
     }),
-    [demoStep, approvedEventIds, acknowledgedAlertIds, account.bankId]
+    [
+      demoStep,
+      approvedEventIds,
+      rejectedEvents,
+      createdEvents,
+      acknowledgedAlertIds,
+      thresholdOverrides,
+      customAuditLogs,
+      account.bankId,
+    ]
   );
+
+  const approveEvent = React.useCallback(
+    (eventId: string) => {
+      const currentEvents = dataSource.getEvents({
+        ...queryContext,
+        bankId: "all",
+        channel: "all",
+      });
+      const target = currentEvents.find((e) => e.id === eventId);
+
+      setApprovedEventIds((prev) =>
+        prev.includes(eventId) ? prev : [...prev, eventId]
+      );
+      setRejectedEvents((prev) => {
+        if (!prev[eventId]) return prev;
+        const copy = { ...prev };
+        delete copy[eventId];
+        return copy;
+      });
+      setCustomAuditLogs((prev) => [
+        {
+          id: `aud-app-${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          actorEmail: account.email,
+          actorRole: account.role,
+          action: "event_approved",
+          targetLabel: target?.customTitle ?? target?.titleKey ?? eventId,
+          targetKey: target?.customTitle ? undefined : target?.titleKey,
+          bankId: target?.bankId ?? null,
+          beforeValue: "pending_approval",
+          afterValue: "approved",
+          commentKey: "aadlApproved",
+        },
+        ...prev,
+      ]);
+    },
+    [queryContext, account.email, account.role]
+  );
+
+  const rejectEvent = React.useCallback(
+    (eventId: string, comment: string) => {
+      const currentEvents = dataSource.getEvents({
+        ...queryContext,
+        bankId: "all",
+        channel: "all",
+      });
+      const target = currentEvents.find((e) => e.id === eventId);
+      const nowIso = new Date().toISOString();
+
+      setRejectedEvents((prev) => ({
+        ...prev,
+        [eventId]: {
+          comment,
+          actorEmail: account.email,
+          timestamp: nowIso,
+        },
+      }));
+      setApprovedEventIds((prev) => prev.filter((id) => id !== eventId));
+      setCustomAuditLogs((prev) => [
+        {
+          id: `aud-rej-${Date.now()}`,
+          timestamp: nowIso,
+          actorEmail: account.email,
+          actorRole: account.role,
+          action: "event_rejected",
+          targetLabel: target?.customTitle ?? target?.titleKey ?? eventId,
+          targetKey: target?.customTitle ? undefined : target?.titleKey,
+          bankId: target?.bankId ?? null,
+          beforeValue: "pending_approval",
+          afterValue: "rejected",
+          comment,
+        },
+        ...prev,
+      ]);
+    },
+    [queryContext, account.email, account.role]
+  );
+
+  const createEvent = React.useCallback(
+    (input: CreateEventInput): EventItem => {
+      const isOperator = account.role === "OPERATOR";
+      const nowIso = new Date().toISOString();
+      const liftMap: Record<EventImpact, { est: number; low: number; high: number }> = {
+        high: { est: 32, low: 24, high: 41 },
+        medium: { est: 18, low: 12, high: 24 },
+        low: { est: 9, low: 5, high: 13 },
+      };
+      const lift = liftMap[input.expectedImpact];
+      const status = isOperator
+        ? "approved"
+        : input.visibility === "org_private"
+          ? "org_private"
+          : "pending_approval";
+
+      const created: EventItem = {
+        id: `evt-custom-${Date.now()}`,
+        titleKey: "",
+        descriptionKey: "",
+        customTitle: input.title.trim(),
+        customDescription: input.description.trim(),
+        category: input.category,
+        startAt: input.startAt,
+        endAt: input.endAt,
+        channels: input.channels,
+        expectedImpact: input.expectedImpact,
+        confidence: input.confidence,
+        visibility: input.visibility,
+        status,
+        bankId: isOperator
+          ? null
+          : ((account.bankId as "bank_a" | "bank_b") ?? "bank_a"),
+        createdBy: account.email,
+        estimatedLiftPct: lift.est,
+        liftRangeLowPct: lift.low,
+        liftRangeHighPct: lift.high,
+        linkedToPeak: input.expectedImpact === "high" && status === "approved",
+        history: [
+          {
+            id: `h-c-${Date.now()}`,
+            action: "created",
+            actorEmail: account.email,
+            timestamp: nowIso,
+            customComment: input.description.trim() || undefined,
+          },
+        ],
+      };
+
+      setCreatedEvents((prev) => [created, ...prev]);
+      setCustomAuditLogs((prev) => [
+        {
+          id: `aud-cr-${Date.now()}`,
+          timestamp: nowIso,
+          actorEmail: account.email,
+          actorRole: account.role,
+          action: "event_created",
+          targetLabel: created.customTitle ?? created.id,
+          bankId: created.bankId,
+          beforeValue: "—",
+          afterValue: status,
+          comment: created.customDescription || undefined,
+        },
+        ...prev,
+      ]);
+
+      return created;
+    },
+    [account.bankId, account.email, account.role]
+  );
+
+  const acknowledgeAlert = React.useCallback(
+    (alertId: string) => {
+      const currentAlerts = dataSource.getAlerts({
+        ...queryContext,
+        bankId: "all",
+        channel: "all",
+      });
+      const target = currentAlerts.find((a) => a.id === alertId);
+
+      setAcknowledgedAlertIds((prev) =>
+        prev.includes(alertId) ? prev : [...prev, alertId]
+      );
+      setCustomAuditLogs((prev) => [
+        {
+          id: `aud-ack-${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          actorEmail: account.email,
+          actorRole: account.role,
+          action: "alert_acknowledged",
+          targetLabel: target ? target.eventTitleKey : alertId,
+          targetKey: target?.eventTitleKey,
+          targetChannel: target?.channel,
+          bankId: target?.bankId ?? null,
+          beforeValue: "active",
+          afterValue: "acknowledged",
+        },
+        ...prev,
+      ]);
+    },
+    [queryContext, account.email, account.role]
+  );
+
+  const updateThreshold = React.useCallback(
+    (channel: ChannelId, absoluteVolume: number, surgePct: number) => {
+      const current = dataSource
+        .getThresholds(queryContext)
+        .find((t) => t.channel === channel);
+      const nowIso = new Date().toISOString();
+
+      setThresholdOverrides((prev) => ({
+        ...prev,
+        [channel]: {
+          absoluteVolume,
+          surgePct,
+          updatedBy: account.email,
+          updatedAt: nowIso,
+        },
+      }));
+      setCustomAuditLogs((prev) => [
+        {
+          id: `aud-thr-${Date.now()}`,
+          timestamp: nowIso,
+          actorEmail: account.email,
+          actorRole: account.role,
+          action: "threshold_updated",
+          targetLabel: channel,
+          targetChannel: channel,
+          bankId: null,
+          beforeValue: current
+            ? `${current.absoluteVolume.toLocaleString("en-US")} / +${current.surgePct}%`
+            : undefined,
+          afterValue: `${absoluteVolume.toLocaleString("en-US")} / +${surgePct}%`,
+        },
+        ...prev,
+      ]);
+    },
+    [queryContext, account.email, account.role]
+  );
+
+  const resetDemo = React.useCallback(() => {
+    setDemoStepState("day_m7");
+    setApprovedEventIds([]);
+    setRejectedEvents({});
+    setCreatedEvents([]);
+    setAcknowledgedAlertIds([]);
+    setThresholdOverrides({});
+    setCustomAuditLogs([]);
+  }, []);
 
   const liveCounts = React.useMemo(() => {
     const events = dataSource.getEvents(queryContext);
@@ -158,7 +450,10 @@ export function DemoReplayProvider({
       approvedEventIds,
       acknowledgedAlertIds,
       approveEvent,
+      rejectEvent,
+      createEvent,
       acknowledgeAlert,
+      updateThreshold,
       resetDemo,
       queryContext,
       ...liveCounts,
@@ -171,12 +466,18 @@ export function DemoReplayProvider({
       approvedEventIds,
       acknowledgedAlertIds,
       approveEvent,
+      rejectEvent,
+      createEvent,
       acknowledgeAlert,
+      updateThreshold,
       resetDemo,
       queryContext,
       liveCounts,
     ]
   );
+
+  // Keep unused import clean if needed
+  void getDemoStepMeta;
 
   return (
     <DemoReplayContext.Provider value={value}>

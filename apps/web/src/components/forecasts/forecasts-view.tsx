@@ -24,6 +24,7 @@ import { usePathname, useRouter } from "@/i18n/navigation";
 import {
   dataSource,
   getDemoStepMeta,
+  resolveEventTitle,
   type BankFilter,
   type ChannelFilter,
   type EventCategory,
@@ -1082,7 +1083,7 @@ export function ForecastsView() {
                           />
                           <div className="min-w-0">
                             <p className="truncate text-sm font-medium text-foreground">
-                              {tEvents(evt.titleKey)}
+                              {resolveEventTitle(evt, tEvents)}
                             </p>
                             <p className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
                               {format.dateTime(new Date(evt.startAt), {
@@ -1124,7 +1125,7 @@ export function ForecastsView() {
                   <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2.5">
                       <h2 className="text-lg font-semibold tracking-tight text-foreground">
-                        {tEvents(activeImpact.event.titleKey)}
+                        {resolveEventTitle(activeImpact.event, tEvents)}
                       </h2>
                       <StatusBadge status={activeImpact.event.status} />
                     </div>

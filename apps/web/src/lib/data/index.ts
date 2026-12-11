@@ -1,5 +1,5 @@
 import { mockDataSource } from "./mock-generator";
-import type { ConsoleDataSource } from "./types";
+import type { ConsoleDataSource, EventItem } from "./types";
 
 /**
  * Decoupled data source switch.
@@ -7,6 +7,20 @@ import type { ConsoleDataSource } from "./types";
  * Later, swap in `apiDataSource` when NEXT_PUBLIC_DATA_SOURCE=api without changing page components.
  */
 export const dataSource: ConsoleDataSource = mockDataSource;
+
+export function resolveEventTitle(
+  event: EventItem,
+  tEvents: (key: string) => string
+): string {
+  return event.customTitle ?? tEvents(event.titleKey);
+}
+
+export function resolveEventDescription(
+  event: EventItem,
+  tEvents: (key: string) => string
+): string {
+  return event.customDescription ?? tEvents(event.descriptionKey);
+}
 
 export * from "./types";
 export { DEMO_STEPS, getDemoStepMeta } from "./mock-generator";

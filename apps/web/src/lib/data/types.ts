@@ -43,12 +43,15 @@ export interface EventHistoryEntry {
   actorEmail: string;
   timestamp: string;
   commentKey?: string;
+  customComment?: string;
 }
 
 export interface EventItem {
   id: string;
   titleKey: string;
   descriptionKey: string;
+  customTitle?: string;
+  customDescription?: string;
   category: EventCategory;
   startAt: string;
   endAt: string;
@@ -186,10 +189,58 @@ export interface AlertItem {
   acknowledgedAt?: string;
 }
 
+export interface ChannelThreshold {
+  channel: ChannelId;
+  absoluteVolume: number;
+  surgePct: number;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export type AuditActionType =
+  | "event_created"
+  | "event_approved"
+  | "event_rejected"
+  | "alert_acknowledged"
+  | "threshold_updated";
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  actorEmail: string;
+  actorRole: "OPERATOR" | "BANK_ADMIN" | "BANK_USER" | "SYSTEM";
+  action: AuditActionType;
+  targetLabel: string;
+  targetKey?: string;
+  targetChannel?: ChannelId;
+  bankId: "bank_a" | "bank_b" | null;
+  comment?: string;
+  commentKey?: string;
+  beforeValue?: string;
+  afterValue?: string;
+}
+
+export interface ThresholdOverride {
+  absoluteVolume: number;
+  surgePct: number;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface RejectedEventRecord {
+  comment: string;
+  actorEmail: string;
+  timestamp: string;
+}
+
 export interface DataQueryContext {
   demoStep: DemoStepId;
   approvedEventIds: string[];
+  rejectedEvents?: Record<string, RejectedEventRecord>;
+  createdEvents?: EventItem[];
   acknowledgedAlertIds: string[];
+  thresholdOverrides?: Partial<Record<ChannelId, ThresholdOverride>>;
+  customAuditLogs?: AuditLogEntry[];
   bankId?: BankFilter;
   channel?: ChannelFilter;
 }
@@ -212,4 +263,12 @@ export interface ConsoleDataSource {
     eventId: string
   ): EventImpactDetail | null;
   getAlerts(ctx: DataQueryContext): AlertItem[];
+  getThresholds(ctx: DataQueryContext): ChannelThreshold[];
+  estimateAlertsForThreshold(
+    ctx: DataQueryContext,
+    channel: ChannelId,
+    absoluteVolume: number,
+    surgePct: number
+  ): number;
+  getAuditLogs(ctx: DataQueryContext): AuditLogEntry[];
 }

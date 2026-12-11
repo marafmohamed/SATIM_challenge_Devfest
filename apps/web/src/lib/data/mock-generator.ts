@@ -1,9 +1,11 @@
 import type {
   AlertItem,
+  AuditLogEntry,
   BankFilter,
   ChannelFilter,
   ChannelId,
   ChannelShare,
+  ChannelThreshold,
   ConsoleDataSource,
   DailyTimelinePoint,
   DataQueryContext,
@@ -84,7 +86,39 @@ function noise(seed: number): number {
   return (x - Math.floor(x)) * 2 - 1;
 }
 
+const DEFAULT_THRESHOLDS: Record<
+  ChannelId,
+  { absoluteVolume: number; surgePct: number; updatedAt: string }
+> = {
+  cards: {
+    absoluteVolume: 2_350_000,
+    surgePct: 25,
+    updatedAt: "2026-12-09T09:15:00Z",
+  },
+  internet: {
+    absoluteVolume: 1_850_000,
+    surgePct: 25,
+    updatedAt: "2026-12-10T09:02:00Z",
+  },
+  mobile: {
+    absoluteVolume: 1_250_000,
+    surgePct: 30,
+    updatedAt: "2026-12-10T09:05:00Z",
+  },
+  pos: {
+    absoluteVolume: 1_100_000,
+    surgePct: 28,
+    updatedAt: "2026-12-08T14:20:00Z",
+  },
+  atm: {
+    absoluteVolume: 780_000,
+    surgePct: 22,
+    updatedAt: "2026-12-08T14:22:00Z",
+  },
+};
+
 function isAadlApproved(ctx: DataQueryContext): boolean {
+  if (ctx.rejectedEvents?.["evt-aadl-dec17"]) return false;
   const stepOrder = getDemoStepMeta(ctx.demoStep).order;
   return stepOrder >= 2 || ctx.approvedEventIds.includes("evt-aadl-dec17");
 }
@@ -303,12 +337,118 @@ function buildEvents(ctx: DataQueryContext): EventItem[] {
         },
       ],
     },
+    {
+      id: "evt-dec-bills",
+      titleKey: "utilityBilling",
+      descriptionKey: "utilityBillingDesc",
+      category: "other",
+      startAt: "2026-12-14T08:00:00Z",
+      endAt: "2026-12-15T18:00:00Z",
+      channels: ["internet", "mobile"],
+      expectedImpact: "low",
+      confidence: "estimated",
+      visibility: "global",
+      status: "approved",
+      bankId: null,
+      createdBy: "operator@satim.demo",
+      estimatedLiftPct: 11,
+      liftRangeLowPct: 7,
+      liftRangeHighPct: 15,
+      linkedToPeak: false,
+      history: [
+        {
+          id: "h-ub1",
+          action: "created",
+          actorEmail: "operator@satim.demo",
+          timestamp: "2026-12-01T09:00:00Z",
+          commentKey: "recurringCalendar",
+        },
+      ],
+    },
+    {
+      id: "evt-yennayer",
+      titleKey: "yennayer",
+      descriptionKey: "yennayerDesc",
+      category: "national_holiday",
+      startAt: "2027-01-12T08:00:00Z",
+      endAt: "2027-01-12T22:00:00Z",
+      channels: ["cards", "pos", "atm"],
+      expectedImpact: "medium",
+      confidence: "confirmed",
+      visibility: "global",
+      status: "approved",
+      bankId: null,
+      createdBy: "operator@satim.demo",
+      estimatedLiftPct: 18,
+      liftRangeLowPct: 12,
+      liftRangeHighPct: 24,
+      linkedToPeak: false,
+      history: [
+        {
+          id: "h-yn1",
+          action: "created",
+          actorEmail: "operator@satim.demo",
+          timestamp: "2026-11-15T09:00:00Z",
+          commentKey: "nationalCalendar",
+        },
+      ],
+    },
   ];
+
+  // Merge user-declared events + live approvals/rejections
+  const combined = [...(ctx.createdEvents ?? []), ...events].map((evt) => {
+    const rejected = ctx.rejectedEvents?.[evt.id];
+    if (rejected) {
+      return {
+        ...evt,
+        status: "rejected" as const,
+        linkedToPeak: false,
+        history: [
+          ...evt.history,
+          {
+            id: `rej-${evt.id}`,
+            action: "rejected" as const,
+            actorEmail: rejected.actorEmail,
+            timestamp: rejected.timestamp,
+            customComment: rejected.comment,
+          },
+        ],
+      };
+    }
+    if (
+      ctx.approvedEventIds.includes(evt.id) &&
+      evt.status === "pending_approval"
+    ) {
+      return {
+        ...evt,
+        status: "approved" as const,
+        confidence: "confirmed" as const,
+        history: [
+          ...evt.history,
+          {
+            id: `app-${evt.id}`,
+            action: "approved" as const,
+            actorEmail: "operator@satim.demo",
+            timestamp: getDemoStepMeta(ctx.demoStep).nowIso,
+            commentKey: "aadlApproved",
+          },
+          {
+            id: `fcu-${evt.id}`,
+            action: "forecast_updated" as const,
+            actorEmail: "system@satim.demo",
+            timestamp: getDemoStepMeta(ctx.demoStep).nowIso,
+            commentKey: "forecastRecalculated",
+          },
+        ],
+      };
+    }
+    return evt;
+  });
 
   const bank = ctx.bankId ?? "all";
   const channel = ctx.channel ?? "all";
 
-  return events.filter((evt) => {
+  return combined.filter((evt) => {
     if (bank !== "all" && evt.bankId !== null && evt.bankId !== bank) {
       return false;
     }
@@ -659,62 +799,73 @@ function buildAlerts(ctx: DataQueryContext): AlertItem[] {
 
   const bankScale = BANK_WEIGHTS[bank];
 
+  const internetThrBase =
+    ctx.thresholdOverrides?.internet?.absoluteVolume ??
+    DEFAULT_THRESHOLDS.internet.absoluteVolume;
+  const mobileThrBase =
+    ctx.thresholdOverrides?.mobile?.absoluteVolume ??
+    DEFAULT_THRESHOLDS.mobile.absoluteVolume;
+
   if (aadlOn && stepOrder >= 2) {
     const id = "alert-aadl-internet";
     const acked = ctx.acknowledgedAlertIds.includes(id);
     const vol = Math.round(2_240_000 * bankScale);
-    const thr = Math.round(1_850_000 * bankScale);
-    alerts.push({
-      id,
-      type: "expected_volume_peak",
-      severity: stepOrder >= 3 ? "high" : "medium",
-      horizon: stepOrder >= 3 ? "24h" : "7d",
-      channel: "internet",
-      bankId: "bank_a",
-      eventId: "evt-aadl-dec17",
-      eventTitleKey: "aadlDec17",
-      peakAt: "2026-12-17T14:00:00Z",
-      forecastVolume: vol,
-      thresholdValue: thr,
-      surgePct: 38,
-      lowerBound: Math.round(vol * 0.9),
-      upperBound: Math.round(vol * 1.11),
-      reasonKey: "aadlInternetReason",
-      suggestedActionKey: "aadlInternetAction",
-      status: acked ? "acknowledged" : "active",
-      acknowledgedBy: acked ? "operator@satim.demo" : undefined,
-      acknowledgedAt: acked ? getDemoStepMeta(ctx.demoStep).nowIso : undefined,
-    });
+    const thr = Math.round(internetThrBase * bankScale);
+    if (vol >= thr || 38 >= (ctx.thresholdOverrides?.internet?.surgePct ?? DEFAULT_THRESHOLDS.internet.surgePct)) {
+      alerts.push({
+        id,
+        type: "expected_volume_peak",
+        severity: stepOrder >= 3 ? "high" : "medium",
+        horizon: stepOrder >= 3 ? "24h" : "7d",
+        channel: "internet",
+        bankId: "bank_a",
+        eventId: "evt-aadl-dec17",
+        eventTitleKey: "aadlDec17",
+        peakAt: "2026-12-17T14:00:00Z",
+        forecastVolume: vol,
+        thresholdValue: thr,
+        surgePct: 38,
+        lowerBound: Math.round(vol * 0.9),
+        upperBound: Math.round(vol * 1.11),
+        reasonKey: "aadlInternetReason",
+        suggestedActionKey: "aadlInternetAction",
+        status: acked ? "acknowledged" : "active",
+        acknowledgedBy: acked ? "operator@satim.demo" : undefined,
+        acknowledgedAt: acked ? getDemoStepMeta(ctx.demoStep).nowIso : undefined,
+      });
+    }
   }
 
   // Secondary medium-priority alert for Payday mobile load
   const paydayId = "alert-payday-mobile";
   const paydayAcked = ctx.acknowledgedAlertIds.includes(paydayId);
   const mobileVol = Math.round(1_420_000 * bankScale);
-  const mobileThr = Math.round(1_250_000 * bankScale);
-  alerts.push({
-    id: paydayId,
-    type: "expected_volume_peak",
-    severity: "medium",
-    horizon: "7d",
-    channel: "mobile",
-    bankId: null,
-    eventId: "evt-payday-dec20",
-    eventTitleKey: "paydayDec",
-    peakAt: "2026-12-20T11:00:00Z",
-    forecastVolume: mobileVol,
-    thresholdValue: mobileThr,
-    surgePct: 21,
-    lowerBound: Math.round(mobileVol * 0.92),
-    upperBound: Math.round(mobileVol * 1.09),
-    reasonKey: "paydayMobileReason",
-    suggestedActionKey: "paydayMobileAction",
-    status: paydayAcked ? "acknowledged" : "active",
-    acknowledgedBy: paydayAcked ? "operator@satim.demo" : undefined,
-    acknowledgedAt: paydayAcked
-      ? getDemoStepMeta(ctx.demoStep).nowIso
-      : undefined,
-  });
+  const mobileThr = Math.round(mobileThrBase * bankScale);
+  if (mobileVol >= mobileThr || 21 >= (ctx.thresholdOverrides?.mobile?.surgePct ?? DEFAULT_THRESHOLDS.mobile.surgePct)) {
+    alerts.push({
+      id: paydayId,
+      type: "expected_volume_peak",
+      severity: "medium",
+      horizon: "7d",
+      channel: "mobile",
+      bankId: null,
+      eventId: "evt-payday-dec20",
+      eventTitleKey: "paydayDec",
+      peakAt: "2026-12-20T11:00:00Z",
+      forecastVolume: mobileVol,
+      thresholdValue: mobileThr,
+      surgePct: 21,
+      lowerBound: Math.round(mobileVol * 0.92),
+      upperBound: Math.round(mobileVol * 1.09),
+      reasonKey: "paydayMobileReason",
+      suggestedActionKey: "paydayMobileAction",
+      status: paydayAcked ? "acknowledged" : "active",
+      acknowledgedBy: paydayAcked ? "operator@satim.demo" : undefined,
+      acknowledgedAt: paydayAcked
+        ? getDemoStepMeta(ctx.demoStep).nowIso
+        : undefined,
+    });
+  }
 
   return alerts.filter((a) => {
     if (channel !== "all" && a.channel !== channel) return false;
@@ -887,6 +1038,115 @@ function buildEventImpact(
   };
 }
 
+function buildThresholds(ctx: DataQueryContext): ChannelThreshold[] {
+  const channels: ChannelId[] = ["internet", "mobile", "cards", "pos", "atm"];
+  return channels.map((ch) => {
+    const override = ctx.thresholdOverrides?.[ch];
+    const base = DEFAULT_THRESHOLDS[ch];
+    return {
+      channel: ch,
+      absoluteVolume: override?.absoluteVolume ?? base.absoluteVolume,
+      surgePct: override?.surgePct ?? base.surgePct,
+      updatedBy: override?.updatedBy ?? "operator@satim.demo",
+      updatedAt: override?.updatedAt ?? base.updatedAt,
+    };
+  });
+}
+
+function estimateAlertsForThreshold(
+  ctx: DataQueryContext,
+  channel: ChannelId,
+  absoluteVolume: number,
+  surgePct: number
+): number {
+  const daily = buildDailyTimeline({ ...ctx, channel, bankId: "all" });
+  const nowDate = getDemoStepMeta(ctx.demoStep).nowIso.slice(0, 10);
+  const upcoming = daily.filter((d) => d.date >= nowDate).slice(0, 14);
+  if (upcoming.length === 0) return 0;
+
+  const avgBaseline =
+    upcoming.reduce((acc, d) => acc + d.baseline, 0) / upcoming.length;
+  const surgeCutoff = avgBaseline * (1 + surgePct / 100);
+
+  return upcoming.filter(
+    (d) => d.forecast >= absoluteVolume || d.forecast >= surgeCutoff
+  ).length;
+}
+
+function buildAuditLogs(ctx: DataQueryContext): AuditLogEntry[] {
+  const aadlApproved = isAadlApproved(ctx);
+
+  const seeded: AuditLogEntry[] = [
+    {
+      id: "aud-1",
+      timestamp: "2026-12-10T09:02:00Z",
+      actorEmail: "operator@satim.demo",
+      actorRole: "OPERATOR",
+      action: "threshold_updated",
+      targetLabel: "Internet",
+      targetChannel: "internet",
+      bankId: null,
+      beforeValue: "1,700,000 / +25%",
+      afterValue: "1,850,000 / +25%",
+      commentKey: "thresholdSeasonalReview",
+    },
+    {
+      id: "aud-2",
+      timestamp: "2026-12-10T09:12:00Z",
+      actorEmail: "ops@bank-a.demo",
+      actorRole: "BANK_ADMIN",
+      action: "event_created",
+      targetLabel: "AADL installment campaign",
+      targetKey: "aadlDec17",
+      bankId: "bank_a",
+      beforeValue: "—",
+      afterValue: "pending_approval",
+      commentKey: "aadlCreated",
+    },
+    {
+      id: "aud-3",
+      timestamp: "2026-12-10T15:30:00Z",
+      actorEmail: "ops@bank-b.demo",
+      actorRole: "BANK_ADMIN",
+      action: "event_created",
+      targetLabel: "Algeria vs Egypt match",
+      targetKey: "matchDzEg",
+      bankId: "bank_b",
+      beforeValue: "—",
+      afterValue: "pending_approval",
+      commentKey: "ticketWindow",
+    },
+    ...(aadlApproved
+      ? [
+          {
+            id: "aud-4",
+            timestamp: "2026-12-11T10:40:00Z",
+            actorEmail: "operator@satim.demo",
+            actorRole: "OPERATOR" as const,
+            action: "event_approved" as const,
+            targetLabel: "AADL installment campaign",
+            targetKey: "aadlDec17",
+            bankId: "bank_a" as const,
+            beforeValue: "pending_approval",
+            afterValue: "approved",
+            commentKey: "aadlApproved",
+          },
+        ]
+      : []),
+  ];
+
+  const merged = [...(ctx.customAuditLogs ?? []), ...seeded];
+  const bank = ctx.bankId ?? "all";
+  return merged
+    .filter((entry) => {
+      if (bank !== "all" && entry.bankId !== null && entry.bankId !== bank) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+}
+
 export const mockDataSource: ConsoleDataSource = {
   mode: "mock",
   getOverviewForecast: buildOverviewForecast,
@@ -895,4 +1155,7 @@ export const mockDataSource: ConsoleDataSource = {
   getEvents: buildEvents,
   getEventImpact: buildEventImpact,
   getAlerts: buildAlerts,
+  getThresholds: buildThresholds,
+  estimateAlertsForThreshold,
+  getAuditLogs: buildAuditLogs,
 };

@@ -3,7 +3,12 @@
 import * as React from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { EChartsCoreOption } from "echarts/core";
-import type { DailyTimelinePoint, EventItem, ForecastPoint } from "@/lib/data";
+import {
+  resolveEventTitle,
+  type DailyTimelinePoint,
+  type EventItem,
+  type ForecastPoint,
+} from "@/lib/data";
 import { EChart } from "./echart";
 
 interface ForecastChartProps {
@@ -78,7 +83,7 @@ export function ForecastChart({
   const eventTitleById = React.useMemo(() => {
     const map = new Map<string, string>();
     for (const evt of events) {
-      map.set(evt.id, tEvents(evt.titleKey));
+      map.set(evt.id, resolveEventTitle(evt, tEvents));
     }
     return map;
   }, [events, tEvents]);
