@@ -1,5 +1,5 @@
-import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
-import { and, asc, desc, eq, ilike, inArray, or } from 'drizzle-orm';
+import { BadRequestException, Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
+import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { DatabaseService } from '../../db/database.service';
 import { auditEntries, banks, events } from '../../db/schema';
 import { AuthGuard } from '../auth/auth.guard';
@@ -8,6 +8,8 @@ import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { TenantIsolationGuard } from '../auth/tenant-isolation.guard';
 import { tenant } from '../read-context';
+
+const UUID_PATTERN = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 function formatJsonSummary(value: Record<string, unknown> | null): string | undefined {
   if (!value) return undefined;
@@ -36,8 +38,12 @@ export class AuditController {
       : undefined;
     const limitRaw = Number(query.limit ?? 120);
     const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(1, Math.round(limitRaw)), 500) : 120;
+    const beforeId = query.beforeId;
+    if (beforeId !== undefined && (typeof beforeId !== 'string' || !UUID_PATTERN.test(beforeId))) {
+      throw new BadRequestException('Invalid audit cursor');
+    }
 
-    const rows = await this.database.db
+    const page = await this.database.db
       .select()
       .from(auditEntries)
       .where(and(
@@ -51,15 +57,23 @@ export class AuditController {
               ilike(auditEntries.action, search),
             )
           : undefined,
+        beforeId
+          ? sql`(${auditEntries.occurredAt}, ${auditEntries.id}) < (
+              select anchor.occurred_at, anchor.id
+              from ${auditEntries} as anchor
+              where anchor.id = ${beforeId}
+            )`
+          : undefined,
       ))
       .orderBy(desc(auditEntries.occurredAt), desc(auditEntries.id))
-      .limit(limit);
+      .limit(limit + 1);
+    const rows = page.slice(0, limit);
 
     // Resolve human-readable event titles for event audit targets
     const uuidEventIds = [
       ...new Set(
         rows
-          .filter((r) => r.targetType === 'event' && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(r.targetId))
+          .filter((r) => r.targetType === 'event' && UUID_PATTERN.test(r.targetId))
           .map((r) => r.targetId),
       ),
     ];
@@ -102,7 +116,11 @@ export class AuditController {
       };
     });
 
-    return { items, total: items.length };
+    return {
+      items,
+      total: items.length,
+      nextCursor: page.length > limit ? rows[rows.length - 1].id : null,
+    };
   }
 
   @Get('banks')

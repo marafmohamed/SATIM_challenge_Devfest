@@ -354,30 +354,65 @@ export function useThresholdPreviewQuery(
   return IS_API_MODE && estimate !== null ? estimate : fallback;
 }
 
-export function useAuditLogsQuery(ctx: DataQueryContext): AuditLogEntry[] {
+export function useAuditLogsQuery(ctx: DataQueryContext) {
   const { apiRevision } = useDemoReplay();
-  const { account } = useDemoSession();
-  const fallback = React.useMemo(() => dataSource.getAuditLogs(ctx), [ctx]);
+  const { account, token } = useDemoSession();
+  const liveToken = IS_API_MODE && account.role === "OPERATOR" ? token : null;
+  const [attempt, setAttempt] = React.useState(0);
+  const [snapshot, setSnapshot] = React.useState<{
+    token: string;
+    revision: number;
+    attempt: number;
+    items: AuditLogEntry[] | null;
+  } | null>(null);
 
-  const path = React.useMemo(() => {
-    if (!IS_API_MODE || account.role !== "OPERATOR") return null;
-    const params = new URLSearchParams({ limit: "200" });
-    if (ctx.bankId && ctx.bankId !== "all") params.set("bankId", ctx.bankId);
-    return `/audit?${params.toString()}`;
-  }, [ctx.bankId, account.role]);
+  React.useEffect(() => {
+    if (!liveToken) return;
+    const controller = new AbortController();
+    const request = { token: liveToken, revision: apiRevision, attempt };
 
-  return useApiQuery(
-    IS_API_MODE && account.role === "OPERATOR",
-    path,
-    fallback,
-    (raw) => {
-      const items = (raw as { items?: ApiAuditDto[] })?.items ?? [];
-      return items
-        .map(mapApiAudit)
-        .filter((item): item is AuditLogEntry => item !== null);
-    },
-    apiRevision
-  );
+    async function loadAudit() {
+      const items: AuditLogEntry[] = [];
+      const params = new URLSearchParams({ limit: "500" });
+      do {
+        const page = await apiFetch<{ items: ApiAuditDto[]; nextCursor: string | null }>(
+          `/audit?${params.toString()}`,
+          { token: request.token, signal: controller.signal }
+        );
+        for (const row of page.items) {
+          const entry = mapApiAudit(row);
+          if (entry) items.push(entry);
+        }
+        if (!page.nextCursor) break;
+        params.set("beforeId", page.nextCursor);
+      } while (!controller.signal.aborted);
+
+      if (!controller.signal.aborted) setSnapshot({ ...request, items });
+    }
+
+    void loadAudit().catch(() => {
+      if (!controller.signal.aborted) setSnapshot({ ...request, items: null });
+    });
+
+    return () => controller.abort();
+  }, [liveToken, apiRevision, attempt]);
+
+  const current = snapshot?.token === liveToken && snapshot.revision === apiRevision &&
+    snapshot.attempt === attempt ? snapshot : null;
+  const items = React.useMemo(() => {
+    if (!liveToken) return dataSource.getAuditLogs(ctx);
+    const entries = current?.items ?? [];
+    return ctx.bankId && ctx.bankId !== "all"
+      ? entries.filter((entry) => entry.bankId === ctx.bankId)
+      : entries;
+  }, [liveToken, current, ctx]);
+
+  return {
+    items,
+    loading: Boolean(liveToken && !current),
+    failed: current?.items === null,
+    retry: () => setAttempt((previous) => previous + 1),
+  };
 }
 
 export function useGeoForecastQuery(

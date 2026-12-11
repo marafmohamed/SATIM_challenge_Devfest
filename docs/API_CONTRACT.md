@@ -101,7 +101,7 @@ The Declare event sheet submits the reviewed form to the Events API and adds the
 | `PUT` | `/api/alerts/thresholds/:channel` | Operator-only threshold update `{ absoluteVolume, surgePct }` (syncs 24h & 1h rules + atomic `threshold_updated` audit entry). |
 | `POST` | `/api/alerts/thresholds/preview` | Operator-only read-only preview `{ channel, absoluteVolume, surgePct }` → `{ estimatedAlerts }`. |
 | `GET` | `/api/alerts/history` | Returns `{ period, through, items }` for `period=24h\|7d\|30d` combining live alerts and historical labeled peaks. |
-| `GET` | `/api/audit` | Operator-only append-only audit feed (`?action=&bankId=&search=&limit=`) returning `{ items, total }` with resolved target labels and before/after summaries. |
+| `GET` | `/api/audit` | Operator-only append-only audit feed (`?action=&bankId=&search=&limit=&beforeId=`) returning `{ items, total, nextCursor }` with resolved target labels and before/after summaries. `total` counts the returned items. Pass `nextCursor` as `beforeId` with the same filters to read older entries. A null cursor marks the end. The limit defaults to 120 and is capped at 500. |
 | `GET` | `/api/banks` | Returns `{ items }` of authorized banks (all 5 `bank_a`–`bank_e` for Operator; own bank only for Bank roles). |
 | `POST` | `/api/demo/reset` | Authenticated demo reset: clears and re-seeds mutable live tables while preserving immutable `hourly_volumes` and replay fixtures. |
 
