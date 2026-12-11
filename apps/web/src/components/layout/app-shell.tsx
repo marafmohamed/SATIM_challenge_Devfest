@@ -11,7 +11,7 @@ import {
   ClipboardDocumentListIcon,
   Squares2X2Icon,
 } from "@heroicons/react/24/outline";
-import { SparklesIcon } from "@heroicons/react/20/solid";
+import { AiButton } from "@/components/ui/ai-button";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -220,6 +220,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const bankPath = pathname === BANK_OVERVIEW || pathname.startsWith(`${BANK_OVERVIEW}/`);
   const pagePath = bankPath ? pathname.slice(BANK_OVERVIEW.length) || "/" : pathname;
   const bankOverview = bankPath && pagePath === "/";
+  const operatorAlerts = !bankPath && pagePath === "/alerts";
   const bankAccount = account.bankId !== null;
   const needsRedirect = isReady && bankPath !== bankAccount;
   const previousAccount = React.useRef<string | null>(null);
@@ -259,8 +260,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
       {/* Main open-canvas workspace */}
       <div className="flex min-w-0 flex-1 flex-col lg:pl-60">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-4 border-b border-border/80 bg-background/95 px-4 backdrop-blur-xs sm:px-6 lg:px-10">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-border/80 bg-background/95 px-4 backdrop-blur-xs sm:gap-4 sm:px-6 lg:px-10">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             {/* Tablet/Mobile slide-over drawer */}
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger asChild>
@@ -286,31 +287,28 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               </SheetContent>
             </Sheet>
 
-            <div className="flex min-w-0 items-center gap-3">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               <h1 className="min-w-0 truncate text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                {pageTitle}
+                {operatorAlerts ? (
+                  <><span className="sm:hidden">{tNav("alerts")}</span><span className="hidden sm:inline">{pageTitle}</span></>
+                ) : pageTitle}
               </h1>
               {account.bankId && !bankOverview && (
-                <span className="shrink-0 border-l border-border pl-3 text-xs font-medium text-muted-foreground sm:text-sm">
+                <span className="shrink-0 border-l border-border pl-2 text-xs font-medium text-muted-foreground sm:pl-3 sm:text-sm">
                   {tBanks(account.bankId)}
                 </span>
               )}
             </div>
           </div>
 
-          {/* Right: Cloudflare-style Ask AI button + Language selector */}
           <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
+            <AiButton
               onClick={() => openAssistant()}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border/80 bg-card px-2.5 text-xs font-medium text-foreground shadow-2xs transition-colors hover:border-accent-blue/40 hover:bg-accent-blue-tint/50 focus-visible:outline-2 focus-visible:outline-ring"
+              aria-label={tAi("buttonLabel")}
+              className="max-sm:w-8 max-sm:px-0"
             >
-              <SparklesIcon
-                aria-hidden="true"
-                className="size-3.5 text-accent-blue"
-              />
-              <span>{tAi("buttonLabel")}</span>
-            </button>
+              <span className="hidden sm:inline">{tAi("buttonLabel")}</span>
+            </AiButton>
             <LocaleSwitcher />
           </div>
         </header>

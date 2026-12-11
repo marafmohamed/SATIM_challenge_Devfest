@@ -52,18 +52,20 @@ function SheetContent({
   side = "right",
   showCloseButton = true,
   frameless = false,
+  overlayClassName,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
   frameless?: boolean
+  overlayClassName?: string
 }) {
   const t = useTranslations("common.actions")
 
   if (frameless) {
     return (
       <SheetPortal>
-        <SheetOverlay />
+        <SheetOverlay className={overlayClassName} />
         <SheetPrimitive.Content
           data-slot="sheet-content"
           data-side={side}
@@ -93,7 +95,7 @@ function SheetContent({
 
   return (
     <SheetPortal>
-      <SheetOverlay />
+      <SheetOverlay className={overlayClassName} />
       <SheetPrimitive.Content
         data-slot="sheet-content"
         data-side={side}

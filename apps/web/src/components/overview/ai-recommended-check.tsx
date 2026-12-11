@@ -14,6 +14,7 @@ import {
   type EventItem,
 } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import { AiButton } from "@/components/ui/ai-button";
 
 interface AiRecommendedCheckProps {
   featuredAlert?: AlertItem;
@@ -118,11 +119,9 @@ export function AiRecommendedCheck({
 
         {(featuredAlert || (isOperator && topPendingEvent)) && (
           <div>
-            <button
-              type="button"
+            <AiButton
               aria-expanded={expanded}
               onClick={() => setExpanded((prev) => !prev)}
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-subtle/70 px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
             >
               {t("aiExplainToggle")}
               <ChevronDownIcon
@@ -132,7 +131,7 @@ export function AiRecommendedCheck({
                   expanded && "rotate-180"
                 )}
               />
-            </button>
+            </AiButton>
           </div>
         )}
 

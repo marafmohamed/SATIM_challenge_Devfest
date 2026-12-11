@@ -1,0 +1,113 @@
+"use client";
+
+import * as React from "react";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { AiButton } from "@/components/ui/ai-button";
+import { API_BASE_URL, requestDemoToken } from "@/lib/demo-accounts";
+import type { AlertItem } from "@/lib/data";
+
+const sections = ["detection", "trigger", "uncertainty", "firstCheck"] as const;
+type Explanation = Record<(typeof sections)[number], string>;
+type ExplanationState = { status: "idle" | "loading" | "fallback" } |
+  { status: "generated"; explanation: Explanation };
+
+export function AlertExplanation({ alert, children }: { alert: AlertItem; children: React.ReactNode }) {
+  const t = useTranslations("pages.alerts.explanation");
+  const alertCopy = useTranslations("pages.alerts");
+  const common = useTranslations("common");
+  const content = useTranslations("alertsData");
+  const format = useFormatter();
+  const locale = useLocale();
+  const { account, token } = useDemoSession();
+  const request = React.useRef<AbortController | null>(null);
+  const [state, setState] = React.useState<ExplanationState>({ status: "idle" });
+
+  React.useEffect(() => () => request.current?.abort(), []);
+
+  async function explain() {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]);
+    setState({ status: "loading" });
+    try {
+      const accessToken = token ?? await requestDemoToken(account.email, signal);
+      const response = await fetch(`${API_BASE_URL}/ai/summarize-alert`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({
+          alertId: alert.id, bankId: alert.bankId, horizon: alert.horizon, locale,
+          trigger: alert.trigger, forecastVolume: alert.forecastVolume,
+          thresholdValue: alert.thresholdValue, absoluteThresholdValue: alert.absoluteThresholdValue,
+          surgePct: alert.surgePct, surgeThresholdPct: alert.surgeThresholdPct,
+          lowerBound: alert.lowerBound, upperBound: alert.upperBound,
+        }),
+        signal,
+      });
+      if (!response.ok) throw new Error("Alert explanation unavailable");
+      const result = await response.json() as { alertId?: string; explanation?: Partial<Explanation> };
+      const explanation = result.explanation;
+      if (result.alertId !== alert.id || !explanation ||
+        !sections.every((field) => typeof explanation[field] === "string" && explanation[field].trim())) {
+        throw new Error("Invalid alert explanation");
+      }
+      if (!controller.signal.aborted) setState({ status: "generated", explanation: explanation as Explanation });
+    } catch {
+      if (!controller.signal.aborted) setState({ status: "fallback" });
+    }
+  }
+
+  const explanation: Explanation | undefined = state.status === "generated"
+    ? state.explanation
+    : state.status === "fallback"
+      ? {
+          detection: t("fallbackDetection", {
+            channel: common(`channels.${alert.channel}`),
+            horizon: common(`horizon.${alert.horizon}`),
+          }),
+          trigger: alertCopy(`triggerSummary.${alert.trigger}`, {
+            forecast: format.number(alert.forecastVolume),
+            threshold: format.number(alert.absoluteThresholdValue),
+            surge: format.number(alert.surgePct / 100, { style: "percent", maximumFractionDigits: 1 }),
+            surgeThreshold: format.number(alert.surgeThresholdPct / 100, { style: "percent", maximumFractionDigits: 1 }),
+          }),
+          uncertainty: t("fallbackUncertainty", {
+            low: format.number(alert.lowerBound),
+            high: format.number(alert.upperBound),
+            relation: alert.lowerBound > alert.thresholdValue
+              ? "above" : alert.upperBound < alert.thresholdValue ? "below" : "overlap",
+          }),
+          firstCheck: content(alert.suggestedActionKey),
+        }
+      : undefined;
+
+  return (
+    <section className="flex flex-col gap-3 px-3 py-4 sm:px-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">{alertCopy("contextTitle")}</h3>
+        <AiButton onClick={explain} loading={state.status === "loading"}>
+          {t(state.status === "loading" ? "loading" : state.status === "fallback" ? "retry" : "generate")}
+        </AiButton>
+      </div>
+      {children}
+      <div aria-live="polite" aria-busy={state.status === "loading"} className="border-t border-border pt-3 empty:hidden">
+        {explanation && (
+          <>
+            <p className="mb-3 text-xs text-muted-foreground">
+              {t(state.status === "generated" ? "generated" : "fallback")}
+            </p>
+            <dl className="grid gap-x-7 gap-y-3 sm:grid-cols-2">
+              {sections.map((field) => (
+                <div key={field}>
+                  <dt className="text-sm font-medium">{t(field)}</dt>
+                  <dd className="mt-0.5 text-sm leading-relaxed text-muted-foreground">{explanation[field]}</dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

@@ -8,6 +8,7 @@ import {
 } from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { AiButton } from "@/components/ui/ai-button";
 import { Input } from "@/components/ui/input";
 import {
   Sheet,
@@ -310,15 +311,14 @@ export function AiAssistantProvider({
                     {t("suggestedLabel")}
                   </span>
                   {quickPrompts.map((prompt) => (
-                    <button
+                    <AiButton
                       key={prompt}
                       type="button"
                       onClick={() => sendPrompt(prompt)}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface-subtle/60 px-3 py-2.5 text-left text-xs font-medium text-foreground transition-colors hover:border-accent-blue/40 hover:bg-accent-blue-tint/50"
+                      className="h-auto min-h-8 justify-start whitespace-normal py-2 text-left"
                     >
                       <span>{prompt}</span>
-                      <ArrowRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                    </button>
+                    </AiButton>
                   ))}
                 </div>
               </div>
@@ -410,15 +410,13 @@ export function AiAssistantProvider({
                 placeholder={t("inputPlaceholder")}
                 className="h-9 flex-1 bg-card text-xs shadow-none"
               />
-              <Button
+              <AiButton
                 type="submit"
-                size="icon-sm"
+                size="icon-lg"
                 disabled={!input.trim()}
                 aria-label={t("send")}
-                className="size-9 shrink-0"
-              >
-                <PaperAirplaneIcon className="size-4" />
-              </Button>
+                icon={PaperAirplaneIcon}
+              />
             </form>
             <p className="mt-2 text-[11px] text-muted-foreground">
               {t("disclaimer")}

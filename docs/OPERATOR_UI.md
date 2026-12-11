@@ -287,28 +287,13 @@ Tabs: **Calendar · List · Approvals** (count badge). Header: category filter, 
 
 ### 5.4 Alerts — `/alerts`
 
-Tabs: **Active · Acknowledged · Thresholds**. Header filters: severity, channel, horizon.
+Tabs **Active**, **Acknowledged**, and **Thresholds**. Active and Acknowledged share priority, channel, event category, and horizon filters.
 
-Instead of bulky rounded cards, active alerts use **open, hairline-divided rows with a crisp 3px left severity rail** — calmer to scan, zero visual noise:
+Active pairs the alert list with a narrower History chart. The chart header offers the last 24 hours, 7 days, and 30 days using the replay clock. The chart counts unique alerts by first detection date and shows priority, associated events, and read-only AI analysis.
 
-```
-Active alerts (2)                                    [All severities ▾] [All channels ▾]
+Alert rows show the channel, priority, expected peak time, and threshold comparison. Inspect peak and Acknowledge are available directly from the row. The Alert context header offers an AI explanation on demand.
 
-▌ ● High · Expected volume peak                                      in 24h · Thu 17 14:00
-▌   [Internet] · [AADL campaign]  →  Verify 3DS/OTP capacity with the acquiring bank;
-▌                                     freeze gateway deployments during the window.
-▌   ██████████████████████████▏░░░░  2 480 000 forecast / 2 000 000 threshold (+24%)
-▌   Associated with approved AADL campaign (Bank A). 80% range: 2.21M – 2.74M.
-▌                                                        [View on chart]   [Acknowledge]
-───────────────────────────────────────────────────────────────────────────────────────────
-▌ ● Medium · Expected volume peak                                     in 7d · Sun 20 11:00
-▌   [Mobile] · [Payday]  →  Check mobile gateway queue depth ahead of morning payout.
-▌   ███████████████████▏░░░░░░░░░░░  1 680 000 forecast / 1 500 000 threshold (+12%)
-▌   Associated with monthly salary payout window. 80% range: 1.54M – 1.81M.
-▌                                                        [View on chart]   [Acknowledge]
-```
-
-**Acknowledged tab** — same divided rows, muted ink, with `"Acknowledged by operator@satim.demo, 16 Dec 08:15"`.
+**Acknowledged tab** keeps the reviewed alert and its actor and timestamp. Operators inspect the forecast, perform the suggested verification, and acknowledge review. Bank users can inspect alerts and the associated forecast in their scope. Acknowledgement records human review. Alert history keeps the evidence available for later analysis.
 
 **Thresholds tab** — open table per channel (Volume threshold, Surge %, Last change, `Edit`), with inline edit and live preview `"With these values, N alerts would fire."`
 
@@ -319,7 +304,7 @@ Active alerts (2)                                    [All severities ▾] [All c
 | AL3 | `"View on chart"` → `/forecasts?channel=internet&focus=<peakAt>` (snaps scrubber to that window & highlights peak) |
 | AL4 | Thresholds table per channel (volume + surge %), inline edit |
 | AL5 | Live preview while editing: `"With these values, N alerts would fire."` |
-| AL6 | Pulsing `#E1251B` dot on high-severity alerts (row + sidebar badge) |
+| AL6 | A priority badge identifies high-severity alerts in the list. |
 
 Wording guardrail: always `"Expected volume peak"`, never `"overload"`; reasons say `"associated with"`, never `"caused by"`.
 
@@ -378,7 +363,7 @@ Backend endpoints, DB, auth changes, bank pages, AI assistant UI, real ML output
 - **Overview (`/`)**: bare KPIs, channel/bank filters, active peak alerts (acknowledge + deep-link), upcoming events opening `EventSheet`, framed `1h / 24h / 7d` ECharts forecast, Event Day accuracy check, top-bar 5-step demo Horizon ribbon.
 - **Forecasts (`/forecasts`)**: *Forecast* tab (`1h / 24h / 7d / Custom` + `TimelineRangeScrubber` + Channel Mix + sortable breakdown table with `All periods / Peaks only`), *Model quality* tab (historical scrubber, Actual vs. Model vs. Baseline chart with caught-peak & false-alarm markers, horizon error matrix), *Event impact* tab (master/detail, with-vs-without chart, driver bars, direct approve action).
 - **Events (`/events`)**: FullCalendar *Calendar* view (category icons, confidence marks, volume load tinting), sortable *List* tab with category/bank/status filters, *Approvals* tab with inline before/after forecast preview + Reject-with-comment dialog + Approve CTA, `+ New event` slide-over form, and `EventSheet` with audit history.
-- **Alerts (`/alerts`)**: *Active* / *Acknowledged* / *Thresholds* tabs, severity/channel/horizon filters, `ThresholdBar` + 80% prediction interval, `Acknowledge`, and inline editable per-channel thresholds with live `"N alerts would fire"` preview.
+- **Alerts (`/alerts`)**: *Active* / *Acknowledged* / *Thresholds* tabs, priority/channel/horizon filters, an inline forecast-versus-threshold bar, the prediction interval in Details, and editable per-channel thresholds with an alert-count preview.
 - **Audit log (`/audit`)**: filterable governance table (created, approved, rejected, acknowledged, threshold updated) with expandable Before/After + comment details.
 
 ### 10.2 Still missing inside the Operator UI

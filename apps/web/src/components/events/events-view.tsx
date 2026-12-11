@@ -24,6 +24,7 @@ import {
 import {
   dataSource,
   getDemoStepMeta,
+  isActiveAlert,
   resolveEventDescription,
   resolveEventTitle,
   type BankFilter,
@@ -171,11 +172,20 @@ export function EventsView({ showPending, selectedEventId }: {
     () => dataSource.getEvents(scopedCtx),
     [scopedCtx]
   );
+  const nowIso = getDemoStepMeta(queryContext.demoStep).nowIso;
 
   const timeline = React.useMemo(
-    () => dataSource.getTimelineSeries(scopedCtx),
-    [scopedCtx]
+    () => isOperator ? dataSource.getTimelineSeries(scopedCtx) : undefined,
+    [isOperator, scopedCtx]
   );
+
+  const activeAlertEventIds = React.useMemo(() => {
+    if (isOperator) return undefined;
+    const alerts = dataSource.getAlerts({ ...scopedCtx, channel: channelFilter });
+    return new Set(
+      alerts.filter((alert) => isActiveAlert(alert, nowIso)).map((alert) => alert.eventId)
+    );
+  }, [channelFilter, isOperator, nowIso, scopedCtx]);
 
   const filteredEvents = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -476,8 +486,9 @@ export function EventsView({ showPending, selectedEventId }: {
           <EventsCalendar
             events={filteredEvents}
             timeline={timeline}
+            activeAlertEventIds={activeAlertEventIds}
             mobileAgenda={!isOperator}
-            nowIso={getDemoStepMeta(queryContext.demoStep).nowIso}
+            nowIso={nowIso}
             onSelectEvent={(id) => setSelectedId(id)}
             toolbarFilters={
               <div className="flex flex-wrap items-center gap-2">

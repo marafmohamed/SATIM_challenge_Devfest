@@ -2,14 +2,12 @@
 
 import * as React from "react";
 import {
-  ArrowPathIcon,
   CheckCircleIcon,
   ChevronDownIcon,
   ClockIcon,
   DocumentTextIcon,
   GlobeAltIcon,
   LockClosedIcon,
-  SparklesIcon,
 } from "@heroicons/react/20/solid";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -22,7 +20,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupTextarea } from "@/components/ui/input-group";
+import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupTextarea } from "@/components/ui/input-group";
+import { AiButton } from "@/components/ui/ai-button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -41,10 +40,11 @@ import {
   EVENT_CHANNELS,
   EVENT_CONFIDENCES,
   EVENT_IMPACTS,
+  readDraftFields,
   requestEventDraft,
   type EventDraftFields,
 } from "@/lib/event-draft";
-import { PAYMENT_TIME_OFFSET } from "@/lib/payment-time";
+import { PAYMENT_TIME_OFFSET, paymentDate } from "@/lib/payment-time";
 import { cn } from "@/lib/utils";
 import { EventDatePicker } from "./event-date-picker";
 
@@ -61,6 +61,22 @@ const INITIAL_FIELDS: EventDraftFields = {
   description: "",
 };
 
+function defaultFields(today: string): EventDraftFields {
+  const date = today > INITIAL_FIELDS.startDate ? today : INITIAL_FIELDS.startDate;
+  return { ...INITIAL_FIELDS, startDate: date, endDate: date };
+}
+
+function getEventWindow(fields: EventDraftFields, today: string) {
+  const start = Date.parse(`${fields.startDate}T${fields.startTime}${PAYMENT_TIME_OFFSET}`);
+  const end = Date.parse(`${fields.endDate}T${fields.endTime}${PAYMENT_TIME_OFFSET}`);
+
+  if (fields.startDate < today) return { error: "startDatePast" } as const;
+  if (fields.endDate < fields.startDate) return { error: "endDateBeforeStart" } as const;
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return { error: "invalidEventDates" } as const;
+  if (end <= start) return { error: "endTimeAfterStart" } as const;
+  return { start: new Date(start).toISOString(), end: new Date(end).toISOString() };
+}
+
 const IMPACT_TONES = { low: "neutral", medium: "warning", high: "peak" } as const;
 const CONFIDENCE_STYLES = {
   confirmed: { tone: "confirmed", Icon: CheckCircleIcon, color: "text-status-ok" },
@@ -69,30 +85,23 @@ const CONFIDENCE_STYLES = {
 } as const;
 
 const SCRUBBER_TONES = {
-  neutral: "border-slate-400/60 bg-muted",
-  warning: "border-amber-300 bg-amber-50",
-  peak: "border-brand-primary/60 bg-brand-tint",
-  confirmed: "border-emerald-400/65 bg-emerald-50",
+  neutral: "border-foreground/30 bg-background",
+  warning: "border-status-warn/50 bg-amber-50",
+  peak: "border-brand-primary/50 bg-brand-tint",
+  confirmed: "border-status-ok/45 bg-emerald-50",
   information: "border-accent-blue/45 bg-accent-blue-tint",
 };
 
 type ChoiceTone = keyof typeof SCRUBBER_TONES;
 
-const OPTION_TONES: Partial<Record<ChoiceTone, string>> = {
-  neutral: "data-[state=on]:border-muted-foreground/50 data-[state=on]:bg-muted data-[state=on]:text-foreground",
-  information: "data-[state=on]:border-accent-blue/40 data-[state=on]:bg-accent-blue-tint data-[state=on]:text-accent-blue",
-};
-
-function EventChoice<Value extends string>({ label, value, onChange, options, description, scrubber }: {
+function EventChoice<Value extends string>({ label, value, onChange, options, draggable }: {
   label: string;
   value: Value;
   onChange: (value: Value) => void;
   options: ReadonlyArray<{ value: Value; label: string; icon: React.ReactNode; tone: ChoiceTone }>;
-  description?: string;
-  scrubber?: boolean;
+  draggable?: boolean;
 }) {
   const labelId = React.useId();
-  const detailId = React.useId();
   const selectedIndex = options.findIndex((option) => option.value === value);
   const selected = options[selectedIndex];
   const drag = React.useRef<{ pointerId: number; startX: number; index: number; moved: boolean } | null>(null);
@@ -160,36 +169,47 @@ function EventChoice<Value extends string>({ label, value, onChange, options, de
       <Label id={labelId}>{label}</Label>
       <ToggleGroup
         aria-labelledby={labelId}
-        aria-describedby={description ? detailId : undefined}
         type="single"
-        variant={scrubber ? "default" : "outline"}
+        size="lg"
         value={value}
-        onKeyDownCapture={scrubber ? handleScrubberKey : undefined}
-        onPointerDown={scrubber ? startScrub : undefined}
-        onPointerMove={scrubber ? moveScrubber : undefined}
-        onPointerUp={scrubber ? endScrub : undefined}
-        onPointerCancel={scrubber ? endScrub : undefined}
-        onLostPointerCapture={scrubber ? endScrub : undefined}
-        onClickCapture={scrubber ? preventDragClick : undefined}
+        onKeyDownCapture={handleScrubberKey}
+        onPointerDown={draggable ? startScrub : undefined}
+        onPointerMove={draggable ? moveScrubber : undefined}
+        onPointerUp={draggable ? endScrub : undefined}
+        onPointerCancel={draggable ? endScrub : undefined}
+        onLostPointerCapture={draggable ? endScrub : undefined}
+        onClickCapture={draggable ? preventDragClick : undefined}
         onValueChange={(next) => {
           const option = options.find((item) => item.value === next);
           if (option) onChange(option.value);
         }}
         className={cn(
-          "grid w-full",
-          scrubber ? "relative isolate touch-pan-y select-none grid-cols-3 gap-0 border border-border bg-surface-subtle p-1" : "grid-cols-2 gap-1.5"
+          "relative isolate grid w-full select-none gap-0 rounded-xl border border-border bg-surface-subtle p-1",
+          options.length === 2 ? "grid-cols-2" : "grid-cols-3",
+          draggable && "touch-pan-y"
         )}
       >
-        {scrubber && selected && (
+        {selected && (
           <span aria-hidden="true" className="pointer-events-none absolute inset-1">
             <span
               data-slot="event-choice-selection"
               className={cn(
-                "absolute inset-y-0 left-0 w-1/3 rounded-md border motion-safe:transition-[transform,background-color,border-color] motion-safe:duration-200 motion-safe:ease-out",
-                SCRUBBER_TONES[selected.tone]
+                "absolute inset-y-0 left-0 rounded-lg shadow-2xs motion-safe:transition-transform motion-safe:duration-[240ms] motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]",
+                options.length === 2 ? "w-1/2" : "w-1/3"
               )}
               style={{ transform: `translateX(${selectedIndex * 100}%)` }}
-            />
+            >
+              {options.map((option) => (
+                <span
+                  key={option.value}
+                  className={cn(
+                    "absolute inset-0 rounded-lg border motion-safe:transition-opacity motion-safe:duration-[240ms] motion-safe:ease-out",
+                    SCRUBBER_TONES[option.tone],
+                    option.value === selected.value ? "opacity-100" : "opacity-0"
+                  )}
+                />
+              ))}
+            </span>
           </span>
         )}
         {options.map((option) => (
@@ -197,18 +217,15 @@ function EventChoice<Value extends string>({ label, value, onChange, options, de
             key={option.value}
             value={option.value}
             className={cn(
-              "h-full min-h-10 min-w-0 whitespace-normal px-1.5 py-2 text-center text-xs leading-tight",
-              scrubber
-                ? "relative cursor-grab hover:bg-transparent active:cursor-grabbing data-[state=on]:bg-transparent"
-                : cn("cursor-pointer", OPTION_TONES[option.tone])
+              "relative h-full min-h-14 min-w-0 flex-col gap-1.5 whitespace-normal px-1 py-2 text-center text-sm leading-tight text-muted-foreground motion-safe:transition-colors motion-safe:duration-[240ms] hover:bg-transparent hover:text-foreground data-[state=on]:bg-transparent data-[state=on]:font-semibold data-[state=on]:text-foreground sm:min-h-12 sm:flex-row sm:gap-2 sm:px-2",
+              draggable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"
             )}
           >
-            {option.icon}
-            {option.label}
+            <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center">{option.icon}</span>
+            <span>{option.label}</span>
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      {description && <p id={detailId} className="text-xs text-muted-foreground">{description}</p>}
     </div>
   );
 }
@@ -245,49 +262,39 @@ export function NewEventSheet({
   const { createEvent } = useDemoReplay();
   const isOperator = account.role === "OPERATOR";
   const id = React.useId();
-  const [fields, setFields] = React.useState(INITIAL_FIELDS);
+  const today = paymentDate(new Date());
+  const [fields, setFields] = React.useState(() => defaultFields(today));
   const [visibility, setVisibility] = React.useState<EventVisibility>("global");
   const [error, setError] = React.useState<string | null>(null);
   const [draftText, setDraftText] = React.useState("");
   const [draftNotice, setDraftNotice] = React.useState<{ message: string; failed?: boolean } | null>(null);
   const [isDrafting, setIsDrafting] = React.useState(false);
   const pendingDraft = React.useRef<AbortController | null>(null);
+  const eventWindow = getEventWindow(fields, today);
+  const dateError = eventWindow.error === "startDatePast" || eventWindow.error === "endDateBeforeStart";
+  const timeError = eventWindow.error === "endTimeAfterStart";
+  const hasScheduleError = dateError || timeError;
+  const scheduleErrorId = `${id}-schedule-error`;
 
   React.useEffect(() => () => pendingDraft.current?.abort(), []);
 
   React.useEffect(() => {
     if (!open || !initialDraft) return;
-    setFields((previous) => {
-      const next: EventDraftFields = { ...previous };
-      if (initialDraft.title !== undefined) next.title = initialDraft.title;
-      if (initialDraft.category) next.category = initialDraft.category;
-      if (initialDraft.startAt) {
-        const [datePart, timePart] = initialDraft.startAt.split("T");
-        if (datePart) next.startDate = datePart;
-        if (timePart) next.startTime = timePart.slice(0, 5);
-      }
-      if (initialDraft.endAt) {
-        const [datePart, timePart] = initialDraft.endAt.split("T");
-        if (datePart) next.endDate = datePart;
-        if (timePart) next.endTime = timePart.slice(0, 5);
-      }
-      if (initialDraft.channels && initialDraft.channels.length > 0) {
-        next.channels = initialDraft.channels;
-      }
-      if (initialDraft.expectedImpact) {
-        next.expectedImpact = initialDraft.expectedImpact;
-      }
-      if (initialDraft.confidence) next.confidence = initialDraft.confidence;
-      if (initialDraft.description !== undefined) {
-        next.description = initialDraft.description;
-      }
-      return next;
-    });
+    setFields((previous) => ({ ...previous, ...readDraftFields(initialDraft) }));
     setError(null);
   }, [open, initialDraft]);
 
   function update<K extends keyof EventDraftFields>(key: K, value: EventDraftFields[K]) {
     setFields((previous) => ({ ...previous, [key]: value }));
+    setError(null);
+  }
+
+  function updateStartDate(date: string) {
+    setFields((previous) => ({
+      ...previous,
+      startDate: date,
+      endDate: previous.endDate < date ? date : previous.endDate,
+    }));
     setError(null);
   }
 
@@ -354,16 +361,15 @@ export function NewEventSheet({
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (isDrafting) return;
-    const { title, description, category, startDate, startTime, endDate, endTime, channels, expectedImpact, confidence } = fields;
+    const { title, description, category, channels, expectedImpact, confidence } = fields;
     if (!title.trim() || channels.length === 0) {
       setError(t("validationRequired"));
       return;
     }
 
-    const start = Date.parse(`${startDate}T${startTime}${PAYMENT_TIME_OFFSET}`);
-    const end = Date.parse(`${endDate}T${endTime}${PAYMENT_TIME_OFFSET}`);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
-      setError(t("invalidEventDates"));
+    const schedule = getEventWindow(fields, paymentDate(new Date()));
+    if (schedule.error) {
+      setError(t(schedule.error));
       return;
     }
 
@@ -371,8 +377,8 @@ export function NewEventSheet({
     try {
       eventId = createEvent({
         title, description, category, channels, expectedImpact, confidence,
-        startAt: new Date(start).toISOString(),
-        endAt: new Date(end).toISOString(),
+        startAt: schedule.start,
+        endAt: schedule.end,
         visibility: isOperator ? "global" : visibility,
       }).id;
     } catch {
@@ -380,8 +386,18 @@ export function NewEventSheet({
       return;
     }
 
-    toast.success(isOperator ? common("toasts.eventPublished") : visibility === "org_private" ? tBank("privateSaved") : common("toasts.eventSubmitted"));
-    setFields(INITIAL_FIELDS);
+    const confirmation = isOperator
+      ? common("toasts.eventPublished")
+      : visibility === "org_private"
+        ? tBank("privateSaved")
+        : common("toasts.eventSubmitted");
+    toast.success(confirmation, {
+      description: title.trim(),
+      position: "top-center",
+      duration: 5500,
+      classNames: { description: "wrap-anywhere" },
+    });
+    setFields(defaultFields(today));
     setVisibility("global");
     setDraftText("");
     setError(null);
@@ -391,7 +407,12 @@ export function NewEventSheet({
 
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
-      <SheetContent side="right" className="data-[side=right]:sm:max-w-[520px]" aria-describedby={isOperator ? `${id}-sheet-description` : undefined}>
+      <SheetContent
+        side="right"
+        overlayClassName="bg-black/50 backdrop-blur-sm"
+        className="data-[side=right]:sm:max-w-[520px]"
+        aria-describedby={isOperator ? `${id}-sheet-description` : undefined}
+      >
         <SheetHeader className="border-b border-border px-4 py-4 pr-14 sm:px-6 sm:pr-14">
           <SheetTitle className="text-lg font-semibold tracking-tight">{t("title")}</SheetTitle>
           {isOperator && <SheetDescription id={`${id}-sheet-description`} className="text-xs">{t("subtitleOperator")}</SheetDescription>}
@@ -401,11 +422,10 @@ export function NewEventSheet({
           <FieldGroup className="px-4 py-4 sm:px-6">
             <Collapsible className="rounded-lg border border-border bg-surface-subtle">
               <CollapsibleTrigger asChild>
-                <Button type="button" variant="ghost" className="group/draft h-11 w-full justify-start gap-2 px-3">
-                  <SparklesIcon data-icon="inline-start" aria-hidden="true" className="text-accent-blue" />
+                <AiButton className="group/draft w-full justify-start">
                   {t("draft.title")}
                   <ChevronDownIcon data-icon="inline-end" aria-hidden="true" className="ml-auto text-muted-foreground motion-safe:transition-transform group-aria-expanded/draft:rotate-180" />
-                </Button>
+                </AiButton>
               </CollapsibleTrigger>
               <CollapsibleContent className="border-t border-border p-3">
                 <Field>
@@ -420,10 +440,9 @@ export function NewEventSheet({
                       className="min-h-24"
                     />
                     <InputGroupAddon align="block-end" className="justify-end border-t border-border bg-surface-subtle/50">
-                      <InputGroupButton variant="outline" size="sm" onClick={() => void fillFromDraft()} disabled={isDrafting || isSwitching || !draftText.trim()}>
-                        {isDrafting && <ArrowPathIcon aria-hidden="true" data-icon="inline-start" className="motion-safe:animate-spin" />}
+                      <AiButton onClick={() => void fillFromDraft()} loading={isDrafting} disabled={isSwitching || !draftText.trim()}>
                         {t(isDrafting ? "draft.filling" : "draft.fill")}
-                      </InputGroupButton>
+                      </AiButton>
                     </InputGroupAddon>
                   </InputGroup>
                   {draftNotice && (
@@ -463,20 +482,44 @@ export function NewEventSheet({
 
             <FieldSet className="min-w-0 gap-3">
               <FieldLegend variant="label">{t("schedule")}</FieldLegend>
-              {(["start", "end"] as const).map((boundary) => (
-                <div key={boundary} className="grid min-w-0 gap-2 min-[351px]:grid-cols-[minmax(0,1fr)_minmax(0,8rem)]">
-                  <Field className="min-w-0">
-                    <FieldLabel id={`${id}-${boundary}-date-label`} htmlFor={`${id}-${boundary}-date`}>{t(`${boundary}Date`)}</FieldLabel>
-                    <EventDatePicker id={`${id}-${boundary}-date`} value={fields[`${boundary}Date`]} onChange={(date) => update(`${boundary}Date`, date)} />
-                  </Field>
-                  <Field className="min-w-0">
-                    <FieldLabel htmlFor={`${id}-${boundary}-time`}>{t(`${boundary}Time`)}</FieldLabel>
-                    <InputGroup className="h-10 bg-card">
-                      <InputGroupInput id={`${id}-${boundary}-time`} type="time" value={fields[`${boundary}Time`]} onChange={(event) => update(`${boundary}Time`, event.target.value)} className="h-full text-sm tabular-nums" required />
-                    </InputGroup>
-                  </Field>
-                </div>
-              ))}
+              {(["start", "end"] as const).map((boundary) => {
+                const isStart = boundary === "start";
+                const invalidDate = eventWindow.error === (isStart ? "startDatePast" : "endDateBeforeStart");
+                const invalidTime = !isStart && timeError;
+                return (
+                  <div key={boundary} className="grid min-w-0 gap-2 min-[351px]:grid-cols-[minmax(0,1fr)_minmax(0,8rem)]">
+                    <Field className="min-w-0" data-invalid={invalidDate || undefined}>
+                      <FieldLabel id={`${id}-${boundary}-date-label`} htmlFor={`${id}-${boundary}-date`}>{t(`${boundary}Date`)}</FieldLabel>
+                      <EventDatePicker
+                        id={`${id}-${boundary}-date`}
+                        value={fields[`${boundary}Date`]}
+                        minDate={!isStart && fields.startDate > today ? fields.startDate : today}
+                        errorId={invalidDate ? scheduleErrorId : undefined}
+                        onChange={isStart ? updateStartDate : (date) => update("endDate", date)}
+                      />
+                    </Field>
+                    <Field className="min-w-0" data-invalid={invalidTime || undefined}>
+                      <FieldLabel htmlFor={`${id}-${boundary}-time`}>{t(`${boundary}Time`)}</FieldLabel>
+                      <InputGroup className="h-10 bg-card">
+                        <InputGroupInput
+                          id={`${id}-${boundary}-time`}
+                          type="time"
+                          value={fields[`${boundary}Time`]}
+                          onChange={(event) => update(`${boundary}Time`, event.target.value)}
+                          min={!isStart && fields.startDate === fields.endDate ? fields.startTime : undefined}
+                          aria-invalid={invalidTime || undefined}
+                          aria-describedby={invalidTime ? scheduleErrorId : undefined}
+                          className="h-full text-sm tabular-nums"
+                          required
+                        />
+                      </InputGroup>
+                    </Field>
+                  </div>
+                );
+              })}
+              {hasScheduleError && (
+                <p id={scheduleErrorId} role="alert" className="text-sm text-destructive">{t(eventWindow.error)}</p>
+              )}
             </FieldSet>
 
             <fieldset className="min-w-0">
@@ -492,20 +535,19 @@ export function NewEventSheet({
               </div>
             </fieldset>
 
-            <EventChoice scrubber label={t("impact")} value={fields.expectedImpact} onChange={(value) => update("expectedImpact", value)} options={EVENT_IMPACTS.map((impact) => ({
-              value: impact, label: common(`severity.${impact}`), tone: IMPACT_TONES[impact], icon: <SeverityDot severity={impact} />,
+            <EventChoice draggable label={t("impact")} value={fields.expectedImpact} onChange={(value) => update("expectedImpact", value)} options={EVENT_IMPACTS.map((impact) => ({
+              value: impact, label: common(`severity.${impact}`), tone: IMPACT_TONES[impact], icon: <SeverityDot severity={impact} className="size-3.5" />,
             }))} />
-            <EventChoice scrubber label={t("confidence")} value={fields.confidence} onChange={(value) => update("confidence", value)} options={EVENT_CONFIDENCES.map((confidence) => {
+            <EventChoice draggable label={t("confidence")} value={fields.confidence} onChange={(value) => update("confidence", value)} options={EVENT_CONFIDENCES.map((confidence) => {
               const { tone, Icon, color } = CONFIDENCE_STYLES[confidence];
-              return { value: confidence, label: common(`confidence.${confidence}`), tone, icon: <Icon aria-hidden="true" className={cn("size-3.5", color)} /> };
+              return { value: confidence, label: common(`confidence.${confidence}`), tone, icon: <Icon className={cn("size-5", color)} /> };
             })} />
 
             {!isOperator && (
               <EventChoice<EventVisibility> label={t("visibility")} value={visibility} onChange={setVisibility}
-                description={visibility === "org_private" ? t("visibilityPrivateHint") : undefined}
                 options={[
-                  { value: "global", label: tBank("reviewVisibility"), tone: "information", icon: <GlobeAltIcon aria-hidden="true" className="size-3.5 text-accent-blue" /> },
-                  { value: "org_private", label: t("visibilityPrivate"), tone: "neutral", icon: <LockClosedIcon aria-hidden="true" className="size-3.5 text-muted-foreground" /> },
+                  { value: "global", label: tBank("reviewVisibility"), tone: "information", icon: <GlobeAltIcon className="size-5 text-accent-blue" /> },
+                  { value: "org_private", label: t("visibilityPrivate"), tone: "neutral", icon: <LockClosedIcon className="size-5 text-muted-foreground" /> },
                 ]}
               />
             )}
@@ -518,7 +560,7 @@ export function NewEventSheet({
 
           <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3 sm:px-6">
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>{t("cancel")}</Button>
-            <Button type="submit" className="star-action" disabled={isDrafting}>
+            <Button type="submit" className="star-action" disabled={isDrafting || hasScheduleError}>
               {isOperator ? t("submitOperator") : visibility === "org_private" ? tBank("savePrivate") : tBank("submitForReview")}
             </Button>
           </div>

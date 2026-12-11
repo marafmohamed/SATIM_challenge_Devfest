@@ -9,6 +9,8 @@ import {
   LLM_PROVIDER,
   type LlmProvider,
 } from './llm-provider.interface';
+import type { TenantScope } from '../auth/auth.types';
+import { EXPLANATION_FIELDS, HISTORY_FIELDS, readAlertResponse, readDemoAlert, readDemoHistory } from './alert-explanation';
 
 export type SupportedLocale = 'en' | 'fr';
 
@@ -129,21 +131,54 @@ export class AiAssistantService {
     };
   }
 
-  async summarizeAlert(alertId: string, locale: SupportedLocale = 'en') {
+  async summarizeAlert(input: unknown, scope: TenantScope) {
     this.assertEnabled();
+    const { alertId, ...facts } = readDemoAlert(input, scope);
+    const completion = await this.llmProvider.complete({
+      messages: [
+        {
+          role: 'system',
+          content: [
+            'Explain one synthetic payment-volume alert in its requested locale. Return only a JSON object with four short strings: detection, trigger, uncertainty, firstCheck.',
+            'Detection describes how the model forecast flagged the payment channel and uses the forecast horizon as lead time, not the volume measurement period. Describe the linked factor as an estimate.',
+            'Trigger explains which configured rule was met (volume, surge, or both). Compare forecastVolume with absoluteThresholdValue only for the volume rule. For surge, use surgePct vs surgeThresholdPct and explain it is relative to usual volume. thresholdValue is the cutoff shown in the plot.',
+            'Uncertainty explains the supplied 80% prediction range, its bounds, and where it sits relative to the plotted threshold. Do not imply a guarantee, capacity result, or an observed incident.',
+            'FirstCheck gives one human verification step based on verificationContext. Never prescribe automatic changes. Use only supplied facts.',
+          ].join(' '),
+        },
+        { role: 'user', content: JSON.stringify(facts) },
+      ],
+      temperature: 0.1,
+      maxTokens: 450,
+    });
 
     return {
       alertId,
-      summary:
-        locale === 'fr'
-          ? `Résumé en lecture seule pour l'alerte ${alertId} (connecter le contexte alerte lors de l'implémentation métier).`
-          : `Read-only summary stub for alert ${alertId} (wire alert context during feature implementation).`,
-      keyFactors: [
-        'Expected volume peak estimate with uncertainty band',
-        'Human verification required before operational changes',
-      ],
-      provider: this.llmProvider.providerName,
+      explanation: readAlertResponse(completion.content, EXPLANATION_FIELDS),
+      provider: completion.provider,
+      model: completion.model,
     };
+  }
+
+  async analyzeAlertHistory(input: unknown, scope: TenantScope) {
+    this.assertEnabled();
+    const facts = readDemoHistory(input, scope);
+    const completion = await this.llmProvider.complete({
+      messages: [
+        {
+          role: 'system',
+          content: [
+            'Analyze the selected time window of a synthetic payment-volume alert history in the requested locale. The replay phase marks the end of the window. Limit the assessment to the supplied alert entries.',
+            'Return only JSON with three short strings: assessment, drivers, nextCheck.',
+            'Use the supplied count and priority distribution to assess alert pressure during the selected period. These forecasts do not establish availability, incidents, root causes, or infrastructure capacity.',
+            'Describe estimated event factors and actual alert trigger rules separately. Give one human verification step based on the supplied context. Use only these facts and take no actions.',
+          ].join(' '),
+        },
+        { role: 'user', content: JSON.stringify(facts) },
+      ],
+      maxTokens: 360,
+    });
+    return { analysis: readAlertResponse(completion.content, HISTORY_FIELDS), provider: completion.provider, model: completion.model };
   }
 
   async ask(question: string, locale: SupportedLocale = 'en') {

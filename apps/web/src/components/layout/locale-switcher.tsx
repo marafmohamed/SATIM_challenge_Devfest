@@ -33,9 +33,9 @@ export function LocaleSwitcher() {
 
   return (
     <Select value={locale} onValueChange={handleSelect} disabled={isPending}>
-      <SelectTrigger aria-label={t("languageToggle")}>
+      <SelectTrigger aria-label={t("languageToggle")} className="max-sm:size-8 max-sm:justify-center max-sm:px-0 max-sm:[&>svg:last-child]:hidden">
         <LanguageIcon aria-hidden="true" className="text-muted-foreground" />
-        <SelectValue />
+        <span className="hidden sm:contents"><SelectValue /></span>
       </SelectTrigger>
       <SelectContent position="popper" align="end">
         <SelectGroup>
