@@ -6,6 +6,8 @@ export const BANK_PAGE_ROUTES = {
   "/forecasts/breakdown": `${BANK_OVERVIEW}/forecasts/breakdown`,
   "/events": `${BANK_OVERVIEW}/events`,
   "/alerts": `${BANK_OVERVIEW}/alerts`,
+  "/audit": `${BANK_OVERVIEW}/audit`,
+  "/users": `${BANK_OVERVIEW}/users`,
 } as const;
 
 export function getBankRoute(pathname: string) {
@@ -26,7 +28,7 @@ export function getSignedInRoute(bankAccount: boolean, next: string) {
     return bankRoute ? `${bankRoute}${suffix}` : BANK_OVERVIEW;
   }
 
-  return Object.hasOwn(BANK_PAGE_ROUTES, pathname) || pathname === "/audit"
+  return Object.hasOwn(BANK_PAGE_ROUTES, pathname) || pathname === "/audit" || pathname === "/users"
     ? `${pathname}${suffix}`
     : "/";
 }

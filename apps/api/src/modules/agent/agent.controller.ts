@@ -70,7 +70,7 @@ export class AgentController {
   async getRun(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     const user = request.user!;
     const run = uuid.safeParse(id).success ? await this.runs.findById(id) : null;
-    if (!run || (run.userEmail !== user.email && user.role !== 'OPERATOR')) {
+    if (!run || (run.userEmail !== user.email && user.role !== 'OPERATOR' && user.role !== 'SATIM_ADMIN')) {
       throw new NotFoundException('Agent run not found.');
     }
     return run;

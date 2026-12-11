@@ -30,6 +30,7 @@ import {
 } from "@/lib/data";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { isSatimRole } from "@/lib/demo-accounts";
 import { useAiAssistant } from "@/components/layout/ai-assistant-sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -125,7 +126,7 @@ export function ForecastsView() {
   const { account } = useDemoSession();
   const { queryContext, approveEvent } = useDemoReplay();
   const { openAssistant } = useAiAssistant();
-  const isOperator = account.role === "OPERATOR";
+  const isOperator = isSatimRole(account.role);
 
   const initialTab = ((): ForecastTab => {
     const raw = searchParams.get("tab");

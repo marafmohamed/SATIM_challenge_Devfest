@@ -356,27 +356,102 @@ export function useThresholdPreviewQuery(
   return IS_API_MODE && estimate !== null ? estimate : fallback;
 }
 
-export function useAuditLogsQuery(ctx: DataQueryContext): AuditLogEntry[] {
+export interface AuditQueryFilters {
+  action?: string;
+  actorRole?: string;
+  search?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface AuditQueryResult {
+  items: AuditLogEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export function useAuditLogsQuery(
+  ctx: DataQueryContext,
+  filters?: AuditQueryFilters
+): AuditQueryResult {
   const { apiRevision } = useDemoReplay();
   const { account } = useDemoSession();
-  const fallback = React.useMemo(() => dataSource.getAuditLogs(ctx), [ctx]);
+  const canReadAudit = account.role !== "BANK_USER";
+  const page = filters?.page ?? 1;
+  const pageSize = filters?.pageSize ?? 20;
+
+  const fallback = React.useMemo<AuditQueryResult>(() => {
+    const raw = dataSource.getAuditLogs(ctx);
+    const scoped =
+      account.role === "BANK_ADMIN" && account.bankId
+        ? raw.filter((e) => e.bankId === account.bankId)
+        : raw;
+    const start = (page - 1) * pageSize;
+    return {
+      items: scoped.slice(start, start + pageSize),
+      total: scoped.length,
+      page,
+      pageSize,
+    };
+  }, [ctx, account.role, account.bankId, page, pageSize]);
 
   const path = React.useMemo(() => {
-    if (!IS_API_MODE || account.role !== "OPERATOR") return null;
-    const params = new URLSearchParams({ limit: "200" });
-    if (ctx.bankId && ctx.bankId !== "all") params.set("bankId", ctx.bankId);
+    if (!IS_API_MODE || !canReadAudit) return null;
+    const params = new URLSearchParams({
+      page: String(page),
+      pageSize: String(pageSize),
+    });
+    if (ctx.bankId && ctx.bankId !== "all" && account.role !== "BANK_ADMIN") {
+      params.set("bankId", ctx.bankId);
+    }
+    if (filters?.action && filters.action !== "all") {
+      params.set("action", filters.action);
+    }
+    if (filters?.actorRole && filters.actorRole !== "all") {
+      params.set("actorRole", filters.actorRole);
+    }
+    if (filters?.search?.trim()) {
+      params.set("search", filters.search.trim());
+    }
+    if (filters?.from) params.set("from", filters.from);
+    if (filters?.to) params.set("to", filters.to);
     return `/audit?${params.toString()}`;
-  }, [ctx.bankId, account.role]);
+  }, [
+    canReadAudit,
+    ctx.bankId,
+    account.role,
+    filters?.action,
+    filters?.actorRole,
+    filters?.search,
+    filters?.from,
+    filters?.to,
+    page,
+    pageSize,
+  ]);
 
   return useApiQuery(
-    IS_API_MODE && account.role === "OPERATOR",
+    IS_API_MODE && canReadAudit,
     path,
     fallback,
     (raw) => {
-      const items = (raw as { items?: ApiAuditDto[] })?.items ?? [];
-      return items
+      const payload = raw as {
+        items?: ApiAuditDto[];
+        total?: number;
+        page?: number;
+        pageSize?: number;
+      };
+      const items = (payload?.items ?? [])
         .map(mapApiAudit)
         .filter((item): item is AuditLogEntry => item !== null);
+      return {
+        items,
+        total: payload?.total ?? items.length,
+        page: payload?.page ?? page,
+        pageSize: payload?.pageSize ?? pageSize,
+      };
     },
     apiRevision
   );

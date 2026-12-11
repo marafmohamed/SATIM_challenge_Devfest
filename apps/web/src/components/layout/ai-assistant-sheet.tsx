@@ -39,6 +39,7 @@ import {
 } from "@/components/events/new-event-sheet";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { isSatimRole } from "@/lib/demo-accounts";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import {
   AGENT_HISTORY_LIMIT,
@@ -238,7 +239,7 @@ export function AiAssistantProvider({
   const formSubmitted = React.useRef(false);
 
   const canCreate = account.role !== "BANK_USER";
-  const isOperator = account.role === "OPERATOR";
+  const isOperator = isSatimRole(account.role);
   const bankAccount = account.bankId !== null;
 
   React.useEffect(() => () => pendingRun.current?.abort(), []);

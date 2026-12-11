@@ -43,12 +43,12 @@ type FinishArgs = z.output<typeof FinishSchema>;
 
 /** Pages each role may open. Bank roles use the bank-space versions (the web maps them). */
 const PAGE_ROLES: Record<(typeof AGENT_PAGES)[number], readonly string[]> = {
-  overview: ['OPERATOR', 'BANK_ADMIN', 'BANK_USER'],
-  forecasts: ['OPERATOR', 'BANK_ADMIN', 'BANK_USER'],
-  forecasts_breakdown: ['OPERATOR', 'BANK_ADMIN', 'BANK_USER'],
-  events: ['OPERATOR', 'BANK_ADMIN', 'BANK_USER'],
-  alerts: ['OPERATOR', 'BANK_ADMIN', 'BANK_USER'],
-  audit: ['OPERATOR'],
+  overview: ['SATIM_ADMIN', 'OPERATOR', 'BANK_ADMIN', 'BANK_USER'],
+  forecasts: ['SATIM_ADMIN', 'OPERATOR', 'BANK_ADMIN', 'BANK_USER'],
+  forecasts_breakdown: ['SATIM_ADMIN', 'OPERATOR', 'BANK_ADMIN', 'BANK_USER'],
+  events: ['SATIM_ADMIN', 'OPERATOR', 'BANK_ADMIN', 'BANK_USER'],
+  alerts: ['SATIM_ADMIN', 'OPERATOR', 'BANK_ADMIN', 'BANK_USER'],
+  audit: ['SATIM_ADMIN', 'OPERATOR', 'BANK_ADMIN'],
 };
 
 const PAGE_LABELS: Record<string, string> = {
@@ -135,7 +135,7 @@ function isDeclaring(input: string, formOpen: boolean): boolean {
 export class AssistantChatSkill implements AgentSkill<typeof AssistantContextSchema, typeof FinishSchema> {
   readonly id = 'assistant.chat';
   readonly description = 'Answer questions about forecasts, alerts, events and how to use the platform; open pages; prepare event declarations for review.';
-  readonly allowedRoles = ['OPERATOR', 'BANK_ADMIN', 'BANK_USER'] as const;
+  readonly allowedRoles = ['SATIM_ADMIN', 'OPERATOR', 'BANK_ADMIN', 'BANK_USER'] as const;
   readonly toolNames = [
     'forecast_overview',
     'alerts_active',

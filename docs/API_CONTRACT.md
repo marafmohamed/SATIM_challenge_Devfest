@@ -21,6 +21,7 @@ Seeded demo accounts:
 | `POST` | `/api/auth/login` | Requires `{ email, password }`. Returns `{ token, expiresAt, user, tenantScope }`. |
 | `GET` | `/api/auth/me` | Returns `{ expiresAt, user, tenantScope }` for an active token. |
 | `POST` | `/api/auth/logout` | Revokes the supplied Bearer token and returns `204`. Reusing a revoked or expired token on protected endpoints returns `401`. |
+| `PATCH` | `/api/auth/password` | Authenticated self-service password change `{ currentPassword, newPassword }` → `204`. |
 
 The password-backed demo sign-ins are `admin@admin.com` / `admin` (SATIM operator), `bank1@bank1.com` / `bank1` (Bank A admin), and `bank2@bank2.com` / `bank2` (Bank B admin). The existing form sends these addresses to `POST /api/auth/login` and uses the returned token with the matching demo workspace. API clients can also pass the short username in the `email` field. These sign-ins reuse the seeded user IDs and bank scopes. The original demo shortcuts and mock dashboard data continue to work.
 
@@ -104,7 +105,11 @@ The Declare event sheet submits the reviewed form to the Events API and adds the
 | `PUT` | `/api/alerts/thresholds/:channel` | Operator-only threshold update `{ absoluteVolume, surgePct }` (syncs 24h & 1h rules + atomic `threshold_updated` audit entry). |
 | `POST` | `/api/alerts/thresholds/preview` | Operator-only read-only preview `{ channel, absoluteVolume, surgePct }` → `{ estimatedAlerts }`. |
 | `GET` | `/api/alerts/history` | Returns `{ period, through, items }` for `period=24h\|7d\|30d` combining live alerts and historical labeled peaks. |
-| `GET` | `/api/audit` | Operator-only append-only audit feed (`?action=&bankId=&search=&limit=`) returning `{ items, total }` with resolved target labels and before/after summaries. |
+| `GET` | `/api/audit` | Append-only audit feed accessible to `SATIM_ADMIN`, `OPERATOR` (full network), and `BANK_ADMIN` (strictly scoped to own `bank_id`). Supports `?action=&actorRole=&bankId=&search=&from=&to=&page=&pageSize=` returning `{ items, total, page, pageSize }`. |
+| `GET` | `/api/users` | Paginated user management list (`SATIM_ADMIN` all banks/roles; `BANK_ADMIN` strictly own `bank_id`). Supports `?search=&role=&status=&bankId=&page=&pageSize=`. |
+| `POST` | `/api/users` | Create a new user (`SATIM_ADMIN` any role; `BANK_ADMIN` `BANK_ADMIN`/`BANK_USER` within own bank). Logs `user_created` in `audit_entries`. |
+| `PATCH` | `/api/users/:id` | Update name, role, bank, status (`active\|disabled`), or reset password. Disabling/resetting revokes active sessions and logs `user_updated`/`user_status_changed`. |
+| `DELETE` | `/api/users/:id` | Permanently remove user (blocks self-delete, revokes sessions, logs `user_deleted`). |
 | `GET` | `/api/banks` | Returns `{ items }` of authorized banks (all 5 `bank_a`–`bank_e` for Operator; own bank only for Bank roles). |
 | `GET` | `/api/notifications` | Returns tenant-scoped two-way workflow notifications `{ items, unreadCount }` (Operator receives bank submissions/edits/withdrawals; Banks receive approve/reject/withdrawal decisions for their `bank_id`). |
 | `PATCH` | `/api/notifications/:id/read` | Marks a single authorized notification as read (`readAt = NOW()`). |

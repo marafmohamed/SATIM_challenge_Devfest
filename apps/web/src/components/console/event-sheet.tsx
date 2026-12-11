@@ -49,6 +49,7 @@ import {
 import { BANK_PAGE_ROUTES } from "@/lib/bank-routes";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { isSatimRole } from "@/lib/demo-accounts";
 import { CategoryIcon } from "./icons";
 import {
   ChannelPill,
@@ -136,7 +137,7 @@ export function EventSheet({
     setWithdrawReason("");
   }, [open, event?.id, dateKey]);
 
-  const isOperator = account.role === "OPERATOR";
+  const isOperator = isSatimRole(account.role);
   const canCreate = account.role !== "BANK_USER";
   const showImpact =
     !event?.sharedOnly && (isOperator || event?.status === "approved");

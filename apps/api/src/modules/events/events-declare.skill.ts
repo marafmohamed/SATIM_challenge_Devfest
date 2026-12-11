@@ -43,7 +43,7 @@ type FinishArgs = z.output<typeof FinishSchema>;
 export class EventsDeclareSkill implements AgentSkill<typeof ContextSchema, typeof FinishSchema> {
   readonly id = 'events.declare';
   readonly description = 'Prepare a payment-calendar event declaration for the user to review, and answer questions about it.';
-  readonly allowedRoles = ['OPERATOR', 'BANK_ADMIN'] as const;
+  readonly allowedRoles = ['SATIM_ADMIN', 'OPERATOR', 'BANK_ADMIN'] as const;
   /** No write tool: the user submits the reviewed form through `POST /api/events`. */
   readonly toolNames = [] as const;
   readonly maxSteps = 2;
@@ -110,7 +110,7 @@ export class EventsDeclareSkill implements AgentSkill<typeof ContextSchema, type
       userText: ctx.userText,
       today: ctx.today,
       locale,
-      isOperator: ctx.user.role === 'OPERATOR',
+      isOperator: ctx.user.role === 'OPERATOR' || ctx.user.role === 'SATIM_ADMIN',
       visibilityHint: context.visibility,
       note: finish.note,
     });

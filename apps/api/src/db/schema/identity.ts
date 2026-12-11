@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, jsonb, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
 
-export type UserRole = 'OPERATOR' | 'BANK_ADMIN' | 'BANK_USER';
+export type UserRole = 'SATIM_ADMIN' | 'OPERATOR' | 'BANK_ADMIN' | 'BANK_USER';
+export type UserStatus = 'active' | 'disabled';
 
 export const banks = pgTable('banks', {
   id: varchar('id', { length: 64 }).primaryKey(),
@@ -23,14 +24,16 @@ export const users = pgTable('users', {
   passwordHash: varchar('password_hash', { length: 255 }).notNull(),
   name: varchar('name', { length: 120 }).notNull(),
   role: varchar('role', { length: 32 }).$type<UserRole>().notNull(),
+  status: varchar('status', { length: 16 }).$type<UserStatus>().default('active').notNull(),
   bankId: varchar('bank_id', { length: 64 }).references(() => banks.id),
+  lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true })
     .defaultNow()
     .notNull(),
 }, (table) => [
   index('users_bank_idx').on(table.bankId),
   check('users_role_scope_check', sql`
-    (${table.role} = 'OPERATOR' AND ${table.bankId} IS NULL)
+    (${table.role} IN ('SATIM_ADMIN', 'OPERATOR') AND ${table.bankId} IS NULL)
     OR (${table.role} IN ('BANK_ADMIN', 'BANK_USER') AND ${table.bankId} IS NOT NULL)
   `),
 ]);

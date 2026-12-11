@@ -12,6 +12,7 @@ import {
   ClipboardDocumentListIcon,
   Squares2X2Icon,
   TvIcon,
+  UsersIcon,
 } from "@heroicons/react/24/outline";
 import { AiButton } from "@/components/ui/ai-button";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
@@ -30,19 +31,21 @@ import {
   AiAssistantProvider,
   useAiAssistant,
 } from "@/components/layout/ai-assistant-sheet";
+import { AccountDialogButton } from "@/components/layout/account-dialog";
 import { LocaleSwitcher } from "@/components/layout/locale-switcher";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { TenantSwitcher } from "@/components/layout/tenant-switcher";
 import { DemoTimelineSwitcher } from "@/components/layout/demo-timeline-switcher";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BANK_OVERVIEW, getBankRoute } from "@/lib/bank-routes";
+import { isSatimRole, type UserRole } from "@/lib/demo-accounts";
 import { cn } from "@/lib/utils";
 
 type NavItem = {
-  href: "/" | "/forecasts" | "/events" | "/alerts" | "/audit";
-  labelKey: "overview" | "forecasts" | "events" | "alerts" | "audit";
+  href: "/" | "/forecasts" | "/events" | "/alerts" | "/audit" | "/users";
+  labelKey: "overview" | "forecasts" | "events" | "alerts" | "audit" | "users";
   icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
-  operatorOnly?: boolean;
+  allowedRoles?: UserRole[];
 };
 
 const NAV_ITEMS: NavItem[] = [
@@ -70,7 +73,13 @@ const NAV_ITEMS: NavItem[] = [
     href: "/audit",
     labelKey: "audit",
     icon: ClipboardDocumentListIcon,
-    operatorOnly: true,
+    allowedRoles: ["SATIM_ADMIN", "OPERATOR", "BANK_ADMIN"],
+  },
+  {
+    href: "/users",
+    labelKey: "users",
+    icon: UsersIcon,
+    allowedRoles: ["SATIM_ADMIN", "BANK_ADMIN"],
   },
 ];
 
@@ -88,9 +97,9 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { pendingApprovalsCount, activeAlertsCount, hasHighAlert } =
     useDemoReplay();
 
-  const isOperator = account.role === "OPERATOR";
+  const isOperator = isSatimRole(account.role);
   const visibleItems = NAV_ITEMS.filter(
-    (item) => !item.operatorOnly || isOperator
+    (item) => !item.allowedRoles || item.allowedRoles.includes(account.role)
   );
 
   async function handleSignOut() {
@@ -221,9 +230,10 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         )}
       </nav>
 
-      {/* Quiet presenter demo timeline switcher */}
-      <div className="flex shrink-0 flex-col gap-2 border-t border-sidebar-border p-3">
+      {/* Quiet presenter demo timeline switcher + account + sign out */}
+      <div className="flex shrink-0 flex-col gap-1 border-t border-sidebar-border p-3">
         <DemoTimelineSwitcher />
+        <AccountDialogButton className={NAV_ACTION_CLASS} />
         <Button
           type="button"
           variant="ghost"
@@ -260,7 +270,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const bankOverview = bankPath && pagePath === "/";
   const operatorAlerts = !bankPath && pagePath === "/alerts";
   const bankAccount = account.bankId !== null;
-  const needsRedirect = isReady && bankPath !== bankAccount;
+  const forbiddenPage =
+    (pagePath.startsWith("/users") &&
+      account.role !== "SATIM_ADMIN" &&
+      account.role !== "BANK_ADMIN") ||
+    (pagePath.startsWith("/audit") && account.role === "BANK_USER");
+  const needsRedirect = isReady && (bankPath !== bankAccount || forbiddenPage);
   const previousAccount = React.useRef<string | null>(null);
 
   React.useEffect(() => {
@@ -286,6 +301,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     if (pagePath.startsWith("/events")) return tPages("events.title");
     if (pagePath.startsWith("/alerts")) return bankPath ? tNav("alerts") : tPages("alerts.title");
     if (pagePath.startsWith("/audit")) return tPages("audit.title");
+    if (pagePath.startsWith("/users")) return tPages("users.title");
     return bankOverview && account.bankId ? tBanks(account.bankId) : tPages("overview.title");
   }, [account.bankId, bankOverview, bankPath, pagePath, tBanks, tNav, tPages]);
 
@@ -388,7 +404,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (isReady && !isSignedIn && !isLogin) {
       const next = encodeURIComponent(pathname + window.location.search);
       router.replace(`/login?next=${next}`);
-    } else if (isReady && isSignedIn && isTvWall && account.role !== "OPERATOR") {
+    } else if (isReady && isSignedIn && isTvWall && !isSatimRole(account.role)) {
       router.replace(BANK_OVERVIEW);
     }
   }, [account.role, isReady, isSignedIn, isLogin, isTvWall, pathname, router]);
@@ -396,7 +412,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (isLogin) return children;
   if (!isReady || !isSignedIn) return null;
   if (isTvWall) {
-    if (account.role !== "OPERATOR") return null;
+    if (!isSatimRole(account.role)) return null;
     return <React.Fragment key={account.id}>{children}</React.Fragment>;
   }
 

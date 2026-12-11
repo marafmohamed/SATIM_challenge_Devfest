@@ -17,6 +17,7 @@ import { CategoryIcon, ChannelIcon } from "@/components/console/icons";
 import { SeverityDot } from "@/components/console/status-badges";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { isSatimRole } from "@/lib/demo-accounts";
 import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -289,7 +290,7 @@ export function NewEventSheet({
   const locale = useLocale();
   const { account, token } = useDemoSession();
   const { createEvent, updateEvent, ingestServerEvent } = useDemoReplay();
-  const isOperator = account.role === "OPERATOR";
+  const isOperator = isSatimRole(account.role);
   const isEditing = editEvent !== null;
   const id = React.useId();
   const today = IS_API_MODE ? API_REFERENCE_DATE : paymentDate(new Date());

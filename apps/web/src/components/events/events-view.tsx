@@ -42,6 +42,7 @@ import {
 import { PAYMENT_TIME_ZONE, paymentDate } from "@/lib/payment-time";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { isSatimRole } from "@/lib/demo-accounts";
 import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { ConfirmEventApproval } from "@/components/console/confirm-event-approval";
@@ -138,7 +139,7 @@ export function EventsView({
   const { account } = useDemoSession();
   const { queryContext, approveEvent, rejectEvent } = useDemoReplay();
 
-  const isOperator = account.role === "OPERATOR";
+  const isOperator = isSatimRole(account.role);
   const canCreate = account.role !== "BANK_USER";
 
   const [activeTab, setActiveTab] = React.useState<

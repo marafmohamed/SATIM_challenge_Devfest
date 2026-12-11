@@ -4,6 +4,7 @@ import * as React from "react";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { apiFetch } from "@/lib/api/client";
 import { IS_API_MODE } from "@/lib/api/config";
+import { isSatimRole } from "@/lib/demo-accounts";
 import {
   DEMO_STEPS,
   dataSource,
@@ -311,7 +312,7 @@ export function DemoReplayProvider({
 
   const approveEvent = React.useCallback(
     (eventId: string) => {
-      if (account.role !== "OPERATOR") return;
+      if (!isSatimRole(account.role)) return;
       if (IS_API_MODE && token) {
         void apiFetch(`/events/${eventId}/status`, {
           method: "PATCH",
@@ -366,7 +367,7 @@ export function DemoReplayProvider({
 
   const rejectEvent = React.useCallback(
     (eventId: string, comment: string) => {
-      if (account.role !== "OPERATOR" || !comment.trim()) return;
+      if (!isSatimRole(account.role) || !comment.trim()) return;
       if (IS_API_MODE && token) {
         void apiFetch(`/events/${eventId}/status`, {
           method: "PATCH",
@@ -421,7 +422,7 @@ export function DemoReplayProvider({
   const createEvent = React.useCallback(
     (input: CreateEventInput): EventItem => {
       if (account.role === "BANK_USER") throw new Error("Event declaration requires a write role");
-      const isOperator = account.role === "OPERATOR";
+      const isOperator = isSatimRole(account.role);
       const nowIso = new Date().toISOString();
       const status = isOperator
         ? "approved"
@@ -622,7 +623,7 @@ export function DemoReplayProvider({
 
   const acknowledgeAlert = React.useCallback(
     (alertId: string) => {
-      if (account.role !== "OPERATOR") return;
+      if (!isSatimRole(account.role)) return;
       if (IS_API_MODE && token) {
         void apiFetch(`/alerts/${alertId}/ack`, {
           method: "PATCH",
@@ -663,7 +664,7 @@ export function DemoReplayProvider({
 
   const updateThreshold = React.useCallback(
     (channel: ChannelId, absoluteVolume: number, surgePct: number) => {
-      if (account.role !== "OPERATOR") return;
+      if (!isSatimRole(account.role)) return;
       if (IS_API_MODE && token) {
         void apiFetch(`/alerts/thresholds/${channel}`, {
           method: "PUT",
@@ -710,7 +711,7 @@ export function DemoReplayProvider({
   );
 
   const resetDemo = React.useCallback(() => {
-    if (account.role !== "OPERATOR") return;
+    if (!isSatimRole(account.role)) return;
     if (IS_API_MODE && token) {
       setActiveReplayStep(null);
       void apiFetch("/demo/reset", {

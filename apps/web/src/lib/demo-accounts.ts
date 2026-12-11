@@ -1,11 +1,19 @@
 import type { BankFilter } from "@/lib/data/types";
 
-export type UserRole = "OPERATOR" | "BANK_ADMIN" | "BANK_USER";
+export type UserRole = "SATIM_ADMIN" | "OPERATOR" | "BANK_ADMIN" | "BANK_USER";
+
+export function isSatimRole(role: UserRole): boolean {
+  return role === "SATIM_ADMIN" || role === "OPERATOR";
+}
 
 export interface DemoAccount {
   id: string;
   email: string;
+  name?: string;
+  loginEmail?: string;
+  defaultPassword?: string;
   labelKey:
+    | "satimAdmin"
     | "operator"
     | "bankAAdmin"
     | "bankAUser"
@@ -16,6 +24,15 @@ export interface DemoAccount {
 }
 
 export const DEMO_ACCOUNTS: DemoAccount[] = [
+  {
+    id: "demo-satim-admin",
+    email: "admin@satim.demo",
+    loginEmail: "admin@admin.com",
+    defaultPassword: "admin",
+    labelKey: "satimAdmin",
+    role: "SATIM_ADMIN",
+    bankId: null,
+  },
   {
     id: "demo-operator",
     email: "operator@satim.demo",
@@ -59,7 +76,8 @@ export const API_BASE_URL =
 export const DEMO_PASSWORD = "demo1234";
 
 const AUTHENTICATED_DEMO_EMAILS: ReadonlyMap<string, DemoAccount["labelKey"]> = new Map([
-  ["admin@admin.com", "operator"],
+  ["admin@admin.com", "satimAdmin"],
+  ["admin@satim.demo", "satimAdmin"],
   ["bank1@bank1.com", "bankAAdmin"],
   ["bank2@bank2.com", "bankBAdmin"],
 ]);
@@ -75,7 +93,13 @@ export function resolveDemoLogin(email: string) {
 
 interface ApiSession {
   expiresAt: string;
-  user: Pick<DemoAccount, "role" | "bankId">;
+  user: {
+    id?: string;
+    email?: string;
+    name?: string;
+    role: UserRole;
+    bankId: Exclude<BankFilter, "all"> | null;
+  };
 }
 
 export async function createDemoSession(email: string, password: string, signal?: AbortSignal) {

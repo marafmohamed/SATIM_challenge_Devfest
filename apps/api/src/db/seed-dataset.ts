@@ -279,10 +279,21 @@ export async function seedImmutableDataset(
   }
 
   for (const account of demoUsers) {
-    await db
-      .insert(schema.users)
-      .values(account)
-      .onConflictDoNothing({ target: schema.users.email });
+    const isDemoAdmin = account.email === 'admin@satim.demo';
+    if (isDemoAdmin) {
+      await db
+        .insert(schema.users)
+        .values(account)
+        .onConflictDoUpdate({
+          target: schema.users.email,
+          set: { role: account.role, name: account.name, status: 'active' },
+        });
+    } else {
+      await db
+        .insert(schema.users)
+        .values(account)
+        .onConflictDoNothing({ target: schema.users.email });
+    }
   }
 
   // 4. Stream-import transactions_hourly_train.csv -> hourly_volumes (once)
@@ -414,7 +425,7 @@ export async function seedMutableLiveState(
       .from(schema.events)
       .where(and(
         eq(schema.events.isReplay, false),
-        eq(schema.events.externalId, packDir ? 'CAL_0001' : 'DEMO_AADL_PENDING'),
+        eq(schema.events.externalId, 'DEMO_AADL_PENDING'),
       ))
       .limit(1);
     if (existing) {
@@ -736,8 +747,12 @@ export async function seedMutableLiveState(
       }
     }
 
-    await tx.insert(schema.eventVersions).values(versionRows);
-    await tx.insert(schema.eventHistory).values(historyRows);
+    if (versionRows.length > 0) {
+      await tx.insert(schema.eventVersions).values(versionRows);
+    }
+    if (historyRows.length > 0) {
+      await tx.insert(schema.eventHistory).values(historyRows);
+    }
 
     // 4. Import event_audit_log.csv -> audit_entries
     const auditRows: Array<typeof schema.auditEntries.$inferInsert> = [];

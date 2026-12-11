@@ -28,6 +28,7 @@ import { AiRecommendedCheck } from "@/components/overview/ai-recommended-check";
 import { MiniEventsCalendar } from "@/components/overview/mini-events-calendar";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { isSatimRole } from "@/lib/demo-accounts";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { BANK_PAGE_ROUTES } from "@/lib/bank-routes";
@@ -70,7 +71,7 @@ export function OverviewView() {
   const chartFocus = useSeriesFocus();
   const chartZoom = useChartZoom();
 
-  const isOperator = account.role === "OPERATOR";
+  const isOperator = isSatimRole(account.role);
   const canCreate = account.role !== "BANK_USER";
   const forecastsHref = isOperator ? "/forecasts" : BANK_PAGE_ROUTES["/forecasts"];
   const alertsHref = isOperator ? "/alerts" : BANK_PAGE_ROUTES["/alerts"];

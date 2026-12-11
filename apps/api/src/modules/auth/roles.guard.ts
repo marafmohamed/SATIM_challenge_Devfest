@@ -29,7 +29,11 @@ export class RolesGuard implements CanActivate {
       throw new ForbiddenException('Missing authenticated user context.');
     }
 
-    if (!requiredRoles.includes(user.role)) {
+    const hasRole =
+      requiredRoles.includes(user.role) ||
+      (user.role === 'SATIM_ADMIN' && requiredRoles.includes('OPERATOR'));
+
+    if (!hasRole) {
       throw new ForbiddenException(
         `Role ${user.role} is not permitted for this action.`,
       );

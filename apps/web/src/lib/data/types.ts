@@ -244,7 +244,25 @@ export type AuditActionType =
   | "event_rejected"
   | "event_withdrawn"
   | "alert_acknowledged"
-  | "threshold_updated";
+  | "threshold_updated"
+  | "forecast_recalculated"
+  | "user_created"
+  | "user_updated"
+  | "user_status_changed"
+  | "user_deleted";
+
+export type UserAccountStatus = "active" | "disabled";
+
+export interface ManagedUser {
+  id: string;
+  email: string;
+  name: string;
+  role: "SATIM_ADMIN" | "OPERATOR" | "BANK_ADMIN" | "BANK_USER";
+  status: UserAccountStatus;
+  bankId: BankId | null;
+  lastLoginAt: string | null;
+  createdAt: string;
+}
 
 export type NotificationType =
   | "event_submitted"
@@ -283,7 +301,7 @@ export interface AuditLogEntry {
   id: string;
   timestamp: string;
   actorEmail: string;
-  actorRole: "OPERATOR" | "BANK_ADMIN" | "BANK_USER" | "SYSTEM";
+  actorRole: "SATIM_ADMIN" | "OPERATOR" | "BANK_ADMIN" | "BANK_USER" | "SYSTEM";
   action: AuditActionType;
   targetLabel: string;
   targetEventId?: string;

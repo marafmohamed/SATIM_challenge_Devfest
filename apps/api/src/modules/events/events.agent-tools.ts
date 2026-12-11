@@ -47,7 +47,7 @@ export class EventsCreateTool implements AgentTool<typeof EventsCreateArgsSchema
   readonly description =
     'Declare one payment-calendar event for the signed-in user. It is saved for operator review, or kept private to the bank. Dates and times are Africa/Algiers local values; omitted times use 08:00-20:00.';
   readonly kind = 'write' as const;
-  readonly allowedRoles = ['OPERATOR', 'BANK_ADMIN'] as const;
+  readonly allowedRoles = ['SATIM_ADMIN', 'OPERATOR', 'BANK_ADMIN'] as const;
   readonly inputSchema = EventsCreateArgsSchema;
 
   constructor(private readonly events: EventsService) {}
@@ -106,7 +106,7 @@ export class EventsListTool implements AgentTool<typeof EventsListArgsSchema> {
   readonly description =
     'List the payment-calendar events visible to the signed-in user (tenant-scoped), optionally within a date range.';
   readonly kind = 'read' as const;
-  readonly allowedRoles = ['OPERATOR', 'BANK_ADMIN', 'BANK_USER'] as const;
+  readonly allowedRoles = ['SATIM_ADMIN', 'OPERATOR', 'BANK_ADMIN', 'BANK_USER'] as const;
   readonly inputSchema = EventsListArgsSchema;
 
   constructor(private readonly events: EventsService) {}
@@ -146,7 +146,7 @@ export class EventsHistoryTool implements AgentTool<typeof EventsHistoryArgsSche
   readonly description =
     'Audit trail of one saved event (created, approved, rejected, with who, when and the comment). Same visibility rules as the events list.';
   readonly kind = 'read' as const;
-  readonly allowedRoles = ['OPERATOR', 'BANK_ADMIN', 'BANK_USER'] as const;
+  readonly allowedRoles = ['SATIM_ADMIN', 'OPERATOR', 'BANK_ADMIN', 'BANK_USER'] as const;
   readonly inputSchema = EventsHistoryArgsSchema;
 
   constructor(private readonly events: EventsService) {}
@@ -202,7 +202,7 @@ export function eventFormProposal(args: Record<string, unknown>, ctx: AgentConte
     userText: ctx.userText,
     today: ctx.today,
     locale: ctx.locale,
-    isOperator: ctx.user.role === 'OPERATOR',
+    isOperator: ctx.user.role === 'OPERATOR' || ctx.user.role === 'SATIM_ADMIN',
     // A note explains a change to an existing draft; the first proposal speaks for itself.
     note: formOpen && typeof args.note === 'string' ? args.note : undefined,
     placement: 'beside_chat',
@@ -217,7 +217,7 @@ export class EventFormFillTool implements AgentTool<typeof EventFormFillArgsSche
     'Open or update the Declare event form next to the chat with the event the user describes. It saves nothing: the user reviews, edits and submits the form. Pass every field the user gave (and keep the current form values unless asked to change them). Dates and times are Africa/Algiers local values; omitted times use 08:00-20:00.';
   /** Read-kind: it only prepares a draft for the user's form. */
   readonly kind = 'read' as const;
-  readonly allowedRoles = ['OPERATOR', 'BANK_ADMIN'] as const;
+  readonly allowedRoles = ['SATIM_ADMIN', 'OPERATOR', 'BANK_ADMIN'] as const;
   readonly inputSchema = EventFormFillArgsSchema;
 
   async execute(args: z.output<typeof EventFormFillArgsSchema>, ctx: AgentContext): Promise<AgentToolResult> {
@@ -246,7 +246,7 @@ export class EventFormCloseTool implements AgentTool<typeof EventFormCloseArgsSc
   readonly description =
     'Close the Declare event form next to the chat and discard the draft, when the user says to cancel, discard or stop the declaration. Nothing was saved.';
   readonly kind = 'read' as const;
-  readonly allowedRoles = ['OPERATOR', 'BANK_ADMIN'] as const;
+  readonly allowedRoles = ['SATIM_ADMIN', 'OPERATOR', 'BANK_ADMIN'] as const;
   readonly inputSchema = EventFormCloseArgsSchema;
 
   async execute(): Promise<AgentToolResult> {

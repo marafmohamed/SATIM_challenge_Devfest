@@ -31,6 +31,7 @@ import {
 } from "@/lib/data";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { isSatimRole } from "@/lib/demo-accounts";
 import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { ConfirmAlertAcknowledgement } from "./confirm-alert-acknowledgement";
@@ -105,7 +106,7 @@ export function AlertsView() {
 
   const { account } = useDemoSession();
   const { queryContext, acknowledgeAlert, updateThreshold } = useDemoReplay();
-  const isOperator = account.role === "OPERATOR";
+  const isOperator = isSatimRole(account.role);
   const nowIso = getDemoStepMeta(queryContext.demoStep).nowIso;
   const bankNow = isOperator ? undefined : nowIso;
 

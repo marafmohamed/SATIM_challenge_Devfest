@@ -9,7 +9,7 @@ import {
   auditEntries, eventDeclarationRequests, eventForecastRefreshes, eventHistory, events,
   eventVersions, paymentChannels, type EventRecord,
 } from '../../db/schema';
-import type { AuthenticatedUser, TenantScope } from '../auth/auth.types';
+import { isSatimRole, type AuthenticatedUser, type TenantScope } from '../auth/auth.types';
 import { ForecastRefreshService } from '../forecasts/engine/forecast-refresh.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { declarationInput, decisionInput, optionalText, validateDeclarationStart } from './event-input';
@@ -79,7 +79,7 @@ export class EventWriteService {
   ) {}
 
   async declare(user: AuthenticatedUser, body: unknown, options: CreateEventOptions) {
-    const isOperator = user.role === 'OPERATOR';
+    const isOperator = isSatimRole(user.role);
     if (user.role === 'BANK_USER' || (!isOperator && !user.bankId)) {
       throw new ForbiddenException('Event declaration requires a write role.');
     }

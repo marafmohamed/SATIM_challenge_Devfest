@@ -18,6 +18,7 @@ import {
 } from "@/lib/data";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { isSatimRole } from "@/lib/demo-accounts";
 import {
   Dialog,
   DialogContent,
@@ -70,7 +71,7 @@ export function AlertDetailDialog({
 
   if (!alert) return null;
 
-  const isOperator = account.role === "OPERATOR";
+  const isOperator = isSatimRole(account.role);
   const active = isActiveAlert(alert, bankNow);
   const urgent = active && alert.severity === "high";
   const elevated = active && alert.severity === "medium";

@@ -33,16 +33,19 @@
     "fullNetwork": "Réseau complet",
     "accessLevels": {
       "admin": "Admin",
+      "operator": "Opérateur",
       "user": "Lecture seule"
     },
     "demoAccounts": "Comptes de démonstration",
     "demoPassword": "Mot de passe de démonstration par défaut : {password}",
     "roles": {
+      "SATIM_ADMIN": "Administrateur SATIM",
       "OPERATOR": "Opérateur SATIM",
       "BANK_ADMIN": "Administrateur de banque",
       "BANK_USER": "Utilisateur habilité · Lecture seule"
     },
     "accounts": {
+      "satimAdmin": "Administrateur SATIM",
       "operator": "Opérateur SATIM",
       "bankAAdmin": "Banque A · Administrateur",
       "bankAUser": "Banque A · Utilisateur habilité",
@@ -63,6 +66,7 @@
     "events": "Événements",
     "alerts": "Alertes",
     "audit": "Journal d'audit",
+    "users": "Utilisateurs",
     "bankSpace": "Espace banque",
     "tvWall": "Écran TV",
     "openMenu": "Ouvrir le menu de navigation",
@@ -77,6 +81,7 @@
     "workspaceOption": "{workspace}, {role}",
     "satimWorkspace": "SATIM",
     "pickerRoles": {
+      "SATIM_ADMIN": "Administrateur",
       "OPERATOR": "Opérateur",
       "BANK_ADMIN": "Administrateur",
       "BANK_USER": "Lecture seule"
@@ -86,11 +91,13 @@
     "apiConnected": "API synchronisée",
     "localDemo": "Aperçu démo",
     "roles": {
+      "SATIM_ADMIN": "Admin SATIM",
       "OPERATOR": "Opérateur",
       "BANK_ADMIN": "Admin banque",
       "BANK_USER": "Utilisateur banque (Lecture seule)"
     },
     "accounts": {
+      "satimAdmin": "Admin SATIM",
       "operator": "Opérateur SATIM",
       "bankAAdmin": "Banque A — Admin",
       "bankAUser": "Banque A — Utilisateur",
@@ -935,15 +942,27 @@
       "title": "Journal d'audit",
       "allActions": "Toutes les actions",
       "allActors": "Tous les acteurs",
+      "allRoles": "Tous les rôles",
+      "allDates": "Toutes les dates",
+      "clearDates": "Effacer la période",
+      "exportCsv": "Exporter CSV",
       "searchPlaceholder": "Rechercher acteur, cible ou note…",
       "count": "{count, plural, one {1 entrée} other {# entrées}}",
       "empty": "Aucune entrée d'audit ne correspond à ces filtres.",
       "columns": {
         "when": "Date",
         "actor": "Acteur",
+        "role": "Rôle",
         "action": "Action",
         "target": "Cible",
         "scope": "Périmètre"
+      },
+      "roles": {
+        "SATIM_ADMIN": "Admin SATIM",
+        "OPERATOR": "Opérateur SATIM",
+        "BANK_ADMIN": "Admin Banque",
+        "BANK_USER": "Utilisateur Banque",
+        "SYSTEM": "Système"
       },
       "actions": {
         "event_created": "Événement créé",
@@ -952,12 +971,90 @@
         "event_rejected": "Événement rejeté",
         "event_withdrawn": "Événement retiré",
         "alert_acknowledged": "Alerte acquittée",
-        "threshold_updated": "Seuil modifié"
+        "threshold_updated": "Seuil modifié",
+        "forecast_recalculated": "Prévision recalculée",
+        "user_created": "Utilisateur créé",
+        "user_updated": "Utilisateur modifié",
+        "user_status_changed": "Statut compte modifié",
+        "user_deleted": "Utilisateur supprimé"
       },
       "detail": {
         "before": "Avant",
         "after": "Après",
         "comment": "Note"
+      }
+    },
+    "users": {
+      "title": "Utilisateurs",
+      "searchPlaceholder": "Rechercher un nom ou e-mail…",
+      "allRoles": "Tous les rôles",
+      "allStatuses": "Tous les statuts",
+      "addUser": "Ajouter un utilisateur",
+      "exportCsv": "Exporter CSV",
+      "loading": "Chargement des utilisateurs…",
+      "empty": "Aucun utilisateur ne correspond à ces filtres.",
+      "youBadge": "Vous",
+      "neverLoggedIn": "Jamais",
+      "actionsMenu": "Actions pour {name}",
+      "columns": {
+        "name": "Utilisateur",
+        "email": "E-mail",
+        "role": "Rôle",
+        "scope": "Périmètre",
+        "status": "Statut",
+        "lastLogin": "Dernière connexion",
+        "actions": "Actions"
+      },
+      "roles": {
+        "SATIM_ADMIN": "Admin SATIM",
+        "OPERATOR": "Opérateur SATIM",
+        "BANK_ADMIN": "Admin Banque",
+        "BANK_USER": "Utilisateur Banque"
+      },
+      "statuses": {
+        "active": "Actif",
+        "disabled": "Désactivé"
+      },
+      "actions": {
+        "edit": "Modifier",
+        "resetPassword": "Réinitialiser le mot de passe",
+        "disable": "Désactiver le compte",
+        "enable": "Réactiver le compte",
+        "delete": "Supprimer"
+      },
+      "form": {
+        "createTitle": "Créer un utilisateur",
+        "editTitle": "Modifier l'utilisateur",
+        "name": "Nom complet",
+        "namePlaceholder": "Ex. : Amine Benali",
+        "email": "Adresse e-mail",
+        "role": "Rôle",
+        "bank": "Banque membre",
+        "password": "Mot de passe",
+        "passwordPlaceholder": "4 caractères minimum",
+        "cancel": "Annuler",
+        "createSubmit": "Créer le compte",
+        "saveChanges": "Enregistrer",
+        "saveFailed": "Impossible d'enregistrer l'utilisateur. Vérifiez les champs."
+      },
+      "resetDialog": {
+        "title": "Réinitialiser le mot de passe",
+        "desc": "Définissez un nouveau mot de passe pour {email}. Les sessions actives seront fermées.",
+        "newPassword": "Nouveau mot de passe",
+        "confirm": "Réinitialiser"
+      },
+      "deleteDialog": {
+        "title": "Supprimer ce compte ?",
+        "desc": "Supprimer {email} définitivement. Les sessions actives seront révoquées et l'action journalisée.",
+        "confirm": "Supprimer"
+      },
+      "toasts": {
+        "created": "Utilisateur créé",
+        "updated": "Utilisateur mis à jour",
+        "disabled": "Compte désactivé",
+        "enabled": "Compte réactivé",
+        "passwordReset": "Mot de passe réinitialisé",
+        "deleted": "Utilisateur supprimé"
       }
     },
     "bankSpace": {
@@ -994,6 +1091,20 @@
       "networkBaseline100": "Base habituelle (100)",
       "networkTrendSummary": "Réseau {change} vs habituel"
     }
+  },
+  "accountDialog": {
+    "trigger": "Mon compte",
+    "title": "Mon compte",
+    "email": "E-mail",
+    "role": "Rôle",
+    "scope": "Espace",
+    "changePasswordTitle": "Changer le mot de passe",
+    "currentPassword": "Mot de passe actuel",
+    "newPassword": "Nouveau mot de passe",
+    "cancel": "Annuler",
+    "save": "Mettre à jour",
+    "passwordUpdated": "Mot de passe mis à jour",
+    "passwordError": "Mot de passe actuel incorrect ou nouveau mot de passe invalide."
   },
   "notifications": {
     "title": "Notifications",
