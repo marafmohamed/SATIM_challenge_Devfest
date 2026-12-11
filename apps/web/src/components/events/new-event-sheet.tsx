@@ -2,12 +2,14 @@
 
 import * as React from "react";
 import {
+  ArrowPathIcon,
   CheckCircleIcon,
   ChevronDownIcon,
   ClockIcon,
   DocumentTextIcon,
   GlobeAltIcon,
   LockClosedIcon,
+  SparklesIcon,
 } from "@heroicons/react/20/solid";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -32,14 +34,18 @@ import type {
   EventCategory,
   EventConfidence,
   EventImpact,
+  EventStatus,
   EventVisibility,
 } from "@/lib/data/types";
+import { AgentUnavailableError, runAgent, type AgentTurn } from "@/lib/agent-client";
 import {
   DRAFT_TEXT_LIMIT,
   EVENT_CATEGORIES,
   EVENT_CHANNELS,
   EVENT_CONFIDENCES,
   EVENT_IMPACTS,
+  createServerEvent,
+  EventsApiUnavailableError,
   readDraftFields,
   requestEventDraft,
   type EventDraftFields,
@@ -259,7 +265,7 @@ export function NewEventSheet({
   const tBank = useTranslations("pages.bankSpace");
   const locale = useLocale();
   const { account, token } = useDemoSession();
-  const { createEvent } = useDemoReplay();
+  const { createEvent, ingestServerEvent } = useDemoReplay();
   const isOperator = account.role === "OPERATOR";
   const id = React.useId();
   const today = paymentDate(new Date());
@@ -270,6 +276,11 @@ export function NewEventSheet({
   const [draftNotice, setDraftNotice] = React.useState<{ message: string; failed?: boolean } | null>(null);
   const [isDrafting, setIsDrafting] = React.useState(false);
   const pendingDraft = React.useRef<AbortController | null>(null);
+  const isSubmitting = React.useRef(false);
+  // The conversation with the agent, kept until the event is submitted, the sheet closes, or the user starts over.
+  const [conversation, setConversation] = React.useState<AgentTurn[]>([]);
+  const threadRef = React.useRef<HTMLOListElement | null>(null);
+  const isFollowUp = conversation.some((turn) => turn.role === "assistant");
   const eventWindow = getEventWindow(fields, today);
   const dateError = eventWindow.error === "startDatePast" || eventWindow.error === "endDateBeforeStart";
   const timeError = eventWindow.error === "endTimeAfterStart";
@@ -277,6 +288,11 @@ export function NewEventSheet({
   const scheduleErrorId = `${id}-schedule-error`;
 
   React.useEffect(() => () => pendingDraft.current?.abort(), []);
+
+  React.useEffect(() => {
+    const thread = threadRef.current;
+    if (thread) thread.scrollTop = thread.scrollHeight;
+  }, [conversation.length]);
 
   React.useEffect(() => {
     if (!open || !initialDraft) return;
@@ -312,10 +328,19 @@ export function NewEventSheet({
     if (!next) {
       pendingDraft.current?.abort();
       pendingDraft.current = null;
+      setConversation([]);
       setIsDrafting(false);
       setDraftNotice(null);
     }
     onOpenChange(next);
+  }
+
+  /** Clears the conversation; the form keeps its current values. */
+  function restartConversation() {
+    if (pendingDraft.current) return;
+    setConversation([]);
+    setDraftText("");
+    setDraftNotice(null);
   }
 
   async function fillFromDraft() {
@@ -323,20 +348,60 @@ export function NewEventSheet({
     if (!text || pendingDraft.current) return;
     const request = new AbortController();
     pendingDraft.current = request;
+    const history = conversation;
+    const userTurn: AgentTurn = { role: "user", content: text };
+    // Show the message right away; it is taken back if the agent cannot answer.
+    setConversation([...history, userTurn]);
+    setDraftText("");
     setIsDrafting(true);
     setDraftNotice(null);
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(60_000)]);
+    const takeBack = () => {
+      setConversation(history);
+      setDraftText(text);
+    };
 
     try {
-      const result = await requestEventDraft({
-        email: account.email,
-        token,
-        text,
-        locale,
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]),
-      });
+      let result: { fields: Partial<EventDraftFields>; note?: string; failed?: boolean };
+      let fromAgent = false;
+      try {
+        // The agent only proposes: it fills the form, and the user reviews, edits and submits it.
+        const run = await runAgent<Record<string, unknown>>({
+          skill: "events.declare",
+          message: text,
+          locale,
+          context: {
+            visibility: isOperator ? "global" : visibility,
+            // Once the conversation has started, the agent builds on the form as the user left it.
+            ...(history.length ? { currentDraft: fields } : {}),
+          },
+          history,
+          email: account.email,
+          token,
+          clientRequestId: crypto.randomUUID(),
+          signal,
+        });
+        if (request.signal.aborted) return;
+        if (run.status === "failed" || !run.reply) {
+          takeBack();
+          setDraftNotice({ message: t("draft.unavailable"), failed: true });
+          return;
+        }
+        fromAgent = true;
+        setConversation([...history, userTurn, { role: "assistant", content: run.reply }]);
+        // A question, explanation or refusal: the answer is in the thread and the form stays as it is.
+        if (run.status === "answered") return;
+        if (run.draft?.visibility === "org_private" && !isOperator) setVisibility("org_private");
+        result = { fields: readDraftFields(run.draft) };
+      } catch (agentError) {
+        if (!(agentError instanceof AgentUnavailableError)) throw agentError;
+        // Agent disabled: fall back to the one-shot draft endpoint, without a conversation.
+        takeBack();
+        result = await requestEventDraft({ email: account.email, token, text, locale, signal });
+      }
       if (request.signal.aborted) return;
       if (!Object.keys(result.fields).length) {
-        setDraftNotice({ message: t("draft.empty"), failed: true });
+        if (!fromAgent) setDraftNotice({ message: result.note ?? t("draft.empty"), failed: result.failed ?? !result.note });
         return;
       }
       setFields((current) => ({
@@ -347,9 +412,12 @@ export function NewEventSheet({
         })),
       }));
       setError(null);
-      setDraftNotice({ message: result.note ?? t("draft.filled") });
+      if (!fromAgent) setDraftNotice({ message: result.note ?? t("draft.filled"), failed: result.failed });
     } catch {
-      if (!request.signal.aborted) setDraftNotice({ message: t("draft.unavailable"), failed: true });
+      if (!request.signal.aborted) {
+        takeBack();
+        setDraftNotice({ message: t("draft.unavailable"), failed: true });
+      }
     } finally {
       if (pendingDraft.current === request) {
         pendingDraft.current = null;
@@ -360,7 +428,7 @@ export function NewEventSheet({
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (isDrafting) return;
+    if (isDrafting || isSubmitting.current) return;
     const { title, description, category, channels, expectedImpact, confidence } = fields;
     if (!title.trim() || channels.length === 0) {
       setError(t("validationRequired"));
@@ -373,22 +441,51 @@ export function NewEventSheet({
       return;
     }
 
-    let eventId: string;
-    try {
-      eventId = createEvent({
-        title, description, category, channels, expectedImpact, confidence,
-        startAt: schedule.start,
-        endAt: schedule.end,
-        visibility: isOperator ? "global" : visibility,
-      }).id;
-    } catch {
-      setError(t("eventSaveFailed"));
-      return;
-    }
+    void saveEvent({
+      title, description, category, channels, expectedImpact, confidence,
+      startAt: schedule.start,
+      endAt: schedule.end,
+      visibility: isOperator ? "global" : visibility,
+    });
+  }
 
-    const confirmation = isOperator
+  /** Saves the reviewed form in Postgres; keeps the browser-only save when the API is unreachable. */
+  async function saveEvent(input: Parameters<typeof createEvent>[0]) {
+    isSubmitting.current = true;
+    try {
+      try {
+        const saved = await createServerEvent({
+          input: { ...input, title: input.title.trim() },
+          email: account.email,
+          token,
+        });
+        const item = ingestServerEvent(saved);
+        finishCreated(saved.title, saved.status, item.id);
+        return;
+      } catch (apiError) {
+        if (!(apiError instanceof EventsApiUnavailableError)) {
+          setError(t("eventSaveFailed"));
+          return;
+        }
+      }
+
+      let created: { id: string; status: EventStatus };
+      try {
+        created = createEvent(input);
+      } catch {
+        setError(t("eventSaveFailed"));
+        return;
+      }
+      finishCreated(input.title, created.status, created.id);
+    } finally {
+      isSubmitting.current = false;
+    }
+  }
+
+  function finishCreated(title: string, status: EventStatus, eventId: string) {
+    const confirmation = status === "approved"
       ? common("toasts.eventPublished")
-      : visibility === "org_private"
+      : status === "org_private"
         ? tBank("privateSaved")
         : common("toasts.eventSubmitted");
     toast.success(confirmation, {
@@ -428,20 +525,59 @@ export function NewEventSheet({
                 </AiButton>
               </CollapsibleTrigger>
               <CollapsibleContent className="border-t border-border p-3">
+                {conversation.length > 0 && (
+                  <ol
+                    ref={threadRef}
+                    role="log"
+                    aria-live="polite"
+                    aria-label={t("draft.conversation")}
+                    className="mb-3 flex max-h-72 flex-col gap-2.5 overflow-y-auto pr-1"
+                  >
+                    {conversation.map((turn, index) =>
+                      turn.role === "user" ? (
+                        <li key={index} className="ml-10 self-end rounded-lg border border-border bg-card px-3 py-2 text-sm whitespace-pre-wrap wrap-anywhere">
+                          <span className="sr-only">{t("draft.you")}: </span>
+                          {turn.content}
+                        </li>
+                      ) : (
+                        <li key={index} className="mr-4 flex gap-2 text-sm leading-relaxed">
+                          <SparklesIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-primary" />
+                          <p className="wrap-anywhere">
+                            <span className="sr-only">{t("draft.agent")}: </span>
+                            {turn.content}
+                          </p>
+                        </li>
+                      ),
+                    )}
+                  </ol>
+                )}
                 <Field>
-                  <FieldLabel htmlFor={`${id}-draft`}>{t("draft.label")}</FieldLabel>
+                  <FieldLabel htmlFor={`${id}-draft`} className={cn(conversation.length > 0 && "sr-only")}>{t("draft.label")}</FieldLabel>
                   <InputGroup className="bg-card has-disabled:[&:not(:has([popover]_:disabled))]:bg-card has-disabled:[&:not(:has([popover]_:disabled))]:opacity-100">
                     <InputGroupTextarea
                       id={`${id}-draft`}
                       value={draftText}
                       maxLength={DRAFT_TEXT_LIMIT}
                       onChange={(event) => setDraftText(event.target.value)}
-                      placeholder={t("draft.placeholder")}
-                      className="min-h-24"
+                      onKeyDown={(event) => {
+                        // Enter sends, Shift+Enter adds a line.
+                        if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                          event.preventDefault();
+                          void fillFromDraft();
+                        }
+                      }}
+                      placeholder={t(isFollowUp ? "draft.followUpPlaceholder" : "draft.placeholder")}
+                      className={isFollowUp ? "min-h-16" : "min-h-24"}
                     />
-                    <InputGroupAddon align="block-end" className="justify-end border-t border-border bg-surface-subtle/50">
+                    <InputGroupAddon align="block-end" className={cn("border-t border-border bg-surface-subtle/50", isFollowUp ? "justify-between" : "justify-end")}>
+                      {isFollowUp && (
+                        <Button type="button" variant="ghost" size="sm" onClick={restartConversation} disabled={isDrafting}>
+                          <ArrowPathIcon data-icon="inline-start" aria-hidden="true" />
+                          {t("draft.restart")}
+                        </Button>
+                      )}
                       <AiButton onClick={() => void fillFromDraft()} loading={isDrafting} disabled={!draftText.trim()}>
-                        {t(isDrafting ? "draft.filling" : "draft.fill")}
+                        {t(isDrafting ? (isFollowUp ? "draft.sending" : "draft.filling") : isFollowUp ? "draft.send" : "draft.fill")}
                       </AiButton>
                     </InputGroupAddon>
                   </InputGroup>

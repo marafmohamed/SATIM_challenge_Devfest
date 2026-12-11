@@ -32,6 +32,7 @@
 - **Icons:** Use **Heroicons** (`@heroicons/react`, outline for nav/actions, solid for status badges). Do not mix in Lucide icons.
 - **KPI Strip:** Prefer bare figures directly on the canvas (separated by whitespace and scale, with subtle dotted-underline labels for tooltips) over grids of bordered cards. Reserve subtle containers (`--bg-subtle` or `1px` hairline) only for discrete actionable units like pending approvals or modals.
 - **Charts:** Use Apache ECharts or ApexCharts with clean horizontal gridlines, clear solid (Actual) vs. dashed (Forecast) series, shaded peak zones, and rich floating tooltips.
+- **AI conversation (Declare event sheet):** user messages sit right-aligned in white bubbles with a 1px border; agent replies are plain text with a small red sparkles icon, no bubble. The thread scrolls within the AI panel, and the input keeps the `AiButton` as its send action.
 - **Brand assets:** Official SATIM marks live in `assets/` (to be served from `apps/web/public/brand/`): use the square red tile (`images.jpg`) or circular `S` mark in the dark sidebar, and the transparent lockup (`logo.png`) on light surfaces or reports.
 
 ## 5. Layout Principles

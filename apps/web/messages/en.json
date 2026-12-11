@@ -703,7 +703,14 @@
           "filling": "Filling event details…",
           "filled": "Draft added. Review the details before submitting.",
           "empty": "No event details were found. Add dates or channels and try again.",
-          "unavailable": "AI drafting is unavailable. Continue with the form below."
+          "unavailable": "AI drafting is unavailable. Continue with the form below.",
+          "send": "Send",
+          "sending": "Updating the draft…",
+          "followUpPlaceholder": "Ask for a change, answer the question, or ask why…",
+          "restart": "Start over",
+          "you": "You",
+          "agent": "AI agent",
+          "conversation": "Conversation with the AI agent"
         },
         "description": "Operational notes",
         "descriptionPlaceholder": "Expected load pattern or payment window details.",
