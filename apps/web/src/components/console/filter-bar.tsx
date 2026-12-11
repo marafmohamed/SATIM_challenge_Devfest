@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useTranslations } from "next-intl";
-import { BuildingLibraryIcon } from "@heroicons/react/24/outline";
 import {
   Select,
   SelectContent,
@@ -12,6 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { BankFilter, ChannelFilter } from "@/lib/data";
+import { BankCombobox } from "./bank-combobox";
 import { ChannelIcon } from "./icons";
 import { cn } from "@/lib/utils";
 
@@ -23,8 +23,6 @@ const CHANNELS: ChannelFilter[] = [
   "pos",
   "atm",
 ];
-
-const BANKS: BankFilter[] = ["all", "bank_a", "bank_b"];
 
 interface FilterBarProps {
   channel: ChannelFilter;
@@ -46,7 +44,6 @@ export function FilterBar({
   className,
 }: FilterBarProps) {
   const tChannels = useTranslations("common.channels");
-  const tBanks = useTranslations("common.banks");
   const t = useTranslations("common.filters");
 
   return (
@@ -61,7 +58,10 @@ export function FilterBar({
           value={channel}
           onValueChange={(v) => onChannelChange(v as ChannelFilter)}
         >
-          <SelectTrigger aria-label={t("channel")} className="h-9 rounded-md border-border/80 bg-card px-2 text-xs font-medium text-foreground shadow-none hover:bg-surface-subtle sm:px-3">
+          <SelectTrigger
+            aria-label={t("channel")}
+            className="h-9 rounded-md border-border/80 bg-card px-2 text-xs font-medium text-foreground shadow-none hover:bg-surface-subtle sm:px-3"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent align="start">
@@ -69,7 +69,10 @@ export function FilterBar({
               {CHANNELS.map((ch) => (
                 <SelectItem key={ch} value={ch}>
                   <span className="flex items-center gap-2">
-                    <ChannelIcon channel={ch} className="size-3.5 text-muted-foreground" />
+                    <ChannelIcon
+                      channel={ch}
+                      className="size-3.5 text-muted-foreground"
+                    />
                     {tChannels(ch)}
                   </span>
                 </SelectItem>
@@ -79,26 +82,7 @@ export function FilterBar({
         </Select>
 
         {showBankFilter && (
-          <Select
-            value={bank}
-            onValueChange={(v) => onBankChange(v as BankFilter)}
-          >
-            <SelectTrigger aria-label={t("bank")} className="h-9 rounded-md border-border/80 bg-card px-2 text-xs font-medium text-foreground shadow-none hover:bg-surface-subtle sm:px-3">
-              <span className="flex items-center gap-1.5">
-                <BuildingLibraryIcon className="size-3.5 text-muted-foreground" />
-                <SelectValue />
-              </span>
-            </SelectTrigger>
-            <SelectContent align="start">
-              <SelectGroup>
-                {BANKS.map((bk) => (
-                  <SelectItem key={bk} value={bk}>
-                    {tBanks(bk)}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          <BankCombobox value={bank} onChange={onBankChange} />
         )}
       </div>
 

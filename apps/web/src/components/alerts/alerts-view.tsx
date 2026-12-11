@@ -42,11 +42,10 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EventSheet } from "@/components/console/event-sheet";
-import { ExpandableText } from "@/components/console/expandable-text";
 import { ChannelIcon } from "@/components/console/icons";
-import { InsightNote } from "@/components/console/insight-note";
-import { ChannelPill } from "@/components/console/status-badges";
+import { SeverityDot } from "@/components/console/status-badges";
 import { ThresholdBar } from "@/components/console/threshold-bar";
+import { cn } from "@/lib/utils";
 
 const PRIORITY: Record<AlertSeverity, number> = { high: 0, medium: 1, low: 2 };
 const CHANNELS: ChannelFilter[] = [
@@ -170,9 +169,6 @@ export function AlertsView() {
     );
   }, [editingChannel, draftVolume, draftSurge, queryContext]);
 
-  const compact = (value: number) =>
-    format.number(value, { notation: "compact", maximumFractionDigits: 2 });
-
   function startEdit(row: ChannelThreshold) {
     setEditingChannel(row.channel);
     setDraftVolume(String(row.absoluteVolume));
@@ -183,7 +179,12 @@ export function AlertsView() {
     if (!editingChannel) return;
     const vol = Math.round(Number(draftVolume));
     const surge = Number(draftSurge);
-    if (!Number.isFinite(vol) || vol <= 0 || !Number.isFinite(surge) || surge <= 0) {
+    if (
+      !Number.isFinite(vol) ||
+      vol <= 0 ||
+      !Number.isFinite(surge) ||
+      surge <= 0
+    ) {
       return;
     }
     updateThreshold(editingChannel, vol, surge);
@@ -193,15 +194,60 @@ export function AlertsView() {
 
   function renderAlertCard(alert: AlertItem) {
     const isAck = alert.status === "acknowledged";
+    const isHigh = !isAck && alert.severity === "high";
+    const overPct = Math.round(
+      ((alert.forecastVolume - alert.thresholdValue) /
+        Math.max(1, alert.thresholdValue)) *
+        100
+    );
+
     return (
-      <InsightNote
+      <article
         key={alert.id}
-        title={common("status.expectedPeak")}
-        severity={isAck ? undefined : alert.severity}
-        pulse={!isAck && alert.severity === "high"}
-        className={isAck ? "opacity-80" : undefined}
-        meta={
-          <>
+        className={cn(
+          "flex flex-col gap-3.5 rounded-xl border bg-card p-5 transition-colors",
+          isHigh ? "border-brand-primary/30" : "border-border",
+          isAck && "opacity-80"
+        )}
+      >
+        {/* Layer 1: Headline (Channel · Event + peak delta + peak time) */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <SeverityDot
+              severity={alert.severity}
+              pulse={isHigh}
+            />
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
+              <ChannelIcon
+                channel={alert.channel}
+                className={cn(
+                  "size-4",
+                  isHigh ? "text-brand-primary" : "text-accent-blue"
+                )}
+              />
+              {common(`channels.${alert.channel}`)}
+            </span>
+            <span className="text-muted-foreground">·</span>
+            <button
+              type="button"
+              onClick={() => setSelectedEventId(alert.eventId)}
+              className="text-sm font-semibold text-foreground underline decoration-border underline-offset-4 transition-colors hover:decoration-foreground"
+            >
+              {eventsCopy(alert.eventTitleKey)}
+            </button>
+            <span
+              className={cn(
+                "rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums",
+                isHigh
+                  ? "bg-brand-tint text-brand-primary"
+                  : "bg-amber-50 text-status-warn"
+              )}
+            >
+              +{overPct}% · {common("status.expectedPeak")}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
             <span>
               {t("horizon", { duration: common(`horizon.${alert.horizon}`) })}
             </span>
@@ -216,81 +262,62 @@ export function AlertsView() {
                 timeZone: "UTC",
               })}
             </time>
-          </>
-        }
-        actions={
-          <div className="flex w-full flex-wrap items-center justify-between gap-3">
-            <div className="text-xs text-muted-foreground">
-              {isAck && alert.acknowledgedBy && alert.acknowledgedAt
-                ? t("ackedBy", {
-                    email: alert.acknowledgedBy,
-                    time: format.dateTime(new Date(alert.acknowledgedAt), {
-                      day: "numeric",
-                      month: "short",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                      timeZone: "UTC",
-                    }),
-                  })
-                : t("priorityLevel", { level: alert.severity })}
-            </div>
-            <div className="flex items-center gap-2">
-              <Button asChild variant="outline" size="sm">
-                <Link
-                  href={`/forecasts?channel=${alert.channel}&horizon=${alert.horizon}`}
-                >
-                  {common("actions.inspectPeak")}
-                </Link>
-              </Button>
-              {!isAck && isOperator && (
-                <Button
-                  size="sm"
-                  className="star-action bg-brand-primary text-white hover:bg-brand-dark"
-                  onClick={() => {
-                    acknowledgeAlert(alert.id);
-                    toast.success(common("toasts.alertAcknowledged"));
-                  }}
-                >
-                  {common("actions.acknowledge")}
-                </Button>
-              )}
-            </div>
           </div>
-        }
-      >
-        <div className="flex flex-wrap items-center gap-1.5">
-          <ChannelPill
-            channel={alert.channel}
-            highlight={!isAck && alert.severity === "high"}
-          />
-          <button
-            type="button"
-            onClick={() => setSelectedEventId(alert.eventId)}
-            className="rounded-md bg-surface-subtle px-2 py-0.5 text-xs font-medium text-foreground ring-1 ring-border/70 transition-colors hover:bg-muted"
-          >
-            {eventsCopy(alert.eventTitleKey)}
-          </button>
         </div>
 
-        <p className="font-medium text-foreground">
-          {content(alert.suggestedActionKey)}
-        </p>
-
+        {/* Layer 2: Compact visual magnitude bar with inline 80% uncertainty range */}
         <ThresholdBar
           forecastVolume={alert.forecastVolume}
           thresholdValue={alert.thresholdValue}
           lowerBound={alert.lowerBound}
           upperBound={alert.upperBound}
-          className="my-1.5"
         />
 
-        <ExpandableText
-          text={content(alert.reasonKey, {
-            volume: compact(alert.forecastVolume),
-            threshold: compact(alert.thresholdValue),
-          })}
-        />
-      </InsightNote>
+        {/* Layer 3: Single crisp verification action + direct decision CTAs */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-foreground">
+              {content(alert.suggestedActionKey)}
+            </p>
+            {isAck && alert.acknowledgedBy && alert.acknowledgedAt && (
+              <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                {t("ackedBy", {
+                  email: alert.acknowledgedBy,
+                  time: format.dateTime(new Date(alert.acknowledgedAt), {
+                    day: "numeric",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    timeZone: "UTC",
+                  }),
+                })}
+              </p>
+            )}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link
+                href={`/forecasts?channel=${alert.channel}&horizon=${alert.horizon}&focus=${encodeURIComponent(alert.peakAt)}`}
+              >
+                {common("actions.inspectPeak")}
+              </Link>
+            </Button>
+            {!isAck && isOperator && (
+              <Button
+                size="sm"
+                className="star-action"
+                onClick={() => {
+                  acknowledgeAlert(alert.id);
+                  toast.success(common("toasts.alertAcknowledged"));
+                }}
+              >
+                {common("actions.acknowledge")}
+              </Button>
+            )}
+          </div>
+        </div>
+      </article>
     );
   }
 
@@ -303,41 +330,26 @@ export function AlertsView() {
         }
         className="flex flex-col gap-6"
       >
-        <div className="flex flex-col gap-3 border-b border-border">
-          <h1 className="text-[28px] font-bold tracking-tight text-foreground">
-            {t("title")}
-          </h1>
-
-          <TabsList variant="line" className="-mb-px gap-4 p-0">
-            <TabsTrigger
-              value="active"
-              className="rounded-none px-1 pb-2.5 text-sm font-medium after:bg-brand-primary"
-            >
+        <div className="-mx-4 -mt-5 border-b border-border px-4 py-2.5 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
+          <TabsList>
+            <TabsTrigger value="active">
               <span>{t("tabs.active")}</span>
               {activeAlerts.length > 0 && (
-                <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-brand-tint px-1.5 py-0.5 text-[11px] font-semibold text-brand-primary tabular-nums">
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-tint px-1.5 py-0.5 text-[11px] font-semibold text-brand-primary tabular-nums">
                   {activeAlerts.length}
                 </span>
               )}
             </TabsTrigger>
-            <TabsTrigger
-              value="acknowledged"
-              className="rounded-none px-1 pb-2.5 text-sm font-medium after:bg-brand-primary"
-            >
+            <TabsTrigger value="acknowledged">
               <span>{t("tabs.acknowledged")}</span>
               {ackedAlerts.length > 0 && (
-                <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-surface-subtle px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground tabular-nums">
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground tabular-nums">
                   {ackedAlerts.length}
                 </span>
               )}
             </TabsTrigger>
             {isOperator && (
-              <TabsTrigger
-                value="thresholds"
-                className="rounded-none px-1 pb-2.5 text-sm font-medium after:bg-brand-primary"
-              >
-                {t("tabs.thresholds")}
-              </TabsTrigger>
+              <TabsTrigger value="thresholds">{t("tabs.thresholds")}</TabsTrigger>
             )}
           </TabsList>
         </div>
@@ -410,7 +422,7 @@ export function AlertsView() {
         )}
 
         {/* TAB 1: ACTIVE ALERTS */}
-        <TabsContent value="active" className="mt-0 flex max-w-4xl flex-col gap-4">
+        <TabsContent value="active" className="mt-0 flex flex-col gap-4">
           {filteredActive.length === 0 ? (
             <div className="rounded-xl border border-border bg-card py-10">
               <Empty>
@@ -431,7 +443,7 @@ export function AlertsView() {
         {/* TAB 2: ACKNOWLEDGED ALERTS */}
         <TabsContent
           value="acknowledged"
-          className="mt-0 flex max-w-4xl flex-col gap-4"
+          className="mt-0 flex flex-col gap-4"
         >
           {filteredAcked.length === 0 ? (
             <div className="rounded-xl border border-border bg-card px-6 py-10 text-center text-sm text-muted-foreground">

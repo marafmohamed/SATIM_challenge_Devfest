@@ -55,18 +55,28 @@ export function ThresholdBar({
             / {t("threshold", { threshold: compact(thresholdValue) })}
           </span>
         </div>
-        {overPct > 0 && (
-          <span className="font-semibold text-brand-primary">
-            {t("over", { pct: overPct })}
-          </span>
-        )}
+        <div className="flex flex-wrap items-baseline gap-3">
+          {lowerBound !== undefined && upperBound !== undefined && (
+            <span className="text-[11px] text-muted-foreground">
+              {t("range", {
+                low: compact(lowerBound),
+                high: compact(upperBound),
+              })}
+            </span>
+          )}
+          {overPct > 0 && (
+            <span className="font-semibold text-brand-primary">
+              {t("over", { pct: overPct })}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Track */}
       <div className="relative h-2 w-full overflow-hidden rounded-full bg-surface-subtle ring-1 ring-border/70">
         <div
           style={{ width: `${baseFillPct}%` }}
-          className="absolute inset-y-0 left-0 bg-slate-700 transition-all duration-300"
+          className="absolute inset-y-0 left-0 bg-accent-blue transition-all duration-300"
         />
         {overflowPct > 0 && (
           <div
@@ -81,12 +91,6 @@ export function ThresholdBar({
           className="absolute inset-y-0 w-0.5 bg-foreground"
         />
       </div>
-
-      {lowerBound !== undefined && upperBound !== undefined && (
-        <span className="text-[11px] text-muted-foreground tabular-nums">
-          {t("range", { low: compact(lowerBound), high: compact(upperBound) })}
-        </span>
-      )}
     </div>
   );
 }

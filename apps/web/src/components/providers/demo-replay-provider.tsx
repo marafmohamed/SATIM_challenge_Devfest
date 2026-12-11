@@ -58,7 +58,7 @@ const DemoReplayContext = React.createContext<DemoReplayContextValue | null>(
   null
 );
 
-const STORAGE_KEY = "satim_demo_replay_v2";
+const STORAGE_KEY = "satim_demo_replay_v3";
 
 interface PersistedReplay {
   demoStep: DemoStepId;

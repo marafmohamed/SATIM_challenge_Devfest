@@ -55,7 +55,17 @@ import {
 import { MetricRow, type BareMetricItem } from "@/components/console/metric-row";
 import { FilterBar } from "@/components/console/filter-bar";
 import { TimelineRangeScrubber } from "@/components/console/timeline-range-scrubber";
-import { EventComparisonLegend, ForecastChart } from "@/components/console/forecast-chart";
+import {
+  ChartCard,
+  ChartZoomButtons,
+  useChartZoom,
+} from "@/components/console/chart-card";
+import {
+  EventComparisonLegend,
+  ForecastChart,
+  ForecastChartLegend,
+  useSeriesFocus,
+} from "@/components/console/forecast-chart";
 import { ChannelMixChart } from "@/components/console/channel-mix-chart";
 import { EChart } from "@/components/console/echart";
 import { EventSheet } from "@/components/console/event-sheet";
@@ -116,6 +126,7 @@ export function ForecastsView() {
     return "custom";
   })();
 
+  const focusParam = searchParams.get("focus");
   const [tab, setTab] = React.useState<ForecastTab>(initialTab);
   const [channel, setChannel] = React.useState<ChannelFilter>(initialChannel);
   const [bank, setBank] = React.useState<BankFilter>("all");
@@ -124,13 +135,21 @@ export function ForecastsView() {
   const [tableFilter, setTableFilter] = React.useState<"all" | "peaks">("all");
   const [eventCategory, setEventCategory] = React.useState<EventCategory | "all">("all");
   const breakdownTitleId = React.useId();
-  const [highlightedTs, setHighlightedTs] = React.useState<string | null>(null);
+  const [highlightedTs, setHighlightedTs] = React.useState<string | null>(
+    focusParam
+  );
   const [sorting, setSorting] = React.useState<SortingState>([
     { id: "timestamp", desc: true },
   ]);
   const [selectedEventSheetId, setSelectedEventSheetId] = React.useState<
     string | null
   >(null);
+  const forecastFocus = useSeriesFocus();
+  const qualityFocus = useSeriesFocus();
+  const impactFocus = useSeriesFocus();
+  const forecastZoom = useChartZoom();
+  const qualityZoom = useChartZoom();
+  const impactZoom = useChartZoom();
 
   const effectiveBank: BankFilter =
     account.role === "OPERATOR"
@@ -265,6 +284,23 @@ export function ForecastsView() {
       eventId: d.eventId,
     }));
   }, [isHourly, hourlyForecast.series, slicedDaily]);
+
+  // Resolve `?focus=` peak timestamp to the closest point in the active series
+  React.useEffect(() => {
+    if (!focusParam || activeSeries.length === 0) return;
+    const targetMs = Date.parse(focusParam);
+    if (Number.isNaN(targetMs)) return;
+    let bestTs = activeSeries[0].timestamp;
+    let bestDist = Infinity;
+    for (const pt of activeSeries) {
+      const dist = Math.abs(Date.parse(pt.timestamp) - targetMs);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestTs = pt.timestamp;
+      }
+    }
+    setHighlightedTs(bestTs);
+  }, [focusParam, activeSeries]);
 
   // Live metrics for active horizon / scrubbed range
   const forecastMetrics: BareMetricItem[] = React.useMemo(() => {
@@ -569,7 +605,7 @@ export function ForecastsView() {
           data: reversed.map((f) => ({
             value: f.contributionPct,
             itemStyle: {
-              color: f.isPrimaryEvent ? "#E1251B" : "#334155",
+              color: f.isPrimaryEvent ? "#E1251B" : "#2563EB",
               borderRadius: [0, 4, 4, 0],
             },
           })),
@@ -598,30 +634,11 @@ export function ForecastsView() {
         onValueChange={handleTabChange}
         className="flex flex-col gap-6"
       >
-        <div className="flex flex-col gap-3 border-b border-border">
-          <h1 className="text-[28px] font-bold tracking-tight text-foreground">
-            {t("title")}
-          </h1>
-
-          <TabsList variant="line" className="-mb-px w-full gap-2 p-0 sm:w-fit sm:gap-4">
-            <TabsTrigger
-              value="forecast"
-              className="min-w-0 rounded-none px-1 pb-2.5 text-xs font-medium whitespace-normal after:bg-brand-primary sm:text-sm sm:whitespace-nowrap"
-            >
-              {t("tabs.forecast")}
-            </TabsTrigger>
-            <TabsTrigger
-              value="quality"
-              className="min-w-0 rounded-none px-1 pb-2.5 text-xs font-medium whitespace-normal after:bg-brand-primary sm:text-sm sm:whitespace-nowrap"
-            >
-              {t("tabs.quality")}
-            </TabsTrigger>
-            <TabsTrigger
-              value="impact"
-              className="min-w-0 rounded-none px-1 pb-2.5 text-xs font-medium whitespace-normal after:bg-brand-primary sm:text-sm sm:whitespace-nowrap"
-            >
-              {t("tabs.impact")}
-            </TabsTrigger>
+        <div className="-mx-4 -mt-5 border-b border-border px-4 py-2.5 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
+          <TabsList className="w-full sm:w-fit">
+            <TabsTrigger value="forecast">{t("tabs.forecast")}</TabsTrigger>
+            <TabsTrigger value="quality">{t("tabs.quality")}</TabsTrigger>
+            <TabsTrigger value="impact">{t("tabs.impact")}</TabsTrigger>
           </TabsList>
         </div>
 
@@ -677,51 +694,95 @@ export function ForecastsView() {
           {/* Bare KPI row synced to active horizon or scrubbed range */}
           <MetricRow items={forecastMetrics} />
 
-          {/* Framed hero chart container */}
-          <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-0.5 w-3.5 bg-foreground" />
-                  {tCommon("chart.actual")}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-0.5 w-3.5 border-t-2 border-dashed border-slate-500" />
-                  {tCommon("chart.forecast")}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-[2px] bg-brand-tint ring-1 ring-brand-primary/35" />
-                  {tCommon("chart.peakZone")}
-                </span>
-              </div>
-              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                {tCommon(`horizon.${horizonMode}`)} ·{" "}
-                {tCommon(`channels.${channel}`)}
-              </span>
-            </div>
-
-            <ForecastChart
-              series={activeSeries}
-              granularity={isHourly ? "hourly" : "daily"}
-              nowIso={getDemoStepMeta(queryContext.demoStep).nowIso}
-              thresholdValue={activeSeries[0]?.threshold}
-              events={events}
-              highlightedTimestamp={filteredRows.some((row) => row.timestamp === highlightedTs) ? highlightedTs : null}
-              height={375}
-              onSelectEvent={(id) => setSelectedEventSheetId(id)}
-            />
-          </section>
-
-          {/* Relocated Channel Mix (only shown when inspecting All channels) */}
-          {channel === "all" && (
-            <div className="rounded-xl border border-border bg-card p-5">
-              <ChannelMixChart
-                items={hourlyForecast.channelMix}
-                horizon={horizonMode === "1h" ? "1h" : "24h"}
-                onSelectChannel={(ch) => setChannel(ch)}
+          {/* Main chart + Channel Mix side-by-side when viewing All channels */}
+          <div
+            className={cn(
+              "grid grid-cols-1 gap-5",
+              channel === "all" && "lg:grid-cols-12"
+            )}
+          >
+            <ChartCard
+              title={t("chartTitle")}
+              titleMeta={`${tCommon(`horizon.${horizonMode}`)} · ${tCommon(`channels.${channel}`)}`}
+              infoTooltip={t("chartInfo")}
+              fullViewZoomable
+              className={cn(channel === "all" && "lg:col-span-8")}
+              headerActions={<ChartZoomButtons zoom={forecastZoom} />}
+              legend={
+                <ForecastChartLegend
+                  showUncertainty
+                  hoveredSeries={forecastFocus.hoveredSeries}
+                  onHoverSeries={forecastFocus.setHoveredSeries}
+                  hiddenSeries={forecastFocus.hiddenSeries}
+                  onToggleSeries={forecastFocus.toggleSeries}
+                />
+              }
+              renderFullView={(modalZoom) => (
+                <ForecastChart
+                  series={activeSeries}
+                  granularity={isHourly ? "hourly" : "daily"}
+                  nowIso={getDemoStepMeta(queryContext.demoStep).nowIso}
+                  thresholdValue={activeSeries[0]?.threshold}
+                  events={events}
+                  highlightedTimestamp={
+                    activeSeries.some((row) => row.timestamp === highlightedTs)
+                      ? highlightedTs
+                      : null
+                  }
+                  focusedSeriesKey={forecastFocus.hoveredSeries}
+                  hiddenSeriesKeys={forecastFocus.hiddenSeries}
+                  externalZoom={modalZoom}
+                  height={460}
+                  onSelectEvent={(id) => setSelectedEventSheetId(id)}
+                />
+              )}
+            >
+              <ForecastChart
+                series={activeSeries}
+                granularity={isHourly ? "hourly" : "daily"}
+                nowIso={getDemoStepMeta(queryContext.demoStep).nowIso}
+                thresholdValue={activeSeries[0]?.threshold}
+                events={events}
+                highlightedTimestamp={
+                  activeSeries.some((row) => row.timestamp === highlightedTs)
+                    ? highlightedTs
+                    : null
+                }
+                focusedSeriesKey={forecastFocus.hoveredSeries}
+                hiddenSeriesKeys={forecastFocus.hiddenSeries}
+                externalZoom={forecastZoom}
+                height={365}
+                onSelectEvent={(id) => setSelectedEventSheetId(id)}
               />
-            </div>
-          )}
+            </ChartCard>
+
+            {channel === "all" && (
+              <ChartCard
+                title={t("channelMix.title")}
+                titleMeta={tCommon(`horizon.${horizonMode}`)}
+                infoTooltip={t("channelMix.info")}
+                className="lg:col-span-4"
+                renderFullView={() => (
+                  <ChannelMixChart
+                    items={hourlyForecast.channelMix}
+                    periodLabel={tCommon(`horizon.${horizonMode}`)}
+                    layout="horizontal"
+                    hideHeader
+                    chartHeight={270}
+                    onSelectChannel={(ch) => setChannel(ch)}
+                  />
+                )}
+              >
+                <ChannelMixChart
+                  items={hourlyForecast.channelMix}
+                  periodLabel={tCommon(`horizon.${horizonMode}`)}
+                  layout="stacked"
+                  hideHeader
+                  onSelectChannel={(ch) => setChannel(ch)}
+                />
+              </ChartCard>
+            )}
+          </div>
 
           <section aria-labelledby={breakdownTitleId} className="overflow-hidden rounded-xl border border-border bg-card">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-subtle/60 px-4 py-3">
@@ -932,6 +993,20 @@ export function ForecastsView() {
             />
           </div>
 
+          {/* Bold 1-line model-vs-baseline verdict for immediate comprehension */}
+          <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-4 py-3 text-sm font-medium text-emerald-950">
+            <span className="size-2 shrink-0 rounded-full bg-status-ok" />
+            <span className="tabular-nums">
+              {t("quality.verdict", {
+                ratio: (
+                  qualityMetrics.baselineMape / Math.max(0.1, qualityMetrics.mape)
+                ).toFixed(1),
+                model: formatPercent(qualityMetrics.mape),
+                baseline: formatPercent(qualityMetrics.baselineMape),
+              })}
+            </span>
+          </div>
+
           <TimelineRangeScrubber
             points={historicalTimeline}
             startIndex={histStart}
@@ -945,35 +1020,43 @@ export function ForecastsView() {
           <MetricRow items={qualityKpis} />
 
           {/* Framed backtest chart container */}
-          <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-foreground">
-                {t("quality.chartTitle")}
-              </h2>
-              <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-0.5 w-3.5 bg-foreground" />
-                  {tCommon("chart.actual")}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-0.5 w-3.5 border-t-2 border-dashed border-slate-500" />
-                  {tCommon("chart.forecast")}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-0.5 w-3.5 border-t-2 border-dotted border-status-warn" />
-                  {tCommon("chart.baseline")}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-status-ok" />
-                  {tCommon("chart.caughtPeak")}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2 rotate-45 bg-status-warn" />
-                  {tCommon("chart.falseAlarm")}
-                </span>
-              </div>
-            </div>
-
+          <ChartCard
+            title={t("quality.chartTitle")}
+            infoTooltip={t("quality.chartInfo")}
+            fullViewZoomable
+            headerActions={<ChartZoomButtons zoom={qualityZoom} />}
+            legend={
+              <ForecastChartLegend
+                showBaseline
+                showUncertainty={false}
+                hoveredSeries={qualityFocus.hoveredSeries}
+                onHoverSeries={qualityFocus.setHoveredSeries}
+                hiddenSeries={qualityFocus.hiddenSeries}
+                onToggleSeries={qualityFocus.toggleSeries}
+              />
+            }
+            renderFullView={(modalZoom) => (
+              <ForecastChart
+                series={qualityMetrics.testSeries.map((d) => ({
+                  timestamp: d.timestamp,
+                  actual: d.actual,
+                  forecast: d.forecast,
+                  lowerBound: d.lowerBound,
+                  upperBound: d.upperBound,
+                  baseline: d.baseline,
+                  threshold: d.threshold,
+                  isPeak: d.isPeak,
+                }))}
+                granularity="daily"
+                showBaseline
+                focusedSeriesKey={qualityFocus.hoveredSeries}
+                hiddenSeriesKeys={qualityFocus.hiddenSeries}
+                externalZoom={modalZoom}
+                peakAnnotations={qualityMetrics.testSeries}
+                height={460}
+              />
+            )}
+          >
             <ForecastChart
               series={qualityMetrics.testSeries.map((d) => ({
                 timestamp: d.timestamp,
@@ -987,10 +1070,13 @@ export function ForecastsView() {
               }))}
               granularity="daily"
               showBaseline
+              focusedSeriesKey={qualityFocus.hoveredSeries}
+              hiddenSeriesKeys={qualityFocus.hiddenSeries}
+              externalZoom={qualityZoom}
               peakAnnotations={qualityMetrics.testSeries}
               height={360}
             />
-          </section>
+          </ChartCard>
 
           {/* Framed horizon accuracy matrix */}
           <section className="overflow-hidden rounded-xl border border-border bg-card">
@@ -1162,7 +1248,15 @@ export function ForecastsView() {
                           className="star-action"
                           onClick={() => {
                             approveEvent(activeImpact.event.id);
-                            toast.success(tCommon("toasts.eventApproved"));
+                            toast.success(tCommon("toasts.eventApproved"), {
+                              action: {
+                                label: tCommon("actions.viewForecast"),
+                                onClick: () => {
+                                  setChannel(activeImpact.primaryChannel);
+                                  handleTabChange("forecast");
+                                },
+                              },
+                            });
                           }}
                         >
                           {tCommon("actions.approveEvent")}
@@ -1181,31 +1275,57 @@ export function ForecastsView() {
                 </div>
 
                 {/* Framed With vs without event chart */}
-                <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-foreground">
-                      {t("impact.chartTitle")}
-                    </h3>
-                    <EventComparisonLegend />
-                  </div>
+                <ChartCard
+                  title={t("impact.chartTitle")}
+                  infoTooltip={t("impact.chartInfo")}
+                  fullViewZoomable
+                  headerActions={<ChartZoomButtons zoom={impactZoom} />}
+                  legend={
+                    <EventComparisonLegend
+                      hoveredSeries={impactFocus.hoveredSeries}
+                      onHoverSeries={impactFocus.setHoveredSeries}
+                      hiddenSeries={impactFocus.hiddenSeries}
+                      onToggleSeries={impactFocus.toggleSeries}
+                    />
+                  }
+                  renderFullView={(modalZoom) => (
+                    <ForecastChart
+                      series={activeImpact.series}
+                      granularity="hourly"
+                      compareWithoutEvent
+                      focusedSeriesKey={impactFocus.hoveredSeries}
+                      hiddenSeriesKeys={impactFocus.hiddenSeries}
+                      externalZoom={modalZoom}
+                      height={440}
+                    />
+                  )}
+                >
                   <ForecastChart
                     series={activeImpact.series}
                     granularity="hourly"
                     compareWithoutEvent
+                    focusedSeriesKey={impactFocus.hoveredSeries}
+                    hiddenSeriesKeys={impactFocus.hiddenSeries}
+                    externalZoom={impactZoom}
                     height={275}
                   />
-                </section>
+                </ChartCard>
 
                 {/* Framed Factor attribution card */}
-                <section className="flex flex-col gap-2 rounded-xl border border-border bg-card p-5">
-                  <h3 className="text-sm font-semibold text-foreground">
-                    {t("impact.driversTitle")}
-                  </h3>
+                <ChartCard
+                  title={t("impact.driversTitle")}
+                  infoTooltip={t("impact.driversInfo")}
+                  footer={
+                    <p className="text-xs text-muted-foreground">
+                      {t("impact.disclaimer")}
+                    </p>
+                  }
+                  renderFullView={() => (
+                    <EChart option={driversOption} height={300} />
+                  )}
+                >
                   <EChart option={driversOption} height={150} />
-                  <p className="text-xs text-muted-foreground">
-                    {t("impact.disclaimer")}
-                  </p>
-                </section>
+                </ChartCard>
               </div>
             )}
           </div>

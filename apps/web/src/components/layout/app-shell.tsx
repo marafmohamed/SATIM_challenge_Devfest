@@ -6,7 +6,6 @@ import { useTranslations } from "next-intl";
 import {
   Bars3Icon,
   BellAlertIcon,
-  BuildingLibraryIcon,
   CalendarDaysIcon,
   ChartBarIcon,
   ClipboardDocumentListIcon,
@@ -26,14 +25,14 @@ import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { LocaleSwitcher } from "@/components/layout/locale-switcher";
 import { TenantSwitcher } from "@/components/layout/tenant-switcher";
-import { HorizonRibbon } from "@/components/layout/horizon-ribbon";
+import { DemoTimelineSwitcher } from "@/components/layout/demo-timeline-switcher";
 import { cn } from "@/lib/utils";
 
 type NavItem = {
-  href: "/" | "/forecasts" | "/events" | "/alerts" | "/audit" | "/bank-space";
-  labelKey: "overview" | "forecasts" | "events" | "alerts" | "audit" | "bankSpace";
+  href: "/" | "/forecasts" | "/events" | "/alerts" | "/audit";
+  labelKey: "overview" | "forecasts" | "events" | "alerts" | "audit";
   icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
-  section: "operations" | "member";
+  operatorOnly?: boolean;
 };
 
 const NAV_ITEMS: NavItem[] = [
@@ -41,37 +40,27 @@ const NAV_ITEMS: NavItem[] = [
     href: "/",
     labelKey: "overview",
     icon: Squares2X2Icon,
-    section: "operations",
   },
   {
     href: "/forecasts",
     labelKey: "forecasts",
     icon: ChartBarIcon,
-    section: "operations",
   },
   {
     href: "/events",
     labelKey: "events",
     icon: CalendarDaysIcon,
-    section: "operations",
   },
   {
     href: "/alerts",
     labelKey: "alerts",
     icon: BellAlertIcon,
-    section: "operations",
   },
   {
     href: "/audit",
     labelKey: "audit",
     icon: ClipboardDocumentListIcon,
-    section: "operations",
-  },
-  {
-    href: "/bank-space",
-    labelKey: "bankSpace",
-    icon: BuildingLibraryIcon,
-    section: "member",
+    operatorOnly: true,
   },
 ];
 
@@ -84,13 +73,12 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
     useDemoReplay();
 
   const isOperator = account.role === "OPERATOR";
-  const opsItems = NAV_ITEMS.filter((item) => item.section === "operations");
-  const memberItems = isOperator
-    ? []
-    : NAV_ITEMS.filter((item) => item.section === "member");
+  const visibleItems = NAV_ITEMS.filter(
+    (item) => !item.operatorOnly || isOperator
+  );
 
   function renderBadge(item: NavItem) {
-    if (item.href === "/events" && pendingApprovalsCount > 0) {
+    if (item.href === "/events" && isOperator && pendingApprovalsCount > 0) {
       return (
         <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-300 tabular-nums">
           {pendingApprovalsCount}
@@ -197,20 +185,36 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
       <Separator className="bg-sidebar-border" />
 
-      {/* Sectioned navigation */}
+      {/* Navigation */}
       <nav className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
-        {renderNavGroup(tNav("sectionOperations"), opsItems)}
-        {renderNavGroup(tNav("sectionMemberSpace"), memberItems)}
+        {renderNavGroup(
+          isOperator ? tNav("sectionOperations") : tNav("sectionMemberSpace"),
+          visibleItems
+        )}
       </nav>
+
+      {/* Quiet presenter demo timeline switcher */}
+      <div className="border-t border-sidebar-border p-3">
+        <DemoTimelineSwitcher />
+      </div>
     </div>
   );
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const pathname = usePathname();
   const tNav = useTranslations("nav");
-  const tTenant = useTranslations("tenant");
-  const { account } = useDemoSession();
+  const tPages = useTranslations("pages");
+
+  const pageTitle = React.useMemo(() => {
+    if (pathname.startsWith("/forecasts")) return tPages("forecasts.title");
+    if (pathname.startsWith("/events")) return tPages("events.title");
+    if (pathname.startsWith("/alerts")) return tPages("alerts.title");
+    if (pathname.startsWith("/audit")) return tPages("audit.title");
+    if (pathname.startsWith("/bank-space")) return tPages("bankSpace.title");
+    return tPages("overview.title");
+  }, [pathname, tPages]);
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
@@ -221,7 +225,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main open-canvas workspace */}
       <div className="flex min-w-0 flex-1 flex-col lg:pl-60">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border/80 bg-background/95 px-4 backdrop-blur-xs sm:px-6 lg:px-10">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-4 border-b border-border/80 bg-background/95 px-4 backdrop-blur-xs sm:px-6 lg:px-10">
           <div className="flex min-w-0 items-center gap-3">
             {/* Tablet/Mobile slide-over drawer */}
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -247,34 +251,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </SheetContent>
             </Sheet>
 
-            {/* Quiet scope label */}
-            <div className="flex min-w-0 items-center gap-2 text-xs">
-              <span
-                className={cn(
-                  "size-2 shrink-0 rounded-full",
-                  account.role === "OPERATOR"
-                    ? "bg-brand-primary"
-                    : "bg-slate-400"
-                )}
-              />
-              <span className="truncate font-medium text-foreground">
-                {account.bankId
-                  ? `${tTenant("bankScope")} · ${account.bankId}`
-                  : tTenant("globalScope")}
-              </span>
-            </div>
+            <h1 className="truncate text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+              {pageTitle}
+            </h1>
           </div>
 
-          {/* Center: Signature Horizon Ribbon (demo timeline) */}
-          <HorizonRibbon />
-
           {/* Right: Language selector */}
-          <div className="flex shrink-0 items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2">
             <LocaleSwitcher />
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-7 sm:px-6 lg:px-10 lg:py-8">
+        <main className="w-full flex-1 px-4 py-5 sm:px-6 lg:px-10">
           {children}
         </main>
       </div>

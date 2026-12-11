@@ -4,6 +4,7 @@ import * as React from "react";
 import { ChevronDownIcon } from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { useRouter } from "@/i18n/navigation";
 import {
   Sheet,
   SheetContent,
@@ -36,6 +37,7 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
   const tCommon = useTranslations("common");
   const tSheet = useTranslations("eventSheet");
   const format = useFormatter();
+  const router = useRouter();
   const { queryContext, approveEvent } = useDemoReplay();
   const { account } = useDemoSession();
 
@@ -162,6 +164,7 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
                   series={impact.series}
                   granularity="hourly"
                   compareWithoutEvent
+                  enableZoom={false}
                   height={165}
                 />
               </div>
@@ -225,7 +228,16 @@ export function EventSheet({ event, open, onOpenChange }: EventSheetProps) {
               className="star-action w-full"
               onClick={() => {
                 approveEvent(event.id);
-                toast.success(tCommon("toasts.eventApproved"));
+                const primaryChannel = event.channels[0] ?? "all";
+                toast.success(tCommon("toasts.eventApproved"), {
+                  action: {
+                    label: tCommon("actions.viewForecast"),
+                    onClick: () =>
+                      router.push(
+                        `/forecasts?channel=${primaryChannel}&horizon=24h`
+                      ),
+                  },
+                });
               }}
             >
               {tCommon("actions.approveEvent")}

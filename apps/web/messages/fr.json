@@ -52,6 +52,8 @@
     "demoReplay": "Chronologie démo"
   },
   "demo": {
+    "switcherTitle": "Scénario démo",
+    "switcherHint": "Accéder directement à une étape du scénario 5 jours",
     "reset": "Réinitialiser",
     "previous": "Étape précédente",
     "next": "Étape suivante",
@@ -86,7 +88,9 @@
   "common": {
     "filters": {
       "channel": "Canal de paiement",
-      "bank": "Périmètre bancaire"
+      "bank": "Périmètre bancaire",
+      "searchBank": "Rechercher une banque…",
+      "noBankFound": "Aucune banque trouvée."
     },
     "loadingForecast": "Chargement de la prévision",
     "showMore": "Afficher plus",
@@ -157,7 +161,8 @@
       "inspectPeak": "Voir le pic",
       "reviewApprovals": "Examiner",
       "viewDetails": "Détails de l'événement",
-      "approveEvent": "Approuver l'événement"
+      "approveEvent": "Approuver l'événement",
+      "viewForecast": "Voir la prévision"
     },
     "toasts": {
       "alertAcknowledged": "Alerte acquittée",
@@ -180,7 +185,12 @@
       "peakZone": "Pic attendu",
       "caughtPeak": "Pic détecté",
       "falseAlarm": "Fausse alerte",
-      "gap": "Écart"
+      "gap": "Écart",
+      "resetZoom": "Réinitialiser le zoom",
+      "zoomIn": "Zoomer",
+      "zoomOut": "Dézoomer",
+      "fullView": "Vue étendue",
+      "timeAxis": "Heure (GMT+1)"
     },
     "scrubber": {
       "label": "Sélectionner une période",
@@ -244,7 +254,12 @@
     "overview": {
       "title": "Vue d'ensemble du réseau",
       "activeAlerts": "Alertes actives",
+      "expectedPeak": "Pic attendu",
+      "recommendedCheck": "Vérification suggérée",
       "noActiveAlerts": "Aucune alerte de volume active",
+      "allClearDesc": "Tous les canaux surveillés restent sous les seuils de volume configurés.",
+      "pendingHeroTitle": "{count, plural, one {1 événement bancaire en attente de validation} other {# événements bancaires en attente de validation}}",
+      "pendingHeroBody": "{bank} a déclaré {event} (+{pct} % est.). Examinez l'impact prévu avant publication au calendrier réseau.",
       "peakEstimate": "{event} · {volume} transactions prévues, seuil de {threshold}",
       "forecastVsUsual": "{change} par rapport au volume habituel",
       "viewForecast": "Voir les prévisions",
@@ -276,6 +291,7 @@
       "upcomingTitle": "Événements à venir",
       "upcomingWindow": "7 prochains jours",
       "chartTitle": "Volume réel vs prévu",
+      "chartInfo": "La courbe sombre indique les transactions réelles ; la courbe bleue pointillée affiche la prévision, son intervalle à 80 % et les zones de pic.",
       "channelMixTitle": "Répartition par canal",
       "channelMixSubtitle": "Part prévue · canal en pic mis en évidence",
       "viewAllEvents": "Tous les événements",
@@ -283,11 +299,15 @@
     },
     "forecasts": {
       "title": "Prévisions",
+      "chartTitle": "Prévision des volumes",
+      "chartInfo": "Volume prévu sur l'horizon et les filtres actifs, avec intervalle de prédiction à 80 % et seuil de pic.",
       "channelMix": {
         "title": "Répartition par canal",
+        "info": "Part prévue des transactions par canal de paiement. Les canaux dépassant leur seuil apparaissent en rouge SATIM.",
         "total": "Prévision {period}",
         "volumeShare": "{volume} transactions · {share} du total",
         "change": "{change} par rapport au volume habituel",
+        "peakBadge": "Pic",
         "empty": "Aucun volume prévu pour cette sélection."
       },
       "tabs": {
@@ -331,6 +351,7 @@
         "clickHint": "Cliquez une ligne pour la mettre en évidence sur le graphique"
       },
       "quality": {
+        "verdict": "Notre modèle est {ratio}× plus précis que la référence sur cette période ({model} contre {baseline} MAPE).",
         "ourModel": "Erreur modèle (MAPE)",
         "ourModelTip": "Erreur moyenne absolue en pourcentage sur la période de test sélectionnée.",
         "baseline": "Erreur référence (MAPE)",
@@ -342,6 +363,7 @@
         "ofTotal": "{caught} sur {total}",
         "ratePct": "Taux de {pct}",
         "chartTitle": "Backtest : réel vs notre modèle vs référence",
+        "chartInfo": "Backtest historique comparant les volumes réels à notre modèle événementiel et à une référence saisonnière 7 jours.",
         "matrixTitle": "Erreur par horizon de prévision",
         "horizonCol": "Horizon",
         "modelCol": "Notre modèle (MAPE)",
@@ -353,7 +375,9 @@
         "listTitle": "Événements du calendrier",
         "estimateSummary": "Hausse estimée de +{pct} % sur {channel} (fourchette +{low} % à +{high} %)",
         "chartTitle": "Prévision avec événement vs sans événement",
+        "chartInfo": "Trajectoire estimée avec l'événement calendrier sélectionné contre sans événement. Présentée comme une estimation, non une causalité prouvée.",
         "driversTitle": "Facteurs explicatifs de cette prévision",
+        "driversInfo": "Contribution relative de l'événement calendrier et des composantes saisonnières de référence sur cette fenêtre.",
         "disclaimer": "Les impacts présentés sont des estimations assorties d'incertitude, non une causalité prouvée.",
         "factors": {
           "event": "Événement calendrier",
@@ -370,6 +394,7 @@
       "emptyPendingDesc": "Les événements déclarés par les banques apparaissent ici pour examen.",
       "title": "Événements",
       "newEvent": "Nouvel événement",
+      "searchPlaceholder": "Rechercher un événement…",
       "allCategories": "Toutes les catégories",
       "allStatuses": "Tous les statuts",
       "table": {
@@ -399,7 +424,9 @@
         "legendEstimated": "Estimé",
         "legendProposed": "Proposé / en attente",
         "legendPeak": "Pic de volume attendu",
-        "legendLoad": "Charge prévue élevée"
+        "legendLoad": "Charge prévue élevée",
+        "legendHoliday": "Férié / Fête",
+        "legendScheduled": "Cycle programmé"
       },
       "approvals": {
         "submittedBy": "Soumis par {email}",
@@ -486,6 +513,8 @@
       "title": "Journal d'audit",
       "allActions": "Toutes les actions",
       "allActors": "Tous les acteurs",
+      "searchPlaceholder": "Rechercher acteur, cible ou note…",
+      "count": "{count, plural, one {1 entrée} other {# entrées}}",
       "empty": "Aucune entrée d'audit ne correspond à ces filtres.",
       "columns": {
         "when": "Date",

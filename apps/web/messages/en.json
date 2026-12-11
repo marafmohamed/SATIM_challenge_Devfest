@@ -52,6 +52,8 @@
     "demoReplay": "Demo timeline"
   },
   "demo": {
+    "switcherTitle": "Demo timeline",
+    "switcherHint": "Jump to any step of the 5-day pitch scenario",
     "reset": "Reset demo",
     "previous": "Previous step",
     "next": "Next step",
@@ -86,7 +88,9 @@
   "common": {
     "filters": {
       "channel": "Payment channel",
-      "bank": "Bank scope"
+      "bank": "Bank scope",
+      "searchBank": "Search bank…",
+      "noBankFound": "No bank matches that search."
     },
     "loadingForecast": "Loading forecast",
     "showMore": "Show more",
@@ -157,7 +161,8 @@
       "inspectPeak": "Inspect peak",
       "reviewApprovals": "Review",
       "viewDetails": "Event details",
-      "approveEvent": "Approve event"
+      "approveEvent": "Approve event",
+      "viewForecast": "View forecast"
     },
     "toasts": {
       "alertAcknowledged": "Alert acknowledged",
@@ -180,7 +185,12 @@
       "peakZone": "Expected peak",
       "caughtPeak": "Peak caught",
       "falseAlarm": "False alarm",
-      "gap": "Gap"
+      "gap": "Gap",
+      "resetZoom": "Reset zoom",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fullView": "Full view",
+      "timeAxis": "Time (GMT+1)"
     },
     "scrubber": {
       "label": "Select date range",
@@ -244,7 +254,12 @@
     "overview": {
       "title": "Network overview",
       "activeAlerts": "Active alerts",
+      "expectedPeak": "Expected peak",
+      "recommendedCheck": "Recommended check",
       "noActiveAlerts": "No active volume alerts",
+      "allClearDesc": "All monitored channels are tracking within configured volume thresholds.",
+      "pendingHeroTitle": "{count, plural, one {1 bank event awaiting approval} other {# bank events awaiting approval}}",
+      "pendingHeroBody": "{bank} declared {event} (+{pct}% est.). Review projected impact before publishing to the network calendar.",
       "peakEstimate": "{event} · {volume} projected transactions vs. {threshold} threshold",
       "forecastVsUsual": "{change} vs. usual",
       "viewForecast": "View forecast",
@@ -276,6 +291,7 @@
       "upcomingTitle": "Upcoming events",
       "upcomingWindow": "Next 7 days",
       "chartTitle": "Actual vs forecast volume",
+      "chartInfo": "Solid dark line shows observed transactions; dashed blue shows forecast with an 80% uncertainty band and shaded peak zones.",
       "channelMixTitle": "Channel mix",
       "channelMixSubtitle": "Projected share · peak channel highlighted",
       "viewAllEvents": "All events",
@@ -283,11 +299,15 @@
     },
     "forecasts": {
       "title": "Forecasts",
+      "chartTitle": "Volume forecast",
+      "chartInfo": "Projected volume for the active horizon and filters, with 80% prediction interval and peak threshold.",
       "channelMix": {
         "title": "Channel mix",
+        "info": "Projected transaction share by payment channel. Channels exceeding their threshold highlight in SATIM red.",
         "total": "{period} forecast",
         "volumeShare": "{volume} transactions · {share} of total",
         "change": "{change} vs. usual",
+        "peakBadge": "Peak",
         "empty": "No projected volume for this selection."
       },
       "tabs": {
@@ -331,6 +351,7 @@
         "clickHint": "Click a row to highlight on the chart"
       },
       "quality": {
+        "verdict": "Our model is {ratio}× more accurate than the baseline on this period ({model} vs {baseline} MAPE).",
         "ourModel": "Model error (MAPE)",
         "ourModelTip": "Mean absolute percentage error for the forecast on the selected test period.",
         "baseline": "Baseline error (MAPE)",
@@ -342,6 +363,7 @@
         "ofTotal": "{caught} of {total}",
         "ratePct": "{pct} rate",
         "chartTitle": "Backtest: actual vs our model vs baseline",
+        "chartInfo": "Held-out historical backtest comparing observed volumes against our event-aware model and a 7-day seasonal naive baseline.",
         "matrixTitle": "Error by forecast horizon",
         "horizonCol": "Horizon",
         "modelCol": "Our model (MAPE)",
@@ -353,7 +375,9 @@
         "listTitle": "Calendar events",
         "estimateSummary": "Estimated +{pct}% on {channel} (range +{low}% to +{high}%)",
         "chartTitle": "Forecast with event vs without event",
+        "chartInfo": "Estimated volume trajectory with the selected calendar event versus without it. Presented as an estimate, not proven causation.",
         "driversTitle": "What drives this forecast",
+        "driversInfo": "Relative contribution of the calendar event and baseline seasonal factors to this forecast window.",
         "disclaimer": "Impact figures are model estimates with uncertainty, not proven causation.",
         "factors": {
           "event": "Calendar event",
@@ -367,6 +391,7 @@
     "events": {
       "title": "Events",
       "newEvent": "New event",
+      "searchPlaceholder": "Search events…",
       "empty": "No events match these filters.",
       "emptyPending": "No pending approvals.",
       "emptyPendingDesc": "Bank-declared events awaiting operator review appear here.",
@@ -399,7 +424,9 @@
         "legendEstimated": "Estimated",
         "legendProposed": "Proposed / pending",
         "legendPeak": "Expected volume peak",
-        "legendLoad": "Higher expected load"
+        "legendLoad": "Higher expected load",
+        "legendHoliday": "Holiday",
+        "legendScheduled": "Scheduled cycle"
       },
       "approvals": {
         "submittedBy": "Submitted by {email}",
@@ -486,6 +513,8 @@
       "title": "Audit log",
       "allActions": "All actions",
       "allActors": "All actors",
+      "searchPlaceholder": "Search actor, target, or note…",
+      "count": "{count, plural, one {1 entry} other {# entries}}",
       "empty": "No audit entries match these filters.",
       "columns": {
         "when": "When",

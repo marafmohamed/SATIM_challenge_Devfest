@@ -30,6 +30,7 @@ interface EventsCalendarProps {
   timeline: DailyTimelinePoint[];
   nowIso: string;
   onSelectEvent: (eventId: string) => void;
+  toolbarFilters?: React.ReactNode;
   className?: string;
 }
 
@@ -46,6 +47,7 @@ export function EventsCalendar({
   timeline,
   nowIso,
   onSelectEvent,
+  toolbarFilters,
   className,
 }: EventsCalendarProps) {
   const locale = useLocale();
@@ -88,16 +90,40 @@ export function EventsCalendar({
 
     const isPending = evt.status === "pending_approval";
     const isProposed = evt.confidence === "proposed" || isPending;
+    const isHoliday =
+      evt.category === "eid" ||
+      evt.category === "ramadan" ||
+      evt.category === "national_holiday";
+    const isScheduledCycle =
+      evt.category === "payday" ||
+      evt.category === "housing_deadline" ||
+      evt.category === "school_start";
+
+    const chipStyle = isProposed
+      ? "border-dashed border-amber-400/90 bg-amber-50 text-amber-950"
+      : evt.linkedToPeak
+        ? "border-brand-primary/40 bg-white text-foreground shadow-2xs"
+        : isHoliday
+          ? "border-emerald-200 bg-emerald-50/85 text-emerald-950"
+          : isScheduledCycle
+            ? "border-blue-200 bg-blue-50/85 text-blue-950"
+            : "border-border bg-white text-foreground";
+
+    const iconColor = isProposed
+      ? "text-status-warn"
+      : evt.linkedToPeak
+        ? "text-brand-primary"
+        : isHoliday
+          ? "text-status-ok"
+          : isScheduledCycle
+            ? "text-accent-blue"
+            : "text-muted-foreground";
 
     return (
       <div
         className={cn(
-          "flex min-h-5 w-full cursor-pointer items-center justify-center gap-1 overflow-hidden rounded-sm border px-0.5 text-[11px] leading-tight font-medium transition-colors hover:border-foreground/30 sm:justify-start sm:px-1.5",
-          isProposed
-            ? "border-dashed border-amber-400/80 bg-amber-50/70 text-foreground"
-            : evt.linkedToPeak
-              ? "border-brand-primary/30 bg-brand-tint/80 text-foreground"
-              : "border-border bg-surface-subtle text-foreground"
+          "flex min-h-5 w-full cursor-pointer items-center justify-center gap-1 overflow-hidden rounded-sm border px-0.5 text-[11px] leading-tight font-medium transition-colors hover:border-foreground/35 sm:justify-start sm:px-1.5",
+          chipStyle
         )}
       >
         {evt.linkedToPeak && (
@@ -108,10 +134,7 @@ export function EventsCalendar({
         )}
         <CategoryIcon
           category={evt.category}
-          className={cn(
-            "size-3 shrink-0",
-            evt.linkedToPeak ? "text-brand-primary" : "text-muted-foreground"
-          )}
+          className={cn("size-3 shrink-0", iconColor)}
         />
         <span className="hidden truncate sm:inline">{arg.event.title}</span>
         <ConfidenceMark
@@ -125,9 +148,12 @@ export function EventsCalendar({
   return (
     <section className={cn("satim-calendar flex min-w-0 flex-col gap-2.5", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 aria-live="polite" className="text-lg font-semibold tracking-tight first-letter:uppercase sm:text-xl">
-          {format.dateTime(new Date(`${month}T12:00:00Z`), { month: "long", year: "numeric", timeZone: "UTC" })}
-        </h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 aria-live="polite" className="text-lg font-semibold tracking-tight first-letter:uppercase sm:text-xl">
+            {format.dateTime(new Date(`${month}T12:00:00Z`), { month: "long", year: "numeric", timeZone: "UTC" })}
+          </h2>
+          {toolbarFilters}
+        </div>
         <div className="flex items-center gap-1.5">
           <Button
             type="button"
@@ -186,22 +212,22 @@ export function EventsCalendar({
       />
 
       {/* Quiet single-line calendar legend */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:gap-x-5">
-        <span className="hidden items-center gap-1.5 lg:inline-flex">
-          <ConfidenceMark confidence="confirmed" />
-          {t("legendConfirmed")}
-        </span>
-        <span className="hidden items-center gap-1.5 lg:inline-flex">
-          <ConfidenceMark confidence="estimated" />
-          {t("legendEstimated")}
-        </span>
-        <span className="hidden items-center gap-1.5 lg:inline-flex">
-          <ConfidenceMark confidence="proposed" />
-          {t("legendProposed")}
-        </span>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
           <span className="size-2 rounded-full bg-brand-primary" />
           {t("legendPeak")}
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2.5 rounded-xs border border-amber-400 bg-amber-50" />
+          {t("legendProposed")}
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2.5 rounded-xs border border-blue-200 bg-blue-50" />
+          {t("legendScheduled")}
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2.5 rounded-xs border border-emerald-200 bg-emerald-50" />
+          {t("legendHoliday")}
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="size-3 rounded-xs bg-brand-tint ring-1 ring-brand-primary/25" />

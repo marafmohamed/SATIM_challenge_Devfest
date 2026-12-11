@@ -7,10 +7,12 @@ import {
   ArrowUpIcon,
   CheckCircleIcon,
   ChevronRightIcon,
+  MagnifyingGlassIcon,
   PlusIcon,
 } from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { useRouter } from "@/i18n/navigation";
 import { flexRender, type SortingState } from "@tanstack/react-table";
 import {
   getCoreRowModel,
@@ -46,6 +48,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -64,6 +67,7 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { BankCombobox } from "@/components/console/bank-combobox";
 import { EventSheet } from "@/components/console/event-sheet";
 import {
   EventComparisonLegend,
@@ -97,13 +101,12 @@ const STATUSES: Array<"all" | EventStatus> = [
   "org_private",
 ];
 
-const BANKS: BankFilter[] = ["all", "bank_a", "bank_b"];
-
 export function EventsView({ showPending }: { showPending: boolean }) {
   const t = useTranslations("pages.events");
   const tCommon = useTranslations("common");
   const tEvents = useTranslations("eventsData");
   const format = useFormatter();
+  const router = useRouter();
 
   const { account } = useDemoSession();
   const { queryContext, approveEvent, rejectEvent } = useDemoReplay();
@@ -121,6 +124,7 @@ export function EventsView({ showPending }: { showPending: boolean }) {
   const [statusFilter, setStatusFilter] = React.useState<"all" | EventStatus>(
     "all"
   );
+  const [searchQuery, setSearchQuery] = React.useState("");
   const [sorting, setSorting] = React.useState<SortingState>([
     { id: "startAt", desc: true },
   ]);
@@ -155,6 +159,7 @@ export function EventsView({ showPending }: { showPending: boolean }) {
   );
 
   const filteredEvents = React.useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return allEvents.filter((evt) => {
       if (categoryFilter !== "all" && evt.category !== categoryFilter) {
         return false;
@@ -162,9 +167,23 @@ export function EventsView({ showPending }: { showPending: boolean }) {
       if (statusFilter !== "all" && evt.status !== statusFilter) {
         return false;
       }
+      if (q) {
+        const title = resolveEventTitle(evt, tEvents).toLowerCase();
+        const desc = resolveEventDescription(evt, tEvents).toLowerCase();
+        const cat = tCommon(`categories.${evt.category}`).toLowerCase();
+        const bankLabel = tCommon(`banks.${evt.bankId ?? "global"}`).toLowerCase();
+        if (
+          !title.includes(q) &&
+          !desc.includes(q) &&
+          !cat.includes(q) &&
+          !bankLabel.includes(q)
+        ) {
+          return false;
+        }
+      }
       return true;
     });
-  }, [allEvents, categoryFilter, statusFilter]);
+  }, [allEvents, categoryFilter, statusFilter, searchQuery, tEvents, tCommon]);
 
   const pendingEvents = React.useMemo(
     () =>
@@ -296,55 +315,47 @@ export function EventsView({ showPending }: { showPending: boolean }) {
         }
         className="flex flex-col gap-4"
       >
-        <div className="flex flex-col gap-3 border-b border-border">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-[28px]">
-              {t("title")}
-            </h1>
-            {canCreate && (
-              <Button
-                size="sm"
-                className="star-action gap-1.5 bg-brand-primary text-white hover:bg-brand-dark"
-                onClick={() => setNewSheetOpen(true)}
-              >
-                <PlusIcon className="size-4" />
-                {t("newEvent")}
-              </Button>
-            )}
-          </div>
-
-          <TabsList variant="line" className="-mb-px max-w-full gap-2 p-0 sm:gap-4">
-            <TabsTrigger
-              value="calendar"
-              className="rounded-none px-1 pb-2.5 text-sm font-medium after:bg-brand-primary"
-            >
-              {t("tabs.calendar")}
-            </TabsTrigger>
-            <TabsTrigger
-              value="list"
-              className="rounded-none px-1 pb-2.5 text-sm font-medium after:bg-brand-primary"
-            >
-              {t("tabs.list")}
-            </TabsTrigger>
+        <div className="-mx-4 -mt-5 flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
+          <TabsList className="max-w-full">
+            <TabsTrigger value="calendar">{t("tabs.calendar")}</TabsTrigger>
+            <TabsTrigger value="list">{t("tabs.list")}</TabsTrigger>
             {isOperator && (
-              <TabsTrigger
-                value="approvals"
-                className="rounded-none px-1 pb-2.5 text-sm font-medium after:bg-brand-primary"
-              >
+              <TabsTrigger value="approvals">
                 <span>{t("tabs.approvals")}</span>
                 {pendingEvents.length > 0 && (
-                  <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 tabular-nums">
+                  <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 tabular-nums">
                     {pendingEvents.length}
                   </span>
                 )}
               </TabsTrigger>
             )}
           </TabsList>
+
+          {canCreate && (
+            <Button
+              size="sm"
+              className="star-action gap-1.5"
+              onClick={() => setNewSheetOpen(true)}
+            >
+              <PlusIcon className="size-4" />
+              {t("newEvent")}
+            </Button>
+          )}
         </div>
 
-        {/* Shared filters for Calendar & List */}
-        {activeTab !== "approvals" && (
+        {/* Filters for List tab (Calendar tab places its filters inline in the month toolbar) */}
+        {activeTab === "list" && (
           <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-64">
+              <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t("searchPlaceholder")}
+                className="h-9 bg-card pl-8 text-xs shadow-none"
+              />
+            </div>
+
             <Select
               value={categoryFilter}
               onValueChange={(v) =>
@@ -366,44 +377,28 @@ export function EventsView({ showPending }: { showPending: boolean }) {
             </Select>
 
             {isOperator && (
-              <Select
-                value={bankFilter}
-                onValueChange={(v) => setBankFilter(v as BankFilter)}
-              >
-                <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-2 text-xs font-medium shadow-none hover:bg-surface-subtle sm:px-3">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="start">
-                  {BANKS.map((bk) => (
-                    <SelectItem key={bk} value={bk}>
-                      {tCommon(`banks.${bk}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <BankCombobox value={bankFilter} onChange={setBankFilter} />
             )}
 
-            {activeTab === "list" && (
-              <Select
-                value={statusFilter}
-                onValueChange={(v) =>
-                  setStatusFilter(v as "all" | EventStatus)
-                }
-              >
-                <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-3 text-xs font-medium shadow-none hover:bg-surface-subtle">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="start">
-                  {STATUSES.map((st) => (
-                    <SelectItem key={st} value={st}>
-                      {st === "all"
-                        ? t("allStatuses")
-                        : tCommon(`status.${st}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
+            <Select
+              value={statusFilter}
+              onValueChange={(v) =>
+                setStatusFilter(v as "all" | EventStatus)
+              }
+            >
+              <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-3 text-xs font-medium shadow-none hover:bg-surface-subtle">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="start">
+                {STATUSES.map((st) => (
+                  <SelectItem key={st} value={st}>
+                    {st === "all"
+                      ? t("allStatuses")
+                      : tCommon(`status.${st}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         )}
 
@@ -414,6 +409,37 @@ export function EventsView({ showPending }: { showPending: boolean }) {
             timeline={timeline}
             nowIso={getDemoStepMeta(queryContext.demoStep).nowIso}
             onSelectEvent={(id) => setSelectedId(id)}
+            toolbarFilters={
+              <div className="flex flex-wrap items-center gap-2">
+                <Select
+                  value={categoryFilter}
+                  onValueChange={(v) =>
+                    setCategoryFilter(v as "all" | EventCategory)
+                  }
+                >
+                  <SelectTrigger className="h-8 rounded-md border-border/80 bg-card px-2.5 text-xs font-medium shadow-none hover:bg-surface-subtle">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent align="start">
+                    {CATEGORIES.map((cat) => (
+                      <SelectItem key={cat} value={cat}>
+                        {cat === "all"
+                          ? t("allCategories")
+                          : tCommon(`categories.${cat}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                {isOperator && (
+                  <BankCombobox
+                    value={bankFilter}
+                    onChange={setBankFilter}
+                    className="h-8"
+                  />
+                )}
+              </div>
+            }
           />
         </TabsContent>
 
@@ -587,6 +613,7 @@ export function EventsView({ showPending }: { showPending: boolean }) {
                           series={impact.series}
                           granularity="hourly"
                           compareWithoutEvent
+                          enableZoom={false}
                           height={135}
                         />
                       </div>
@@ -609,10 +636,19 @@ export function EventsView({ showPending }: { showPending: boolean }) {
                         </Button>
                         <Button
                           size="sm"
-                          className="star-action bg-brand-primary text-white hover:bg-brand-dark"
+                          className="star-action"
                           onClick={() => {
                             approveEvent(evt.id);
-                            toast.success(tCommon("toasts.eventApproved"));
+                            const primaryChannel = evt.channels[0] ?? "all";
+                            toast.success(tCommon("toasts.eventApproved"), {
+                              action: {
+                                label: tCommon("actions.viewForecast"),
+                                onClick: () =>
+                                  router.push(
+                                    `/forecasts?channel=${primaryChannel}&horizon=24h`
+                                  ),
+                              },
+                            });
                           }}
                         >
                           {t("approvals.approve")}

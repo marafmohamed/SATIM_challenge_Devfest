@@ -1,14 +1,20 @@
 "use client";
 
 import * as React from "react";
-import { ChevronDownIcon } from "@heroicons/react/20/solid";
+import {
+  ChevronDownIcon,
+  MagnifyingGlassIcon,
+} from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   dataSource,
   type AuditActionType,
   type AuditLogEntry,
+  type BankFilter,
 } from "@/lib/data";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
+import { BankCombobox } from "@/components/console/bank-combobox";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -45,42 +51,58 @@ export function AuditView() {
   const [actionFilter, setActionFilter] = React.useState<
     "all" | AuditActionType
   >("all");
-  const [actorFilter, setActorFilter] = React.useState<string>("all");
+  const [bankFilter, setBankFilter] = React.useState<BankFilter>("all");
+  const [searchQuery, setSearchQuery] = React.useState("");
   const [expandedId, setExpandedId] = React.useState<string | null>(null);
 
   const logs = React.useMemo(
-    () => dataSource.getAuditLogs(queryContext),
-    [queryContext]
+    () =>
+      dataSource.getAuditLogs({
+        ...queryContext,
+        bankId: bankFilter,
+      }),
+    [queryContext, bankFilter]
   );
 
-  const actors = React.useMemo(() => {
-    const set = new Set<string>();
-    logs.forEach((l) => set.add(l.actorEmail));
-    return ["all", ...Array.from(set)];
-  }, [logs]);
+  const resolveTarget = React.useCallback(
+    (entry: AuditLogEntry): string => {
+      if (entry.targetChannel && entry.targetKey) {
+        return `${tCommon(`channels.${entry.targetChannel}`)} · ${tEvents(entry.targetKey)}`;
+      }
+      if (entry.targetKey) {
+        return tEvents(entry.targetKey);
+      }
+      if (entry.targetChannel) {
+        return tCommon(`channels.${entry.targetChannel}`);
+      }
+      return entry.targetLabel;
+    },
+    [tCommon, tEvents]
+  );
 
   const filtered = React.useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return logs.filter((entry) => {
       if (actionFilter !== "all" && entry.action !== actionFilter) return false;
-      if (actorFilter !== "all" && entry.actorEmail !== actorFilter) {
-        return false;
+      if (q) {
+        const target = resolveTarget(entry).toLowerCase();
+        const note = (
+          entry.comment ??
+          (entry.commentKey ? tEvents(`history.${entry.commentKey}`) : "")
+        ).toLowerCase();
+        const actionLabel = t(`actions.${entry.action}`).toLowerCase();
+        if (
+          !entry.actorEmail.toLowerCase().includes(q) &&
+          !target.includes(q) &&
+          !note.includes(q) &&
+          !actionLabel.includes(q)
+        ) {
+          return false;
+        }
       }
       return true;
     });
-  }, [logs, actionFilter, actorFilter]);
-
-  function resolveTarget(entry: AuditLogEntry): string {
-    if (entry.targetChannel && entry.targetKey) {
-      return `${tCommon(`channels.${entry.targetChannel}`)} · ${tEvents(entry.targetKey)}`;
-    }
-    if (entry.targetKey) {
-      return tEvents(entry.targetKey);
-    }
-    if (entry.targetChannel) {
-      return tCommon(`channels.${entry.targetChannel}`);
-    }
-    return entry.targetLabel;
-  }
+  }, [logs, actionFilter, searchQuery, resolveTarget, t, tEvents]);
 
   function actionDotColor(action: AuditActionType): string {
     switch (action) {
@@ -90,6 +112,8 @@ export function AuditView() {
         return "bg-brand-primary";
       case "threshold_updated":
         return "bg-status-warn";
+      case "event_created":
+        return "bg-accent-blue";
       default:
         return "bg-slate-400";
     }
@@ -97,12 +121,18 @@ export function AuditView() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-3.5">
-        <h1 className="text-[28px] font-bold tracking-tight text-foreground">
-          {t("title")}
-        </h1>
-
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:w-72">
+            <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t("searchPlaceholder")}
+              className="h-9 bg-card pl-8 text-xs shadow-none"
+            />
+          </div>
+
           <Select
             value={actionFilter}
             onValueChange={(v) =>
@@ -121,23 +151,12 @@ export function AuditView() {
             </SelectContent>
           </Select>
 
-          <Select value={actorFilter} onValueChange={setActorFilter}>
-            <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-3 text-xs font-medium shadow-none hover:bg-surface-subtle">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="start">
-              {actors.map((actor) => (
-                <SelectItem key={actor} value={actor}>
-                  {actor === "all" ? (
-                    t("allActors")
-                  ) : (
-                    <span className="font-mono text-xs">{actor}</span>
-                  )}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <BankCombobox value={bankFilter} onChange={setBankFilter} />
         </div>
+
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {t("count", { count: filtered.length })}
+        </span>
       </div>
 
       <div className="overflow-hidden rounded-xl border border-border bg-card">
@@ -191,7 +210,7 @@ export function AuditView() {
                       }
                       className="h-12 cursor-pointer"
                     >
-                      <TableCell className="px-4 font-mono text-xs text-muted-foreground tabular-nums">
+                      <TableCell className="whitespace-nowrap px-4 font-mono text-xs text-muted-foreground tabular-nums">
                         {format.dateTime(new Date(entry.timestamp), {
                           day: "2-digit",
                           month: "short",
@@ -203,7 +222,7 @@ export function AuditView() {
                       <TableCell className="px-4 font-mono text-xs text-foreground">
                         {entry.actorEmail}
                       </TableCell>
-                      <TableCell className="px-4">
+                      <TableCell className="whitespace-nowrap px-4">
                         <span className="inline-flex items-center gap-2 text-xs font-medium text-foreground">
                           <span
                             className={cn(
@@ -217,16 +236,29 @@ export function AuditView() {
                       <TableCell className="px-4 text-sm font-medium text-foreground">
                         {resolveTarget(entry)}
                       </TableCell>
-                      <TableCell className="px-4 text-xs text-muted-foreground">
+                      <TableCell className="whitespace-nowrap px-4 text-xs text-muted-foreground">
                         {tCommon(`banks.${entry.bankId ?? "global"}`)}
                       </TableCell>
                       <TableCell className="px-4 text-right">
-                        <ChevronDownIcon
-                          className={cn(
-                            "size-4 text-muted-foreground transition-transform duration-150",
-                            isExpanded && "rotate-180 text-foreground"
-                          )}
-                        />
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          aria-label={resolveTarget(entry)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExpandedId((prev) =>
+                              prev === entry.id ? null : entry.id
+                            );
+                          }}
+                          className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                        >
+                          <ChevronDownIcon
+                            className={cn(
+                              "size-4 transition-transform duration-150",
+                              isExpanded && "rotate-180 text-foreground"
+                            )}
+                          />
+                        </button>
                       </TableCell>
                     </TableRow>
 

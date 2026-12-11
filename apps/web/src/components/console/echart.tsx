@@ -11,6 +11,7 @@ import {
   MarkLineComponent,
   MarkPointComponent,
   LegendComponent,
+  DataZoomComponent,
 } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
 import { useReducedMotion } from "motion/react";
@@ -28,6 +29,7 @@ echarts.use([
   MarkLineComponent,
   MarkPointComponent,
   LegendComponent,
+  DataZoomComponent,
   CanvasRenderer,
 ]);
 
@@ -36,6 +38,11 @@ interface EChartProps {
   className?: string;
   height?: number | string;
   onPointClick?: (params: unknown) => void;
+  onHoverIndexChange?: (index: number | null) => void;
+  highlightedIndex?: number | null;
+  highlightedSeriesName?: string | null;
+  onZoomChange?: (zoomed: boolean) => void;
+  zoomCommand?: { id: number; type: "in" | "out" | "reset" } | null;
 }
 
 export function EChart({
@@ -43,6 +50,11 @@ export function EChart({
   className,
   height = 320,
   onPointClick,
+  onHoverIndexChange,
+  highlightedIndex = null,
+  highlightedSeriesName = null,
+  onZoomChange,
+  zoomCommand = null,
 }: EChartProps) {
   const t = useTranslations("common");
   const reduceMotion = useReducedMotion();
@@ -50,10 +62,20 @@ export function EChart({
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const instanceRef = React.useRef<EChartsType | null>(null);
   const clickHandlerRef = React.useRef(onPointClick);
+  const hoverHandlerRef = React.useRef(onHoverIndexChange);
+  const zoomHandlerRef = React.useRef(onZoomChange);
 
   React.useEffect(() => {
     clickHandlerRef.current = onPointClick;
   }, [onPointClick]);
+
+  React.useEffect(() => {
+    hoverHandlerRef.current = onHoverIndexChange;
+  }, [onHoverIndexChange]);
+
+  React.useEffect(() => {
+    zoomHandlerRef.current = onZoomChange;
+  }, [onZoomChange]);
 
   React.useEffect(() => {
     const el = containerRef.current;
@@ -72,6 +94,29 @@ export function EChart({
       clickHandlerRef.current?.(params);
     });
 
+    chart.on("mouseover", (params) => {
+      const idx = (params as { dataIndex?: number }).dataIndex;
+      if (typeof idx === "number") {
+        hoverHandlerRef.current?.(idx);
+      }
+    });
+
+    chart.on("mouseout", () => {
+      hoverHandlerRef.current?.(null);
+    });
+
+    chart.on("datazoom", () => {
+      if (!zoomHandlerRef.current) return;
+      const opt = chart.getOption() as {
+        dataZoom?: Array<{ start?: number; end?: number }>;
+      };
+      const dz = opt.dataZoom?.[0];
+      if (!dz) return;
+      const start = dz.start ?? 0;
+      const end = dz.end ?? 100;
+      zoomHandlerRef.current(start > 0.5 || end < 99.5);
+    });
+
     const observer = new ResizeObserver(() => {
       chart.resize();
     });
@@ -83,6 +128,62 @@ export function EChart({
       instanceRef.current = null;
     };
   }, []);
+
+  React.useEffect(() => {
+    const chart = instanceRef.current;
+    if (!chart) return;
+    chart.dispatchAction({ type: "downplay", seriesIndex: 0 });
+    if (highlightedIndex !== null) {
+      chart.dispatchAction({
+        type: "highlight",
+        seriesIndex: 0,
+        dataIndex: highlightedIndex,
+      });
+    }
+  }, [highlightedIndex]);
+
+  React.useEffect(() => {
+    const chart = instanceRef.current;
+    if (!chart) return;
+    chart.dispatchAction({ type: "downplay" });
+    if (highlightedSeriesName) {
+      chart.dispatchAction({
+        type: "highlight",
+        seriesName: highlightedSeriesName,
+      });
+    }
+  }, [highlightedSeriesName]);
+
+  React.useEffect(() => {
+    const chart = instanceRef.current;
+    if (!chart || !zoomCommand) return;
+    if (zoomCommand.type === "reset") {
+      chart.dispatchAction({ type: "dataZoom", start: 0, end: 100 });
+      zoomHandlerRef.current?.(false);
+      return;
+    }
+    const opt = chart.getOption() as {
+      dataZoom?: Array<{ start?: number; end?: number }>;
+    };
+    const dz = opt.dataZoom?.[0];
+    const start = dz?.start ?? 0;
+    const end = dz?.end ?? 100;
+    const span = Math.max(10, end - start);
+
+    if (zoomCommand.type === "in") {
+      const step = Math.max(6, span * 0.2);
+      const nextStart = Math.min(end - 12, start + step);
+      const nextEnd = Math.max(nextStart + 12, end - step);
+      chart.dispatchAction({ type: "dataZoom", start: nextStart, end: nextEnd });
+      zoomHandlerRef.current?.(nextStart > 0.5 || nextEnd < 99.5);
+    } else {
+      const step = Math.max(8, span * 0.28);
+      const nextStart = Math.max(0, start - step);
+      const nextEnd = Math.min(100, end + step);
+      chart.dispatchAction({ type: "dataZoom", start: nextStart, end: nextEnd });
+      zoomHandlerRef.current?.(nextStart > 0.5 || nextEnd < 99.5);
+    }
+  }, [zoomCommand]);
 
   React.useEffect(() => {
     const chart = instanceRef.current;
