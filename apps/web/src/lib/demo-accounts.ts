@@ -58,7 +58,27 @@ export const API_BASE_URL =
 
 export const DEMO_PASSWORD = "demo1234";
 
-export async function requestDemoToken(email: string, signal?: AbortSignal, password?: string) {
+const AUTHENTICATED_DEMO_EMAILS: ReadonlyMap<string, DemoAccount["labelKey"]> = new Map([
+  ["admin@admin.com", "operator"],
+  ["bank1@bank1.com", "bankAAdmin"],
+  ["bank2@bank2.com", "bankBAdmin"],
+]);
+
+export function resolveDemoLogin(email: string) {
+  const identifier = email.trim().toLowerCase();
+  const profile = AUTHENTICATED_DEMO_EMAILS.get(identifier);
+  const account = DEMO_ACCOUNTS.find(
+    (item) => profile ? item.labelKey === profile : item.email === identifier,
+  );
+  return { account, identifier };
+}
+
+interface ApiSession {
+  expiresAt: string;
+  user: Pick<DemoAccount, "role" | "bankId">;
+}
+
+export async function createDemoSession(email: string, password: string, signal?: AbortSignal) {
   const response = await fetch(`${API_BASE_URL}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -67,9 +87,33 @@ export async function requestDemoToken(email: string, signal?: AbortSignal, pass
   });
 
   if (!response.ok) throw new Error("Demo login is unavailable");
-  const data = await response.json() as { token?: unknown };
+  const data = await response.json() as ApiSession & { token?: unknown };
   if (typeof data.token !== "string" || !data.token) {
     throw new Error("Demo login did not return a token");
   }
-  return data.token;
+  return { ...data, token: data.token };
+}
+
+export async function requestDemoToken(email: string, signal?: AbortSignal, password = DEMO_PASSWORD) {
+  return (await createDemoSession(email, password, signal)).token;
+}
+
+export async function readDemoSession(token: string, signal: AbortSignal): Promise<ApiSession | null> {
+  const response = await fetch(`${API_BASE_URL}/auth/me`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+    signal,
+  });
+  if (response.status === 401) return null;
+  if (!response.ok) throw new Error("Demo session is unavailable");
+  return response.json() as Promise<ApiSession>;
+}
+
+export async function revokeDemoSession(token: string) {
+  const response = await fetch(`${API_BASE_URL}/auth/logout`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok && response.status !== 401) throw new Error("Cannot end demo session");
 }

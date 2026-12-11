@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { DEMO_LOGINS } from '../modules/auth/demo-logins';
 import { createReadStream, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -255,6 +256,10 @@ export async function seedImmutableDataset(
     },
   ];
 
+  for (const [username, { email, name, role, bankId }] of Object.entries(DEMO_LOGINS)) {
+    demoUsers.push({ email, name, role, bankId, passwordHash: hashPassword(username) });
+  }
+
   // Plus all 16 dataset users (for real audit history attribution across all 5 banks)
   if (packDir) {
     const csvUsers = parseCsv(readFileSync(resolve(packDir, 'users.csv'), 'utf8'));
@@ -407,7 +412,10 @@ export async function seedMutableLiveState(
     const [existing] = await db
       .select({ id: schema.events.id })
       .from(schema.events)
-      .where(and(eq(schema.events.isReplay, false), eq(schema.events.externalId, 'CAL_0001')))
+      .where(and(
+        eq(schema.events.isReplay, false),
+        eq(schema.events.externalId, packDir ? 'CAL_0001' : 'DEMO_AADL_PENDING'),
+      ))
       .limit(1);
     if (existing) {
       return {
@@ -608,7 +616,9 @@ export async function seedMutableLiveState(
       updatedAt: demoPendingDeclaredAt,
     });
 
-    const returned = await tx.insert(schema.events).values(toInsertEvents).returning();
+    const returned = await tx.insert(schema.events).values(toInsertEvents)
+      .onConflictDoNothing({ target: schema.events.externalId })
+      .returning();
     for (const ev of returned) {
       insertedEvents.push(ev);
       if (ev.externalId) eventIdByExternal.set(ev.externalId, ev.id);

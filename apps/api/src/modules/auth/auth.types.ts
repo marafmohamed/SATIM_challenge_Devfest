@@ -21,6 +21,7 @@ export interface TenantScope {
 }
 
 export interface AuthenticatedRequest extends Request {
+  sessionExpiresAt?: Date;
   user?: AuthenticatedUser;
   tenantScope?: TenantScope;
 }

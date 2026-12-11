@@ -3,6 +3,9 @@ import {
   Body,
   Controller,
   Get,
+  Header,
+  Headers,
+  HttpCode,
   Post,
   Req,
   UseGuards,
@@ -11,6 +14,7 @@ import { AuthGuard } from './auth.guard';
 import { AuthService } from './auth.service';
 import type { AuthenticatedRequest } from './auth.types';
 import { TenantIsolationGuard } from './tenant-isolation.guard';
+import { readBearerToken } from './token.util';
 
 interface LoginDto {
   email?: string;
@@ -22,9 +26,13 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('login')
+  @Header('Cache-Control', 'no-store')
   async login(@Body() body: LoginDto) {
-    if (!body?.email || typeof body.email !== 'string') {
-      throw new BadRequestException('email is required.');
+    if (typeof body?.email !== 'string' || !body.email.trim() || body.email.length > 255) {
+      throw new BadRequestException('Provide an email or demo username.');
+    }
+    if (typeof body.password !== 'string' || !body.password || body.password.length > 1024) {
+      throw new BadRequestException('Provide a password.');
     }
 
     return this.authService.login(body.email, body.password);
@@ -37,11 +45,20 @@ export class AuthController {
   }
 
   @Get('me')
+  @Header('Cache-Control', 'no-store')
   @UseGuards(AuthGuard, TenantIsolationGuard)
   me(@Req() request: AuthenticatedRequest) {
     return {
       user: request.user,
       tenantScope: request.tenantScope,
+      expiresAt: request.sessionExpiresAt,
     };
+  }
+
+  @Post('logout')
+  @HttpCode(204)
+  @Header('Cache-Control', 'no-store')
+  logout(@Headers('authorization') authorization?: string) {
+    return this.authService.logout(readBearerToken(authorization));
   }
 }

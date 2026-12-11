@@ -134,7 +134,7 @@ export function LoginView({
     try {
       const account = await signIn(email, password);
       if (account) {
-        router.replace(getSignedInRoute(account.bankId !== null, next));
+        router.push(getSignedInRoute(account.bankId !== null, next));
         return;
       }
     } catch {

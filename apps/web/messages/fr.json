@@ -64,7 +64,10 @@
     "alerts": "Alertes",
     "audit": "Journal d'audit",
     "bankSpace": "Espace banque",
-    "openMenu": "Ouvrir le menu de navigation"
+    "openMenu": "Ouvrir le menu de navigation",
+    "signOut": "Se déconnecter",
+    "signingOut": "Déconnexion…",
+    "signOutError": "Impossible de se déconnecter. Réessayez."
   },
   "tenant": {
     "switcherLabel": "Espace actif",
