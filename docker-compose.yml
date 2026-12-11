@@ -32,7 +32,10 @@ services:
       JWT_SECRET: ${JWT_SECRET:-devfest-satim-hackathon-secret}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
       DEMO_ACCOUNT_PASSWORD: ${DEMO_ACCOUNT_PASSWORD:-demo1234}
+      APP_REFERENCE_TIME: ${APP_REFERENCE_TIME:-2026-11-01T00:00:00+01:00}
+      ML_ENGINE_MODE: ${ML_ENGINE_MODE:-fallback}
       ML_SERVICE_URL: ${ML_SERVICE_URL:-http://ml:8000}
+      ML_REQUEST_TIMEOUT_MS: ${ML_REQUEST_TIMEOUT_MS:-25000}
       AI_ASSISTANT_ENABLED: ${AI_ASSISTANT_ENABLED:-false}
       AI_AGENT_ENABLED: ${AI_AGENT_ENABLED:-false}
       AI_PROVIDER: ${AI_PROVIDER:-aigrid}
@@ -71,8 +74,19 @@ services:
       dockerfile: Dockerfile
     container_name: satim-forecast-ml
     restart: unless-stopped
+    environment:
+      STUDENT_PACK_DIR: /data/student_pack_devFest
+      ML_HYBRID_LEAD1_ENABLED: ${ML_HYBRID_LEAD1_ENABLED:-true}
+    volumes:
+      - ./student_pack_devFest:/data/student_pack_devFest:ro
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request, json; d = json.load(urllib.request.urlopen('http://127.0.0.1:8000/health')); assert d.get('modelLoaded')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
 
 volumes:
   pgdata:

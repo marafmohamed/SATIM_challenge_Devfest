@@ -1,0 +1,296 @@
+{
+  "settings": {
+    "features": "forecast_features.parquet",
+    "structure": "retraining_data/peak_event_structure_features.parquet",
+    "labels": "peak_labels_train.csv",
+    "data_dir": ".",
+    "output_dir": "retraining_results/peaks_v2",
+    "tag": "final",
+    "threads": 4,
+    "train_issue_stride": 4,
+    "train_leads": "all",
+    "feature_set": "struct_nomonth",
+    "first_cutoff": "2026-01-01",
+    "last_cutoff": "2026-10-01",
+    "report_from": "2026-05-01",
+    "dev_until": "2026-10-01",
+    "pool_months": 4,
+    "threshold_mode": "fixed",
+    "fixed_threshold": 0.3,
+    "threshold_labels": "original",
+    "pu_mode": "positive",
+    "pu_min_units": 4,
+    "pu_min_rate": 0.75,
+    "n_estimators": 300,
+    "learning_rate": 0.05,
+    "num_leaves": 31,
+    "min_child_samples": 50,
+    "feature_fraction": 0.8,
+    "scale_pos_weight": 1.0,
+    "final": true,
+    "deploy": true,
+    "dev_until_month": "21",
+    "feature_columns": [
+      "lead_hours",
+      "bank_id",
+      "channel",
+      "hour_of_day",
+      "day_of_week",
+      "hour_of_week",
+      "days_to_month_end",
+      "tx_count_last_completed_hour",
+      "usual_tx_count",
+      "tx_count_mean_last_24h",
+      "observed_hours_last_24h",
+      "tx_count_mean_last_168h",
+      "observed_hours_last_168h",
+      "tx_count_target_lag_168h",
+      "tx_count_target_lag_336h",
+      "tx_count_target_lag_504h",
+      "tx_count_target_lag_672h",
+      "event_calendar_confirmed_count",
+      "event_calendar_confirmed_payday_impact",
+      "event_calendar_confirmed_religious_holiday_impact",
+      "event_calendar_confirmed_national_holiday_impact",
+      "event_calendar_confirmed_tourism_impact",
+      "event_calendar_confirmed_sport_impact",
+      "event_calendar_confirmed_deadline_impact",
+      "event_calendar_confirmed_sales_campaign_impact",
+      "event_calendar_confirmed_school_start_impact",
+      "event_calendar_confirmed_ramadan_impact",
+      "event_calendar_confirmed_other_impact",
+      "event_calendar_estimated_count",
+      "event_calendar_estimated_payday_impact",
+      "event_calendar_estimated_religious_holiday_impact",
+      "event_calendar_estimated_national_holiday_impact",
+      "event_calendar_estimated_tourism_impact",
+      "event_calendar_estimated_sport_impact",
+      "event_calendar_estimated_deadline_impact",
+      "event_calendar_estimated_sales_campaign_impact",
+      "event_calendar_estimated_school_start_impact",
+      "event_calendar_estimated_ramadan_impact",
+      "event_calendar_estimated_other_impact",
+      "event_declared_count",
+      "event_declared_merchant_promotion_impact",
+      "event_declared_subscription_campaign_impact",
+      "event_declared_bill_campaign_impact",
+      "event_declared_aadl_installment_impact",
+      "event_declared_digital_service_launch_impact",
+      "event_declared_planned_maintenance_impact",
+      "event_declared_online_ticketing_impact",
+      "event_declared_other_impact",
+      "ev_active_n",
+      "ev_active_max_impact",
+      "ev_best_rate",
+      "ev_best_rate_coarse",
+      "ev_best_rate_n",
+      "ev_best_rate_pattern",
+      "ev_best_series_n",
+      "ev_best_impact",
+      "ev_best_category",
+      "ev_best_hours_since_start",
+      "ev_best_hours_to_end",
+      "ev_best_duration_h",
+      "ev_best_frac_elapsed",
+      "ev_post_rate",
+      "ev_post_hours_since_end",
+      "ev_post_category"
+    ]
+  },
+  "fold_info": {
+    "2026-01": {
+      "censored_rows": 0,
+      "pu_units": [
+        "CAL_0034:GAB",
+        "CAL_0034:MOBILE",
+        "CAL_0040:GAB",
+        "CAL_0040:MOBILE"
+      ],
+      "pu_rows": 7787,
+      "unknown_rows": 0,
+      "train_rows": 499185,
+      "train_positive": 88057,
+      "fit_seconds": 18.6
+    },
+    "2026-02": {
+      "censored_rows": 0,
+      "pu_units": [
+        "CAL_0034:GAB",
+        "CAL_0034:MOBILE",
+        "CAL_0040:GAB",
+        "CAL_0040:MOBILE"
+      ],
+      "pu_rows": 7787,
+      "unknown_rows": 0,
+      "train_rows": 543843,
+      "train_positive": 93647,
+      "fit_seconds": 18.0
+    },
+    "2026-03": {
+      "censored_rows": 0,
+      "pu_units": [
+        "CAL_0034:GAB",
+        "CAL_0034:MOBILE",
+        "CAL_0040:GAB",
+        "CAL_0040:MOBILE"
+      ],
+      "pu_rows": 7787,
+      "unknown_rows": 0,
+      "train_rows": 584078,
+      "train_positive": 99551,
+      "fit_seconds": 18.5
+    },
+    "2026-04": {
+      "censored_rows": 0,
+      "pu_units": [
+        "CAL_0034:GAB",
+        "CAL_0034:MOBILE",
+        "CAL_0040:GAB",
+        "CAL_0040:MOBILE"
+      ],
+      "pu_rows": 7787,
+      "unknown_rows": 0,
+      "train_rows": 628322,
+      "train_positive": 104043,
+      "fit_seconds": 21.8
+    },
+    "2026-05": {
+      "censored_rows": 0,
+      "pu_units": [
+        "CAL_0034:GAB",
+        "CAL_0034:MOBILE",
+        "CAL_0040:GAB",
+        "CAL_0040:MOBILE"
+      ],
+      "pu_rows": 7787,
+      "unknown_rows": 0,
+      "train_rows": 671342,
+      "train_positive": 108346,
+      "fit_seconds": 22.4
+    },
+    "2026-06": {
+      "censored_rows": 0,
+      "pu_units": [
+        "CAL_0034:GAB",
+        "CAL_0034:MOBILE",
+        "CAL_0040:GAB",
+        "CAL_0040:MOBILE"
+      ],
+      "pu_rows": 7787,
+      "unknown_rows": 0,
+      "train_rows": 716154,
+      "train_positive": 117281,
+      "fit_seconds": 26.1
+    },
+    "2026-07": {
+      "censored_rows": 0,
+      "pu_units": [
+        "CAL_0034:GAB",
+        "CAL_0034:MOBILE",
+        "CAL_0040:GAB",
+        "CAL_0040:MOBILE",
+        "CAL_0062:GAB",
+        "CAL_0062:MOBILE"
+      ],
+      "pu_rows": 12932,
+      "unknown_rows": 0,
+      "train_rows": 759082,
+      "train_positive": 123000,
+      "fit_seconds": 26.4
+    },
+    "2026-08": {
+      "censored_rows": 3700,
+      "pu_units": [
+        "CAL_0034:GAB",
+        "CAL_0034:MOBILE",
+        "CAL_0040:GAB",
+        "CAL_0040:MOBILE",
+        "CAL_0062:GAB",
+        "CAL_0062:MOBILE"
+      ],
+      "pu_rows": 12932,
+      "unknown_rows": 0,
+      "train_rows": 799810,
+      "train_positive": 126626,
+      "fit_seconds": 25.6
+    },
+    "2026-09": {
+      "censored_rows": 3350,
+      "pu_units": [
+        "CAL_0034:GAB",
+        "CAL_0034:MOBILE",
+        "CAL_0040:GAB",
+        "CAL_0040:MOBILE",
+        "CAL_0062:GAB",
+        "CAL_0062:MOBILE"
+      ],
+      "pu_rows": 12932,
+      "unknown_rows": 0,
+      "train_rows": 844978,
+      "train_positive": 139209,
+      "fit_seconds": 24.2
+    },
+    "2026-10": {
+      "censored_rows": 0,
+      "pu_units": [
+        "CAL_0034:GAB",
+        "CAL_0034:MOBILE",
+        "CAL_0040:GAB",
+        "CAL_0040:MOBILE",
+        "CAL_0062:GAB",
+        "CAL_0062:MOBILE"
+      ],
+      "pu_rows": 12932,
+      "unknown_rows": 0,
+      "train_rows": 887593,
+      "train_positive": 157537,
+      "fit_seconds": 26.4
+    }
+  },
+  "threshold_rule": "fixed 0.3 for every lead (chosen by pooled out-of-time F1 over May-Sep 2026 among pooled/pool-K/per-lead/shared/smoothed/calibrated/capped rules)",
+  "thresholds_by_month": {
+    "2026-05": {
+      "1": 0.3,
+      "24": 0.3,
+      "168": 0.3
+    },
+    "2026-06": {
+      "1": 0.3,
+      "24": 0.3,
+      "168": 0.3
+    },
+    "2026-07": {
+      "1": 0.3,
+      "24": 0.3,
+      "168": 0.3
+    },
+    "2026-08": {
+      "1": 0.3,
+      "24": 0.3,
+      "168": 0.3
+    },
+    "2026-09": {
+      "1": 0.3,
+      "24": 0.3,
+      "168": 0.3
+    },
+    "2026-10": {
+      "1": 0.3,
+      "24": 0.3,
+      "168": 0.3
+    }
+  },
+  "final_thresholds": {
+    "1": 0.3,
+    "24": 0.3,
+    "168": 0.3
+  },
+  "runtime_seconds": 248.4,
+  "notes": [
+    "One LightGBM model per monthly cutoff; month m scored by the model trained on targets before m.",
+    "Training labels censored at the cutoff (windows open at the cutoff are dropped).",
+    "PU completion (training only): unlabelled event-channel units of patterns with >= 4 ended units and label rate >= 0.75, computed from labels that ended before the cutoff.",
+    "Threshold rule: fixed 0.3 for every lead (chosen by pooled out-of-time F1 over May-Sep 2026 among pooled/pool-K/per-lead/shared/smoothed/calibrated/capped rules)",
+    "label_completed_diag columns are diagnostic only."
+  ]
+}

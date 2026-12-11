@@ -224,7 +224,10 @@ The model must answer through tool calls: earlier replies from `history` are rep
 - `AIGRID_TOOL_MODE` (`native` \| `prompted`; it switches to prompted automatically if the deployment rejects `tools`)
 - `AIGRID_DISABLE_THINKING`
 
-## 6. ML Service Boundary (`services/ml` — Flexible for AI Grid)
-Keep the NestJS ↔ ML boundary minimal so `services/ml` can run locally in Docker or remotely on AI Grid via `ML_SERVICE_URL`:
-- `POST /predict` — Accepts `{ horizon, bankId?, channel?, events: EventDto[] }` → returns forecast series + uncertainty bounds + peak flags.
-- `GET /metrics` — Returns baseline vs. model evaluation metrics on the test set.
+## 6. ML Service Boundary (`services/ml` — `nounou-jury-v2` + Mohamed Lead-1 Hybrid)
+Keep the NestJS ↔ ML boundary minimal so `services/ml` can run locally in Docker (`docker compose --profile ml up -d ml`) or remotely on AI Grid via `ML_ENGINE_MODE=http` + `ML_SERVICE_URL`:
+- `GET /health` — Service readiness, active combined `modelVersion`, structured `models` metadata (recording both `nounou-jury-v2` and `satim-2026-11-01-v1-rebuilt`), `hybridLead1Enabled`, `goldenVerification`, and `lastObservedHour`.
+- `POST /predict` — Accepts `{ bank_id, channel, issued_at, forecast_start, horizon_hours, eligible_events: [...] }` (using dataset IDs `BNK_01..BNK_05` and `GAB|MOBILE|ECOMMERCE|TPE|GUICHET`) → returns `{ model_version, models, forecasts: [{ timestamp_hour, lead_hour, forecast_tx_count, lower_tx_count, upper_tx_count, interval_level, usual_tx_count, peak_score, peak_threshold, is_peak, peak_drivers }] }`.
+  - When `ML_HYBRID_LEAD1_ENABLED=true`, lead 1 uses Mohamed's plain seasonal log-AR + lead-1 event adjustment with a calibrated 80% range (`interval_level: 0.8`), leads 2–168 use Nounou's count model, and all hours 1–168 use Nounou's peak classifier at `0.30`. The 1h, 24h, and 7d views all read the same first bucket from the saved run, and paired with-event/without-event runs share the same model and issue time.
+- `GET /metrics` — Returns held-out October 2026 metrics for both models (labeling `8.50%` explicitly as **matched October WAPE** on the backtest, not a live hybrid score).
+- Graceful degradation: when `ML_ENGINE_MODE=fallback` or `services/ml` is unreachable, `HttpMlForecastEngine` falls back automatically to `DeterministicFallbackEngine`.
