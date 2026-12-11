@@ -32,6 +32,7 @@ import { getSignedInRoute } from "@/lib/bank-routes";
 import {
   DEMO_ACCOUNTS,
   DEMO_PASSWORD,
+  isSatimRole,
   type DemoAccount,
 } from "@/lib/demo-accounts";
 import { cn } from "@/lib/utils";
@@ -42,11 +43,11 @@ import { PortalToggle } from "./portal-toggle";
 const THEME_STORAGE_KEY = "satim_login_theme";
 type PortalTab = "operator" | "bank";
 
-const OPERATOR_ACCOUNTS = DEMO_ACCOUNTS.filter(
-  (account) => account.role === "OPERATOR"
+const OPERATOR_ACCOUNTS = DEMO_ACCOUNTS.filter((account) =>
+  isSatimRole(account.role)
 );
 const BANK_ACCOUNTS = DEMO_ACCOUNTS.filter(
-  (account) => account.role !== "OPERATOR"
+  (account) => !isSatimRole(account.role)
 );
 
 export function LoginView({
@@ -68,7 +69,9 @@ export function LoginView({
   const [portal, setPortal] = React.useState<PortalTab>(() =>
     initialAccount?.bankId ? "bank" : "operator"
   );
-  const [email, setEmail] = React.useState(() => initialAccount?.email ?? "");
+  const [email, setEmail] = React.useState(
+    () => initialAccount?.loginEmail ?? initialAccount?.email ?? ""
+  );
   const [password, setPassword] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [hasError, setHasError] = React.useState(false);
@@ -120,8 +123,8 @@ export function LoginView({
   }
 
   function fillDemoAccount(account: DemoAccount) {
-    setEmail(account.email);
-    setPassword(DEMO_PASSWORD);
+    setEmail(account.loginEmail ?? account.email);
+    setPassword(account.defaultPassword ?? DEMO_PASSWORD);
     setHasError(false);
   }
 
@@ -384,8 +387,12 @@ export function LoginView({
             )}
           >
             {visibleDemoAccounts.map((account) => {
-              const isSelected = normalizedEmail === account.email;
-              const isAdmin = account.role === "BANK_ADMIN";
+              const targetEmail = (account.loginEmail ?? account.email).toLowerCase();
+              const isSelected =
+                normalizedEmail === targetEmail ||
+                normalizedEmail === account.email;
+              const isAdmin =
+                account.role === "BANK_ADMIN" || account.role === "SATIM_ADMIN";
 
               return (
                 <button
@@ -408,31 +415,29 @@ export function LoginView({
                   <span className="truncate text-xs font-semibold">
                     {account.bankId
                       ? t(`common.banks.${account.bankId}`)
-                      : t("login.portals.operator")}
+                      : t("tenant.satimWorkspace")}
                   </span>
 
                   <span className="flex shrink-0 items-center gap-1.5">
                     <span
                       className={cn(
                         "rounded px-1.5 py-0.5 text-[10px] font-medium leading-none",
-                        account.role === "OPERATOR"
+                        isAdmin
                           ? isDark
+                            ? "bg-brand-primary/20 text-red-300"
+                            : "bg-brand-tint/85 text-brand-dark"
+                          : isDark
                             ? "bg-white/[0.07] text-slate-300"
                             : "bg-slate-900/[0.06] text-slate-600"
-                          : isAdmin
-                            ? isDark
-                              ? "bg-brand-primary/20 text-red-300"
-                              : "bg-brand-tint/85 text-brand-dark"
-                            : isDark
-                              ? "bg-white/[0.06] text-slate-400"
-                              : "bg-slate-900/[0.05] text-slate-500"
                       )}
                     >
-                      {account.role === "OPERATOR"
-                        ? t("login.fullNetwork")
-                        : isAdmin
-                          ? t("login.accessLevels.admin")
-                          : t("login.accessLevels.user")}
+                      {account.role === "SATIM_ADMIN"
+                        ? t("login.accessLevels.admin")
+                        : account.role === "OPERATOR"
+                          ? t("login.accessLevels.operator")
+                          : isAdmin
+                            ? t("login.accessLevels.admin")
+                            : t("login.accessLevels.user")}
                     </span>
 
                     <CursorArrowRaysIcon

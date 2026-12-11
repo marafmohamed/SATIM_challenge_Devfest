@@ -1,0 +1,177 @@
+{
+  "interval_level": 0.8,
+  "lead_hour": 1,
+  "predictor": "plain_log_ar + lead_1_event_effects",
+  "calibration_window": {
+    "start": "2026-08-01T00:00:00+01:00",
+    "end_exclusive": "2026-11-01T00:00:00+01:00",
+    "days": 92
+  },
+  "conformal_log_shift": -0.003204,
+  "formula": {
+    "lower": "max(0, min(pred, expm1(log1p(pred) + q10 - conformal_log_shift)))",
+    "upper": "max(pred, expm1(log1p(pred) + q90 + conformal_log_shift))"
+  },
+  "october_holdout_validation": {
+    "scored_rows": 18481,
+    "raw_q10_q90_coverage": 0.81,
+    "conformal_shift_from_september": -0.003204,
+    "conformal_coverage": 0.8027,
+    "selected_coverage": 0.8027,
+    "plain_ar_october_wape": 0.08514,
+    "adjusted_lead1_october_wape": 0.08503,
+    "matched_october_wape_note": "8.50% is matched October backtest WAPE (not deployed hybrid live score)"
+  },
+  "series": {
+    "BNK_01|ECOMMERCE": {
+      "bank_id": "BNK_01",
+      "channel": "ECOMMERCE",
+      "q10": -0.161995,
+      "q90": 0.138681
+    },
+    "BNK_01|GAB": {
+      "bank_id": "BNK_01",
+      "channel": "GAB",
+      "q10": -0.141628,
+      "q90": 0.141108
+    },
+    "BNK_01|GUICHET": {
+      "bank_id": "BNK_01",
+      "channel": "GUICHET",
+      "q10": -0.151254,
+      "q90": 0.035388
+    },
+    "BNK_01|MOBILE": {
+      "bank_id": "BNK_01",
+      "channel": "MOBILE",
+      "q10": -0.147609,
+      "q90": 0.127713
+    },
+    "BNK_01|TPE": {
+      "bank_id": "BNK_01",
+      "channel": "TPE",
+      "q10": -0.210325,
+      "q90": 0.215042
+    },
+    "BNK_02|ECOMMERCE": {
+      "bank_id": "BNK_02",
+      "channel": "ECOMMERCE",
+      "q10": -0.166394,
+      "q90": 0.142971
+    },
+    "BNK_02|GAB": {
+      "bank_id": "BNK_02",
+      "channel": "GAB",
+      "q10": -0.144113,
+      "q90": 0.139229
+    },
+    "BNK_02|GUICHET": {
+      "bank_id": "BNK_02",
+      "channel": "GUICHET",
+      "q10": -0.119338,
+      "q90": 0.049976
+    },
+    "BNK_02|MOBILE": {
+      "bank_id": "BNK_02",
+      "channel": "MOBILE",
+      "q10": -0.147922,
+      "q90": 0.139562
+    },
+    "BNK_02|TPE": {
+      "bank_id": "BNK_02",
+      "channel": "TPE",
+      "q10": -0.219502,
+      "q90": 0.222138
+    },
+    "BNK_03|ECOMMERCE": {
+      "bank_id": "BNK_03",
+      "channel": "ECOMMERCE",
+      "q10": -0.154072,
+      "q90": 0.122064
+    },
+    "BNK_03|GAB": {
+      "bank_id": "BNK_03",
+      "channel": "GAB",
+      "q10": -0.143626,
+      "q90": 0.121694
+    },
+    "BNK_03|GUICHET": {
+      "bank_id": "BNK_03",
+      "channel": "GUICHET",
+      "q10": -0.127092,
+      "q90": 0.061116
+    },
+    "BNK_03|MOBILE": {
+      "bank_id": "BNK_03",
+      "channel": "MOBILE",
+      "q10": -0.152848,
+      "q90": 0.127109
+    },
+    "BNK_03|TPE": {
+      "bank_id": "BNK_03",
+      "channel": "TPE",
+      "q10": -0.250217,
+      "q90": 0.283573
+    },
+    "BNK_04|ECOMMERCE": {
+      "bank_id": "BNK_04",
+      "channel": "ECOMMERCE",
+      "q10": -0.167174,
+      "q90": 0.145286
+    },
+    "BNK_04|GAB": {
+      "bank_id": "BNK_04",
+      "channel": "GAB",
+      "q10": -0.142779,
+      "q90": 0.133927
+    },
+    "BNK_04|GUICHET": {
+      "bank_id": "BNK_04",
+      "channel": "GUICHET",
+      "q10": -0.128796,
+      "q90": 0.043061
+    },
+    "BNK_04|MOBILE": {
+      "bank_id": "BNK_04",
+      "channel": "MOBILE",
+      "q10": -0.156614,
+      "q90": 0.1365
+    },
+    "BNK_04|TPE": {
+      "bank_id": "BNK_04",
+      "channel": "TPE",
+      "q10": -0.226352,
+      "q90": 0.232951
+    },
+    "BNK_05|ECOMMERCE": {
+      "bank_id": "BNK_05",
+      "channel": "ECOMMERCE",
+      "q10": -0.180145,
+      "q90": 0.151369
+    },
+    "BNK_05|GAB": {
+      "bank_id": "BNK_05",
+      "channel": "GAB",
+      "q10": -0.172919,
+      "q90": 0.15278
+    },
+    "BNK_05|GUICHET": {
+      "bank_id": "BNK_05",
+      "channel": "GUICHET",
+      "q10": -0.10929,
+      "q90": 0.064004
+    },
+    "BNK_05|MOBILE": {
+      "bank_id": "BNK_05",
+      "channel": "MOBILE",
+      "q10": -0.162083,
+      "q90": 0.146134
+    },
+    "BNK_05|TPE": {
+      "bank_id": "BNK_05",
+      "channel": "TPE",
+      "q10": -0.250504,
+      "q90": 0.270226
+    }
+  }
+}

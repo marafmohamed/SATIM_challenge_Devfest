@@ -7,7 +7,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
-import type { AuthenticatedRequest } from './auth.types';
+import { isSatimRole, type AuthenticatedRequest } from './auth.types';
 
 /**
  * Enforces strict bank_id tenant isolation across member banks.
@@ -46,7 +46,7 @@ export class TenantIsolationGuard implements CanActivate {
 
     const requestedBankId = queryBankId ?? bodyBankId;
 
-    if (user.role !== 'OPERATOR') {
+    if (!isSatimRole(user.role)) {
       if (!user.bankId) {
         throw new ForbiddenException('Bank account is missing tenant bank_id.');
       }

@@ -19,6 +19,7 @@ import {
   useEventsQuery,
   useForecastQuery,
   useModelMetricsQuery,
+  useNetworkTrendQuery,
   useTimelineQuery,
 } from "@/lib/api/hooks";
 import {
@@ -29,6 +30,7 @@ import {
 } from "@/lib/data";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { isSatimRole } from "@/lib/demo-accounts";
 import { useAiAssistant } from "@/components/layout/ai-assistant-sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -103,6 +105,7 @@ function parseBanksParam(raw: string | null): ConcreteBankId[] {
 
 export function ForecastsView() {
   const t = useTranslations("pages.forecasts");
+  const tBank = useTranslations("pages.bankSpace");
   const tCommon = useTranslations("common");
   const tEvents = useTranslations("eventsData");
   const tAi = useTranslations("aiAssistant");
@@ -123,7 +126,7 @@ export function ForecastsView() {
   const { account } = useDemoSession();
   const { queryContext, approveEvent } = useDemoReplay();
   const { openAssistant } = useAiAssistant();
-  const isOperator = account.role === "OPERATOR";
+  const isOperator = isSatimRole(account.role);
 
   const initialTab = ((): ForecastTab => {
     const raw = searchParams.get("tab");
@@ -160,6 +163,7 @@ export function ForecastsView() {
   const [selectedEventSheetId, setSelectedEventSheetId] = React.useState<
     string | null
   >(null);
+  const [bankTrendScope, setBankTrendScope] = React.useState<"mine" | "network">("mine");
 
   const forecastFocus = useSeriesFocus();
   const historyFocus = useSeriesFocus(["uncertainty"]);
@@ -192,6 +196,11 @@ export function ForecastsView() {
 
   // Hourly window (past 24h .. Now .. +7d) for Forecast tab
   const hourly7d = useForecastQuery(scopedCtx, "7d");
+  const networkTrend = useNetworkTrendQuery(
+    scopedCtx,
+    horizonMode === "custom" ? "7d" : horizonMode
+  );
+  const showingNetworkTrend = !isOperator && bankTrendScope === "network";
   const nowIso = hourly7d.nowIso;
 
   const forecastHourlyWindow: ForecastPoint[] = hourly7d.series;
@@ -818,6 +827,104 @@ export function ForecastsView() {
     };
   }, [activeImpact, t]);
 
+  const networkTrendChartOption = React.useMemo<EChartsCoreOption>(() => {
+    const pts = networkTrend?.series ?? [];
+    const labels = pts.map((p) =>
+      format.dateTime(new Date(p.timestamp), {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+        timeZone: "Africa/Algiers",
+      })
+    );
+    return {
+      animationDuration: 300,
+      grid: { top: 24, right: 20, bottom: 38, left: 56 },
+      tooltip: {
+        trigger: "axis",
+        confine: true,
+        backgroundColor: "#FFFFFF",
+        borderColor: "#E2E8F0",
+        borderWidth: 1,
+        padding: [8, 12],
+        textStyle: { color: "#0F172A", fontSize: 12 },
+        formatter: (params: unknown) => {
+          const list = Array.isArray(params) ? params : [params];
+          const first = list[0] as { dataIndex?: number } | undefined;
+          const pt = first?.dataIndex !== undefined ? pts[first.dataIndex] : undefined;
+          if (!pt) return "";
+          const sign = pt.deltaPct > 0 ? "+" : "";
+          return `<div style="font-weight:600;">${labels[first?.dataIndex ?? 0] ?? ""}</div><div style="margin-top:3px;font-variant-numeric:tabular-nums;">${tBank("networkIndexLabel")}: <b>${pt.indexPct}</b> (${sign}${pt.deltaPct}%)</div>`;
+        },
+      },
+      xAxis: {
+        type: "category",
+        data: labels,
+        boundaryGap: false,
+        axisLine: { lineStyle: { color: "#E2E8F0" } },
+        axisTick: { show: false },
+        axisLabel: { color: "#64748B", fontSize: 11, hideOverlap: true },
+      },
+      yAxis: {
+        type: "value",
+        name: tBank("networkIndexAxis"),
+        nameLocation: "middle",
+        nameGap: 40,
+        nameTextStyle: { color: "#64748B", fontSize: 11 },
+        splitLine: { lineStyle: { color: "#F1F5F9", type: "dashed" } },
+        axisLabel: { color: "#64748B", fontSize: 11 },
+      },
+      series: [
+        {
+          name: tBank("networkIndexLabel"),
+          type: "line",
+          smooth: 0.25,
+          showSymbol: false,
+          lineStyle: { color: "#2563EB", width: 2.25 },
+          itemStyle: { color: "#2563EB" },
+          areaStyle: {
+            color: {
+              type: "linear",
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: [
+                { offset: 0, color: "rgba(37, 99, 235, 0.14)" },
+                { offset: 1, color: "rgba(37, 99, 235, 0.01)" },
+              ],
+            },
+          },
+          markLine: {
+            silent: true,
+            symbol: "none",
+            lineStyle: { color: "#94A3B8", type: "dashed", width: 1.25 },
+            label: {
+              formatter: "100",
+              color: "#64748B",
+              fontSize: 10,
+              position: "insideEndTop",
+            },
+            data: [{ yAxis: 100 }],
+          },
+          data: pts.map((p) => ({
+            value: p.indexPct,
+            ...(p.deltaPct >= 25
+              ? {
+                  symbol: "circle",
+                  symbolSize: 7,
+                  showSymbol: true,
+                  itemStyle: { color: "#E1251B", borderColor: "#FFFFFF", borderWidth: 1.5 },
+                }
+              : {}),
+          })),
+        },
+      ],
+    };
+  }, [networkTrend, format, tBank]);
+
   const sheetEvent: EventItem | null = React.useMemo(
     () =>
       events.find((e) => e.id === selectedEventSheetId) ??
@@ -853,13 +960,39 @@ export function ForecastsView() {
                 selected={selectedChannels}
                 onChange={setSelectedChannels}
               />
-              {isOperator && (
+              {isOperator ? (
                 <BankCombobox
                   multiple
                   inlineSearch
                   selected={selectedBanks}
                   onChange={setSelectedBanks}
                 />
+              ) : (
+                <ToggleGroup
+                  type="single"
+                  spacing={0}
+                  aria-label={tBank("trendScopeLabel")}
+                  value={bankTrendScope}
+                  onValueChange={(next) => {
+                    if (next === "mine" || next === "network") {
+                      setBankTrendScope(next);
+                    }
+                  }}
+                  className="h-9 rounded-lg bg-surface-subtle p-1 ring-1 ring-border/70"
+                >
+                  <ToggleGroupItem
+                    value="mine"
+                    className="h-7 rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:font-semibold data-[state=on]:text-foreground data-[state=on]:shadow-2xs data-[state=on]:ring-1 data-[state=on]:ring-border/80"
+                  >
+                    {tBank("myBankScope")}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem
+                    value="network"
+                    className="h-7 rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:font-semibold data-[state=on]:text-foreground data-[state=on]:shadow-2xs data-[state=on]:ring-1 data-[state=on]:ring-border/80"
+                  >
+                    {tBank("networkTrendScope")}
+                  </ToggleGroupItem>
+                </ToggleGroup>
               )}
             </div>
 
@@ -990,6 +1123,50 @@ export function ForecastsView() {
           </div>
 
           {/* Main hourly future forecast chart + synced Channel Mix */}
+          {showingNetworkTrend ? (
+            <ChartCard
+              title={tBank("networkTrendChartTitle")}
+              titleMeta={`${tCommon(`horizon.${horizonMode === "custom" ? "7d" : horizonMode}`)} · ${tBank("networkTrendMeta", { banks: 5 })}`}
+              infoTooltip={tBank("networkTrendTooltip")}
+              renderFullView={() => (
+                <EChart option={networkTrendChartOption} height={460} />
+              )}
+            >
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-4 text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-0.5 w-4 rounded-full bg-accent-blue" />
+                    {tBank("networkIndexLabel")}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-0 w-4 border-t border-dashed border-slate-400" />
+                    {tBank("networkBaseline100")}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block size-2 rounded-full bg-brand-primary" />
+                    {tCommon("chart.peakZone")}
+                  </span>
+                </div>
+                {networkTrend && (
+                  <span
+                    className={cn(
+                      "font-mono font-semibold tabular-nums",
+                      networkTrend.deltaPct >= 20
+                        ? "text-brand-primary"
+                        : networkTrend.deltaPct > 0
+                          ? "text-accent-blue"
+                          : "text-status-ok"
+                    )}
+                  >
+                    {tBank("networkTrendSummary", {
+                      change: formatPercent(networkTrend.deltaPct, "always"),
+                    })}
+                  </span>
+                )}
+              </div>
+              <EChart option={networkTrendChartOption} height={340} />
+            </ChartCard>
+          ) : (
           <div
             className={cn(
               "grid grid-cols-1 gap-5",
@@ -1079,6 +1256,7 @@ export function ForecastsView() {
               </ChartCard>
             )}
           </div>
+          )}
         </TabsContent>
 
         {/* ============================================================ */}
@@ -1091,13 +1269,39 @@ export function ForecastsView() {
                 selected={selectedChannels}
                 onChange={setSelectedChannels}
               />
-              {isOperator && (
+              {isOperator ? (
                 <BankCombobox
                   multiple
                   inlineSearch
                   selected={selectedBanks}
                   onChange={setSelectedBanks}
                 />
+              ) : (
+                <ToggleGroup
+                  type="single"
+                  spacing={0}
+                  aria-label={tBank("trendScopeLabel")}
+                  value={bankTrendScope}
+                  onValueChange={(next) => {
+                    if (next === "mine" || next === "network") {
+                      setBankTrendScope(next);
+                    }
+                  }}
+                  className="h-9 rounded-lg bg-surface-subtle p-1 ring-1 ring-border/70"
+                >
+                  <ToggleGroupItem
+                    value="mine"
+                    className="h-7 rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:font-semibold data-[state=on]:text-foreground data-[state=on]:shadow-2xs data-[state=on]:ring-1 data-[state=on]:ring-border/80"
+                  >
+                    {tBank("myBankScope")}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem
+                    value="network"
+                    className="h-7 rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:font-semibold data-[state=on]:text-foreground data-[state=on]:shadow-2xs data-[state=on]:ring-1 data-[state=on]:ring-border/80"
+                  >
+                    {tBank("networkTrendScope")}
+                  </ToggleGroupItem>
+                </ToggleGroup>
               )}
             </div>
 

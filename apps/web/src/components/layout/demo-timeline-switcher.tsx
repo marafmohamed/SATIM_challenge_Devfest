@@ -12,6 +12,7 @@ import {
 import { DEMO_STEPS } from "@/lib/data";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { isSatimRole } from "@/lib/demo-accounts";
 import {
   Popover,
   PopoverContent,
@@ -140,7 +141,7 @@ export function DemoTimelineSwitcher() {
           })}
         </div>
 
-        {account.role === "OPERATOR" && <div className="mt-2 border-t border-sidebar-border pt-2">
+        {isSatimRole(account.role) && <div className="mt-2 border-t border-sidebar-border pt-2">
           <Button
             type="button"
             variant="ghost"
@@ -158,7 +159,7 @@ export function DemoTimelineSwitcher() {
       </PopoverContent>
     </Popover>
     <ConfirmAction
-      open={confirmReset && account.role === "OPERATOR"}
+      open={confirmReset && isSatimRole(account.role)}
       onOpenChange={setConfirmReset}
       returnFocus={timelineButton}
       title={confirmation("resetTitle")}

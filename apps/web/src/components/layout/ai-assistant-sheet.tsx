@@ -39,6 +39,7 @@ import {
 } from "@/components/events/new-event-sheet";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { isSatimRole } from "@/lib/demo-accounts";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import {
   AGENT_HISTORY_LIMIT,
@@ -171,26 +172,26 @@ const MARKDOWN_COMPONENTS: Components = {
   li: ({ children }) => <li className="pl-0.5 leading-relaxed [&>p]:inline">{children}</li>,
   strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
   em: ({ children }) => <em className="italic">{children}</em>,
-  code: ({ children }) => <code className="rounded bg-muted px-1 py-0.5 font-mono text-[12px]">{children}</code>,
-  pre: ({ children }) => <pre className="overflow-x-auto rounded-md bg-muted p-2 text-[12px]">{children}</pre>,
+  code: ({ children }) => <code className="break-all rounded bg-muted px-1 py-0.5 font-mono text-[12px]">{children}</code>,
+  pre: ({ children }) => <pre className="max-w-full overflow-x-auto rounded-md bg-muted p-2 text-[12px] whitespace-pre">{children}</pre>,
   blockquote: ({ children }) => <blockquote className="text-muted-foreground italic">{children}</blockquote>,
   hr: () => <hr className="border-border" />,
   table: ({ children }) => (
-    <div className="overflow-x-auto rounded-md border border-border">
+    <div className="max-w-full overflow-x-auto rounded-md border border-border">
       <table className="w-full border-collapse text-xs">{children}</table>
     </div>
   ),
-  th: ({ children }) => <th className="border-b border-border bg-surface-subtle px-2 py-1.5 text-left font-semibold">{children}</th>,
-  td: ({ children }) => <td className="border-b border-border px-2 py-1.5 tabular-nums">{children}</td>,
+  th: ({ children }) => <th className="border-b border-border bg-surface-subtle px-2 py-1.5 text-left font-semibold break-words">{children}</th>,
+  td: ({ children }) => <td className="border-b border-border px-2 py-1.5 tabular-nums break-words">{children}</td>,
   // Pages open through the buttons under the reply, never through model-written links or images.
-  a: ({ children }) => <span className="font-medium text-foreground">{children}</span>,
+  a: ({ children }) => <span className="font-medium text-foreground break-words">{children}</span>,
   img: () => null,
 };
 
 /** Agent replies rendered as Markdown: headings, bold labels, lists and small tables, like any chat assistant. */
 function AgentMessageText({ text }: { text: string }) {
   return (
-    <div className="flex flex-col gap-2 wrap-anywhere">
+    <div className="flex min-w-0 max-w-full flex-col gap-2 overflow-hidden break-words [overflow-wrap:anywhere]">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS} skipHtml>
         {normalizeReply(text)}
       </ReactMarkdown>
@@ -238,7 +239,7 @@ export function AiAssistantProvider({
   const formSubmitted = React.useRef(false);
 
   const canCreate = account.role !== "BANK_USER";
-  const isOperator = account.role === "OPERATOR";
+  const isOperator = isSatimRole(account.role);
   const bankAccount = account.bankId !== null;
 
   React.useEffect(() => () => pendingRun.current?.abort(), []);
@@ -688,25 +689,25 @@ export function AiAssistantProvider({
                 role="log"
                 aria-live="polite"
                 aria-label={t("conversation")}
-                className="relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-5 py-4"
+                className="relative flex min-h-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto overscroll-contain px-5 py-4"
               >
                 {messages.map((msg) =>
                   msg.role === "user" ? (
                     <li
                       key={msg.id}
-                      className="ml-10 self-end rounded-lg border border-border bg-card px-3 py-2 text-sm whitespace-pre-wrap wrap-anywhere"
+                      className="ml-8 max-w-[calc(100%-2rem)] min-w-0 self-end overflow-hidden rounded-lg border border-border bg-card px-3 py-2 text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
                     >
                       <span className="sr-only">{t("you")}: </span>
                       {msg.text}
                     </li>
                   ) : msg.role === "note" ? (
-                    <li key={msg.id} className="self-center text-xs text-muted-foreground">
+                    <li key={msg.id} className="max-w-full self-center text-center text-xs text-muted-foreground break-words">
                       {msg.text}
                     </li>
                   ) : (
-                    <li key={msg.id} className="mr-2 flex gap-2 text-sm leading-relaxed">
+                    <li key={msg.id} className="mr-1 flex min-w-0 max-w-full gap-2 text-sm leading-relaxed">
                       <SparklesIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-primary" />
-                      <div className="flex min-w-0 flex-1 flex-col gap-2">
+                      <div className="flex min-w-0 max-w-full flex-1 flex-col gap-2 overflow-hidden">
                         <span className="sr-only">{t("agent")}: </span>
                         <AgentMessageText text={msg.text} />
 
@@ -717,15 +718,15 @@ export function AiAssistantProvider({
                         {(msg.tools?.length || msg.sources?.length) ? (
                           <div className="flex flex-wrap gap-1">
                             {msg.tools?.map((tool) => (
-                              <Badge key={tool} variant="secondary" className="text-[10px] font-medium">
+                              <Badge key={tool} variant="secondary" className="max-w-full truncate text-[10px] font-medium">
                                 {t(`tools.${tool}`)}
                               </Badge>
                             ))}
                             {msg.sources?.map((source) => (
-                              <Badge key={source.id} variant="outline" className="gap-1 text-[10px] font-medium">
-                                <BookOpenIcon aria-hidden="true" className="size-3" />
+                              <Badge key={source.id} variant="outline" className="max-w-full gap-1 truncate text-[10px] font-medium">
+                                <BookOpenIcon aria-hidden="true" className="size-3 shrink-0" />
                                 <span className="sr-only">{t("sources")}: </span>
-                                {source.title}
+                                <span className="truncate">{source.title}</span>
                               </Badge>
                             ))}
                           </div>

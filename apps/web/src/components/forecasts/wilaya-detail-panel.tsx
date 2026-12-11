@@ -4,6 +4,7 @@ import * as React from "react";
 import type { EChartsCoreOption } from "echarts/core";
 import {
   ArrowRightIcon,
+  ArrowsRightLeftIcon,
   CheckCircleIcon,
   MapPinIcon,
   ShieldCheckIcon,
@@ -40,6 +41,8 @@ interface WilayaDetailPanelProps {
   onClose: () => void;
   onSelectChannel: (channel: ChannelId) => void;
   onOpenEvent?: (eventId: string) => void;
+  isCompared?: boolean;
+  onToggleCompare?: (code: string) => void;
   className?: string;
 }
 
@@ -52,6 +55,8 @@ export function WilayaDetailPanel({
   onClose,
   onSelectChannel,
   onOpenEvent,
+  isCompared = false,
+  onToggleCompare,
   className,
 }: WilayaDetailPanelProps) {
   const locale = useLocale();
@@ -279,16 +284,34 @@ export function WilayaDetailPanel({
           </div>
         </div>
 
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          onClick={onClose}
-          aria-label={tCommon("actions.close")}
-          className="shrink-0 text-muted-foreground hover:text-foreground"
-        >
-          <XMarkIcon className="size-4" />
-        </Button>
+        <div className="flex shrink-0 items-center gap-1">
+          {onToggleCompare && (
+            <Button
+              type="button"
+              variant={isCompared ? "secondary" : "outline"}
+              size="sm"
+              onClick={() => onToggleCompare(wilaya.code)}
+              className={cn(
+                "h-7 gap-1 px-2 text-[11px] font-medium shadow-none",
+                isCompared &&
+                  "border-accent-blue/40 bg-accent-blue-tint text-accent-blue hover:bg-accent-blue-tint"
+              )}
+            >
+              <ArrowsRightLeftIcon aria-hidden="true" className="size-3" />
+              {isCompared ? t("compare.comparing") : t("compare.button")}
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={onClose}
+            aria-label={tCommon("actions.close")}
+            className="shrink-0 text-muted-foreground hover:text-foreground"
+          >
+            <XMarkIcon className="size-4" />
+          </Button>
+        </div>
       </div>
 
       {/* Scrollable inspector body */}

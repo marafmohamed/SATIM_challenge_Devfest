@@ -33,16 +33,19 @@
     "fullNetwork": "Full network",
     "accessLevels": {
       "admin": "Admin",
+      "operator": "Operator",
       "user": "Read-only"
     },
     "demoAccounts": "Demo accounts",
     "demoPassword": "Default demo password: {password}",
     "roles": {
+      "SATIM_ADMIN": "SATIM administrator",
       "OPERATOR": "SATIM operator",
       "BANK_ADMIN": "Bank administrator",
       "BANK_USER": "Bank employee · Read-only"
     },
     "accounts": {
+      "satimAdmin": "SATIM administrator",
       "operator": "SATIM operator",
       "bankAAdmin": "Bank A administrator",
       "bankAUser": "Bank A employee",
@@ -63,7 +66,9 @@
     "events": "Events",
     "alerts": "Alerts",
     "audit": "Audit log",
+    "users": "Users",
     "bankSpace": "Bank space",
+    "tvWall": "TV wall",
     "openMenu": "Open navigation menu",
     "signOut": "Sign out",
     "signingOut": "Signing out…",
@@ -76,6 +81,7 @@
     "workspaceOption": "{workspace}, {role}",
     "satimWorkspace": "SATIM",
     "pickerRoles": {
+      "SATIM_ADMIN": "Administrator",
       "OPERATOR": "Operator",
       "BANK_ADMIN": "Administrator",
       "BANK_USER": "Read-only user"
@@ -85,11 +91,13 @@
     "apiConnected": "API synced",
     "localDemo": "Mock preview",
     "roles": {
+      "SATIM_ADMIN": "SATIM Admin",
       "OPERATOR": "Operator",
       "BANK_ADMIN": "Bank admin",
       "BANK_USER": "Bank user (Read-only)"
     },
     "accounts": {
+      "satimAdmin": "SATIM Admin",
       "operator": "SATIM Operator",
       "bankAAdmin": "Bank A — Admin",
       "bankAUser": "Bank A — User",
@@ -150,6 +158,13 @@
       "channelsSelected": "{count} channels"
     },
     "loadingForecast": "Loading forecast",
+    "pagination": {
+      "showing": "Showing {start}–{end} of {total}",
+      "perPage": "Per page",
+      "pageOf": "Page {page} / {totalPages}",
+      "previous": "Previous page",
+      "next": "Next page"
+    },
     "showMore": "Show more",
     "showLess": "Show less",
     "allChannels": "All channels",
@@ -206,6 +221,7 @@
       "pendingApproval": "Pending approval",
       "approved": "Approved",
       "rejected": "Rejected",
+      "withdrawn": "Withdrawn",
       "org_private": "Private",
       "expectedPeak": "Expected volume peak",
       "readOnly": "Read-only access"
@@ -247,6 +263,9 @@
       "eventRejected": "Event rejected",
       "eventPublished": "Event published to calendar",
       "eventSubmitted": "Event submitted for approval",
+      "eventUpdated": "Event updated",
+      "eventWithdrawn": "Event withdrawn",
+      "actionFailed": "Action failed. Please try again.",
       "thresholdSaved": "Threshold updated",
       "demoReset": "Demo reset to Day −7"
     },
@@ -301,8 +320,10 @@
     "yennayerDesc": "National holiday driving retail POS, card, and ATM cash withdrawals across Algeria.",
     "history": {
       "created": "Created",
+      "updated": "Updated",
       "approved": "Approved",
       "rejected": "Rejected",
+      "withdrawn": "Withdrawn",
       "forecast_updated": "Forecast updated",
       "aadlCreated": "Submitted for network calendar review",
       "aadlApproved": "Confirmed with AADL operations window",
@@ -409,7 +430,14 @@
     "schedule": "Window",
     "source": "Source",
     "historyTitle": "Audit history",
-    "historyEmpty": "No activity recorded."
+    "historyEmpty": "No activity recorded.",
+    "editEvent": "Edit",
+    "withdrawEvent": "Withdraw",
+    "withdrawDialogTitle": "Withdraw this event?",
+    "withdrawDialogDesc": "“{title}” will be marked as withdrawn and excluded from active forecasts while keeping its audit trail.",
+    "withdrawConfirm": "Withdraw event",
+    "withdrawReasonLabel": "Reason (optional)",
+    "withdrawReasonPlaceholder": "e.g. Campaign postponed by acquiring team."
   },
   "pages": {
     "overview": {
@@ -624,6 +652,21 @@
         "peaksSummary": "{count, plural, =0 {No expected peaks} one {1 expected peak} other {# expected peaks}}",
         "topSurgingTitle": "Top 5 surging wilayas",
         "topSurgingHint": "Click a wilaya to focus map and inspect",
+        "compare": {
+          "button": "Compare",
+          "comparing": "Comparing",
+          "title": "Wilaya comparison",
+          "addWilaya": "Add wilaya…",
+          "clear": "Clear",
+          "remove": "Remove {name}",
+          "selectPrompt": "Select 2 to 4 wilayas on the map or from the dropdown above to compare volume trends and channel mix side by side.",
+          "peakBadge": "Peak",
+          "topChannel": "Lead channel",
+          "drivingEvent": "Driving event",
+          "noEvent": "Baseline demand",
+          "trendChartTitle": "Volume trend comparison",
+          "channelChartTitle": "Channel mix share (%)"
+        },
         "controls": {
           "modeLabel": "Data mode",
           "modeForecast": "Forecast",
@@ -746,6 +789,8 @@
       },
       "form": {
         "title": "Declare event",
+        "editTitle": "Edit event",
+        "saveChanges": "Save changes",
         "subtitleOperator": "Operator events publish directly to the network calendar.",
         "eventTitle": "Event title",
         "eventTitlePlaceholder": "e.g. AADL Phase 3 installment window",
@@ -912,38 +957,119 @@
       "title": "Audit log",
       "allActions": "All actions",
       "allActors": "All actors",
-      "searchLabel": "Search the audit log",
-      "searchPlaceholder": "Actor, action, target, bank, note…",
-      "clearSearch": "Clear search",
-      "resetFilters": "Reset filters",
-      "loading": "Loading audit entries…",
-      "loadError": "Could not load audit entries.",
-      "retry": "Retry",
-      "noEntries": "The audit log is empty.",
+      "allRoles": "All roles",
+      "allDates": "All dates",
+      "clearDates": "Clear date range",
+      "exportCsv": "Export CSV",
+      "searchPlaceholder": "Search actor, target, or note…",
+      "count": "{count, plural, one {1 entry} other {# entries}}",
       "empty": "No audit entries match these filters.",
-      "resultRange": "{first, number}–{last, number} of {total, plural, one {# entry} other {# entries}}",
-      "pagination": "Audit log pages",
-      "previousPage": "Previous page",
-      "nextPage": "Next page",
-      "pageNumber": "Page {page, number}",
       "columns": {
         "when": "When",
         "actor": "Actor",
+        "role": "Role",
         "action": "Action",
         "target": "Target",
         "scope": "Scope"
       },
+      "roles": {
+        "SATIM_ADMIN": "SATIM Admin",
+        "OPERATOR": "SATIM Operator",
+        "BANK_ADMIN": "Bank Admin",
+        "BANK_USER": "Bank User",
+        "SYSTEM": "System"
+      },
       "actions": {
         "event_created": "Created event",
+        "event_updated": "Updated event",
         "event_approved": "Approved event",
         "event_rejected": "Rejected event",
+        "event_withdrawn": "Withdrew event",
         "alert_acknowledged": "Acknowledged alert",
-        "threshold_updated": "Updated threshold"
+        "threshold_updated": "Updated threshold",
+        "forecast_recalculated": "Recalculated forecast",
+        "user_created": "Created user",
+        "user_updated": "Updated user",
+        "user_status_changed": "Changed user status",
+        "user_deleted": "Deleted user"
       },
       "detail": {
         "before": "Before",
         "after": "After",
         "comment": "Note"
+      }
+    },
+    "users": {
+      "title": "Users",
+      "searchPlaceholder": "Search name or email…",
+      "allRoles": "All roles",
+      "allStatuses": "All statuses",
+      "addUser": "Add user",
+      "exportCsv": "Export CSV",
+      "loading": "Loading users…",
+      "empty": "No users match these filters.",
+      "youBadge": "You",
+      "neverLoggedIn": "Never",
+      "actionsMenu": "Actions for {name}",
+      "columns": {
+        "name": "User",
+        "email": "Email",
+        "role": "Role",
+        "scope": "Scope",
+        "status": "Status",
+        "lastLogin": "Last sign-in",
+        "actions": "Actions"
+      },
+      "roles": {
+        "SATIM_ADMIN": "SATIM Admin",
+        "OPERATOR": "SATIM Operator",
+        "BANK_ADMIN": "Bank Admin",
+        "BANK_USER": "Bank User"
+      },
+      "statuses": {
+        "active": "Active",
+        "disabled": "Disabled"
+      },
+      "actions": {
+        "edit": "Edit user",
+        "resetPassword": "Reset password",
+        "disable": "Disable account",
+        "enable": "Enable account",
+        "delete": "Delete user"
+      },
+      "form": {
+        "createTitle": "Create user",
+        "editTitle": "Edit user",
+        "name": "Full name",
+        "namePlaceholder": "e.g. Amine Benali",
+        "email": "Email address",
+        "role": "Role",
+        "bank": "Member bank",
+        "password": "Password",
+        "passwordPlaceholder": "Minimum 4 characters",
+        "cancel": "Cancel",
+        "createSubmit": "Create user",
+        "saveChanges": "Save changes",
+        "saveFailed": "Could not save user. Check inputs and try again."
+      },
+      "resetDialog": {
+        "title": "Reset user password",
+        "desc": "Set a new password for {email}. Active sessions will be signed out.",
+        "newPassword": "New password",
+        "confirm": "Reset password"
+      },
+      "deleteDialog": {
+        "title": "Delete user account?",
+        "desc": "Remove {email} permanently. Active sessions will be revoked and the action will be logged.",
+        "confirm": "Delete user"
+      },
+      "toasts": {
+        "created": "User created",
+        "updated": "User updated",
+        "disabled": "Account disabled",
+        "enabled": "Account re-enabled",
+        "passwordReset": "Password reset",
+        "deleted": "User deleted"
       }
     },
     "bankSpace": {
@@ -967,7 +1093,68 @@
       "focusedPeak": "Alert window · {time} · {forecast} requests forecast · {threshold} cutoff",
       "timeNotInRange": "The alert hour is outside this forecast window.",
       "alertReason": "The forecast includes the estimated impact of {event}.",
-      "eventUnavailable": "This event is unavailable in this workspace."
+      "eventUnavailable": "This event is unavailable in this workspace.",
+      "networkTrendInline": "Network {change}",
+      "trendScopeLabel": "Forecast view scope",
+      "myBankScope": "My bank",
+      "networkTrendScope": "Network trend",
+      "networkTrendChartTitle": "Consolidated network trend",
+      "networkTrendMeta": "{banks} active banks · anonymized index",
+      "networkTrendTooltip": "Indexed aggregate trend across all active network banks (100 = usual). Individual bank volumes and private events are never disclosed.",
+      "networkIndexLabel": "Network index",
+      "networkIndexAxis": "Index (100 = usual)",
+      "networkBaseline100": "Usual baseline (100)",
+      "networkTrendSummary": "Network {change} vs. usual"
     }
+  },
+  "accountDialog": {
+    "trigger": "Account",
+    "title": "My account",
+    "email": "Email",
+    "role": "Role",
+    "scope": "Workspace",
+    "changePasswordTitle": "Change password",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "cancel": "Cancel",
+    "save": "Update password",
+    "passwordUpdated": "Password updated",
+    "passwordError": "Current password is incorrect or new password is invalid."
+  },
+  "notifications": {
+    "title": "Notifications",
+    "unreadCount": "{count, plural, one {1 unread notification} other {# unread notifications}}",
+    "markAllRead": "Mark all read",
+    "empty": "No notifications yet.",
+    "types": {
+      "event_submitted": "New declaration",
+      "event_updated": "Declaration updated",
+      "event_withdrawn": "Declaration withdrawn",
+      "event_approved": "Event approved",
+      "event_rejected": "Event rejected"
+    }
+  },
+  "tv": {
+    "title": "SATIM Live Ops",
+    "live": "LIVE",
+    "banksConnected": "{count} BANKS",
+    "refreshRate": "AUTO 15s",
+    "exit": "Exit",
+    "kpi": {
+      "nextPeak": "Expected peak",
+      "clear": "All clear",
+      "withinThreshold": "Within configured thresholds",
+      "forecast24h": "Forecast · 24h",
+      "vsUsual": "vs. usual",
+      "activePeaks": "Active peaks",
+      "pendingQueue": "Pending queue",
+      "queueClear": "No pending declarations"
+    },
+    "volumeTitle": "48h Observed & Forecast Volume",
+    "channelMixTitle": "24h Channel Load",
+    "peakTag": "PEAK",
+    "activePeaksTitle": "Active Expected Volume Peaks",
+    "regionalLoadTitle": "Regional Load",
+    "northFocus": "North Algeria"
   }
 }

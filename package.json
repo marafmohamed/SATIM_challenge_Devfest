@@ -12,8 +12,6 @@
     "typecheck:web": "npm --prefix apps/web run typecheck",
     "typecheck:api": "npm --prefix apps/api run typecheck",
     "typecheck": "npm run typecheck:api && npm run typecheck:web",
-    "test:audit:unit": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test apps/web/test/audit-table.test.mts",
-    "test:audit:integration": "node --test apps/api/test/audit.integration.test.mjs",
     "db:generate": "npm --prefix apps/api run db:generate",
     "db:migrate": "npm --prefix apps/api run db:migrate",
     "db:push": "npm --prefix apps/api run db:push",

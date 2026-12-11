@@ -1,0 +1,28 @@
+{
+  "release_id": "satim-2026-11-01-v1-rebuilt",
+  "source_branch": "origin/feat/hourly-model",
+  "source_commit": "a826943",
+  "fit_cutoff_exclusive": "2026-11-01T00:00:00+01:00",
+  "files": [
+    {
+      "path": "forecast_models.json",
+      "sha256": "8F7DE6F2A22BFEEB1AFA244EE69735D516B71E83913853C15FA46FC5496C9CB4",
+      "bytes": 212210
+    },
+    {
+      "path": "event_effects.json",
+      "sha256": "55EFD8DF341170B1092E443F91476D10F9458DFC2F41626918E662B15E1CE8BE",
+      "bytes": 368477
+    },
+    {
+      "path": "golden_cases.json",
+      "sha256": "14C8E48CDAA85A0788B58FF463D82C24A44B16662C9C9A060C342B13829D312E",
+      "bytes": 94678
+    },
+    {
+      "path": "calibration_80.json",
+      "sha256": "A1C617738A7C7634BB8A33C28E2A47405103F70A1D940B049DDCF916D094FE41",
+      "bytes": 4096
+    }
+  ]
+}

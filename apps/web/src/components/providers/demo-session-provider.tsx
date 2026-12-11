@@ -8,6 +8,7 @@ import {
   resolveDemoLogin,
   revokeDemoSession,
   type DemoAccount,
+  type UserRole,
 } from "@/lib/demo-accounts";
 
 interface DemoSessionContextValue {
@@ -30,6 +31,50 @@ interface DemoSession {
   account: DemoAccount;
   token: string;
   expiresAt: number;
+}
+
+function fallbackLabelKey(
+  role: UserRole,
+  bankId: DemoAccount["bankId"]
+): DemoAccount["labelKey"] {
+  if (role === "SATIM_ADMIN") return "satimAdmin";
+  if (role === "OPERATOR") return "operator";
+  if (bankId === "bank_b") return role === "BANK_ADMIN" ? "bankBAdmin" : "bankBUser";
+  return role === "BANK_ADMIN" ? "bankAAdmin" : "bankAUser";
+}
+
+function buildAccountFromApi(
+  email: string,
+  user: {
+    id?: string;
+    email?: string;
+    name?: string;
+    role: UserRole;
+    bankId: DemoAccount["bankId"];
+  }
+): DemoAccount {
+  const normalized = (user.email ?? email).trim().toLowerCase();
+  const preset = DEMO_ACCOUNTS.find(
+    (item) =>
+      item.email === normalized &&
+      item.role === user.role &&
+      item.bankId === user.bankId
+  );
+  if (preset) {
+    return {
+      ...preset,
+      id: user.id ?? preset.id,
+      name: user.name ?? preset.name,
+    };
+  }
+  return {
+    id: user.id ?? `user-${normalized}`,
+    email: normalized,
+    name: user.name,
+    labelKey: fallbackLabelKey(user.role, user.bankId),
+    role: user.role,
+    bankId: user.bankId ?? null,
+  };
 }
 
 export function DemoSessionProvider({
@@ -60,21 +105,20 @@ export function DemoSessionProvider({
       try {
         const saved = window.sessionStorage.getItem(STORAGE_KEY);
         const { email, token } = saved
-          ? JSON.parse(saved) as { email?: unknown; token?: unknown }
+          ? (JSON.parse(saved) as { email?: unknown; token?: unknown })
           : {};
-        const account = DEMO_ACCOUNTS.find((item) => item.email === email);
-        if (!account || typeof token !== "string" || !token) {
+        if (typeof email !== "string" || !email || typeof token !== "string" || !token) {
           clearSession();
           return;
         }
         const record = await readDemoSession(token, AbortSignal.timeout(10000));
         if (!active || revision.current !== attempt) return;
         const expiresAt = record ? Date.parse(record.expiresAt) : 0;
-        if (!record || !(expiresAt > Date.now())
-            || record.user.role !== account.role || record.user.bankId !== account.bankId) {
+        if (!record || !(expiresAt > Date.now())) {
           clearSession();
           return;
         }
+        const account = buildAccountFromApi(email, record.user);
         setSession({ account, token, expiresAt });
         setIsReady(true);
       } catch {
@@ -97,22 +141,31 @@ export function DemoSessionProvider({
 
   React.useEffect(() => {
     if (!session) return;
-    const timeout = window.setTimeout(clearSession, Math.max(0, session.expiresAt - Date.now()));
+    const timeout = window.setTimeout(
+      clearSession,
+      Math.max(0, session.expiresAt - Date.now())
+    );
     return () => window.clearTimeout(timeout);
   }, [session, clearSession]);
 
   const signIn = React.useCallback(async (email: string, password: string) => {
-    const { account, identifier } = resolveDemoLogin(email);
-    if (!account || !password) return null;
+    const { identifier } = resolveDemoLogin(email);
+    if (!identifier || !password) return null;
     const { token, user, expiresAt: expiry } = await createDemoSession(
-      identifier, password, AbortSignal.timeout(10000),
+      identifier,
+      password,
+      AbortSignal.timeout(10000)
     );
     const expiresAt = Date.parse(expiry);
-    if (user.role !== account.role || user.bankId !== account.bankId || !(expiresAt > Date.now())) return null;
+    if (!(expiresAt > Date.now())) return null;
+    const account = buildAccountFromApi(identifier, user);
     revision.current += 1;
 
     try {
-      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ email: account.email, token }));
+      window.sessionStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ email: account.email, token })
+      );
     } catch {
       // Keep the session active in memory when the browser blocks storage.
     }

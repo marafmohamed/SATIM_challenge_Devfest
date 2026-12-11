@@ -99,7 +99,7 @@ export class EventReadService {
         filters.channel ? sql`${events.channels} ? ${filters.channel}` : undefined,
         filters.to ? lt(events.startAt, filters.to) : undefined,
         filters.from ? gt(events.endAt, filters.from) : undefined,
-        (filters.from || filters.to) && !filters.status ? ne(status, 'rejected') : undefined,
+        (filters.from || filters.to) && !filters.status ? and(ne(status, 'rejected'), ne(status, 'withdrawn')) : undefined,
       ))
       .orderBy(asc(filters.status === 'pending_approval' ? events.createdAt : events.startAt), asc(events.id))
       .limit(Math.min(filters.limit ?? 200, 500));
@@ -132,10 +132,20 @@ export class EventReadService {
       ))
       .orderBy(desc(eventVersions.version)).limit(1);
     const canReview = !context.demoStep && scope.canApproveEvents && event.status === 'pending_approval';
+    const canEdit = !context.demoStep && (
+      scope.isOperator
+        ? event.visibility === 'global' && event.status !== 'withdrawn'
+        : scope.canDeclareEvents && event.bankId === scope.bankId && (event.status === 'pending_approval' || event.status === 'org_private')
+    );
+    const canWithdraw = !context.demoStep && (
+      scope.isOperator
+        ? event.visibility === 'global' && event.status !== 'withdrawn'
+        : scope.canDeclareEvents && event.bankId === scope.bankId && event.status !== 'withdrawn'
+    );
     return {
       ...enrichLift(publicFields, sharedOnly),
       ...(sharedOnly ? {} : { description, createdBy, version: version?.number ?? null }),
-      actions: { canReview, canViewHistory: !sharedOnly },
+      actions: { canReview, canEdit, canWithdraw, canViewHistory: !sharedOnly },
     };
   }
 
@@ -171,6 +181,7 @@ export class EventReadService {
       .where(and(
         visibleEvent(scope, context),
         ne(status, 'rejected'),
+        ne(status, 'withdrawn'),
         gte(events.startAt, asOf),
         lte(events.startAt, upcomingEnd),
       ))

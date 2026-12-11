@@ -20,7 +20,13 @@ import type { BankFilter } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
 export type ConcreteBankId = Exclude<BankFilter, "all">;
-export const ALL_BANK_IDS: ConcreteBankId[] = ["bank_a", "bank_b"];
+export const ALL_BANK_IDS: ConcreteBankId[] = [
+  "bank_a",
+  "bank_b",
+  "bank_c",
+  "bank_d",
+  "bank_e",
+];
 
 const BANK_OPTIONS: Array<{
   value: BankFilter;
@@ -28,8 +34,11 @@ const BANK_OPTIONS: Array<{
   keywords: string;
 }> = [
   { value: "all", keywords: "all banks toutes les banques network reseau" },
-  { value: "bank_a", code: "BNK_01", keywords: "bank a banque a bnk_01 bna bea" },
-  { value: "bank_b", code: "BNK_02", keywords: "bank b banque b bnk_02 cpa bdl" },
+  { value: "bank_a", code: "BNK_01", keywords: "bank a banque a bnk_01 bna bea cib publique" },
+  { value: "bank_b", code: "BNK_02", keywords: "bank b banque b bnk_02 cpa bdl cib privee" },
+  { value: "bank_c", code: "BNK_03", keywords: "bank c postal network reseau postal c bnk_03 edahabia algerie poste" },
+  { value: "bank_d", code: "BNK_04", keywords: "bank d banque d bnk_04 regionale cib publique" },
+  { value: "bank_e", code: "BNK_05", keywords: "bank e banque e bnk_05 developpement cib privee" },
 ];
 
 type BankComboboxProps =

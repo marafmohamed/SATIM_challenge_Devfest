@@ -21,6 +21,7 @@ Seeded demo accounts:
 | `POST` | `/api/auth/login` | Requires `{ email, password }`. Returns `{ token, expiresAt, user, tenantScope }`. |
 | `GET` | `/api/auth/me` | Returns `{ expiresAt, user, tenantScope }` for an active token. |
 | `POST` | `/api/auth/logout` | Revokes the supplied Bearer token and returns `204`. Reusing a revoked or expired token on protected endpoints returns `401`. |
+| `PATCH` | `/api/auth/password` | Authenticated self-service password change `{ currentPassword, newPassword }` → `204`. |
 
 The password-backed demo sign-ins are `admin@admin.com` / `admin` (SATIM operator), `bank1@bank1.com` / `bank1` (Bank A admin), and `bank2@bank2.com` / `bank2` (Bank B admin). The existing form sends these addresses to `POST /api/auth/login` and uses the returned token with the matching demo workspace. API clients can also pass the short username in the `email` field. These sign-ins reuse the seeded user IDs and bank scopes. The original demo shortcuts and mock dashboard data continue to work.
 
@@ -54,6 +55,7 @@ All endpoints automatically enforce tenant isolation (`bankId` filter for `BANK_
 | `GET` | `/api/forecasts/metrics` | `startDate`, `endDate`, `channels`, `bankIds`, `demoStep`. | `{ modelName, baselineName, mape, baselineMape, improvementFactor, peaksCaught, peaksTotal, peakDetectionRate, falseAlarms, falseAlarmRate, lastEvaluatedAt, byHorizon, testSeries }`. |
 | `GET` | `/api/forecasts/event-impact` | `eventId`, optional `channel`, `bankIds`, `demoStep`. | `{ eventId, items, largestIncrease, liftInterval, isHypothetical, primaryChannel, selectedChannel, series, channelSummaries, peakComposition, factors }`. Supports read-only hypothetical simulation for `pending_approval` events. |
 | `GET` | `/api/forecasts/geo` | `mode` (`forecast\|historical`), `horizon` (`1h\|24h\|7d\|custom`), `from`, `to`, `channels`, `bankIds`, `demoStep`. | `{ mode, horizon, customRange?, nowIso, wilayas[58], topSurging[5], totalVolume, peakWilayaCount, northPeakCount, minVolume, maxVolume }`. |
+| `GET` | `/api/forecasts/network-trend` | `horizon` (`1h\|24h\|7d`), optional `channels`. Accessible to all authenticated roles (including Bank Space). | `{ horizon, asOf, activeBankCount, deltaPct, series: [{ timestamp, indexValue, deltaPct, isPeak }] }`. Strictly anonymized 5-bank index (`100 = usual`); never discloses peer bank volumes or private events. |
 | `POST` | `/api/forecasts/recalculate` | Operator only. `{ bankIds?, channels?, reason? }` | `{ issuedAt, forecastStart, refreshedRuns, bankIds, channels }`. Executes 2-pass with/without-event recalculation + alert evaluation and appends an audit entry. |
 
 ## 3. Event Calendar & Governance
@@ -64,8 +66,10 @@ The REST controller and agent tools share event reads and transactional writes i
 | :--- | :--- | :--- |
 | `GET` | `/api/events` | Returns an array of calendar previews scoped to the caller. Filters include `from`, `to`, `status`, `category`, and `channel`. Algiers dates and offset-bearing timestamps are accepted. |
 | `GET` | `/api/events/:id` | Returns event details, available version, and permitted actions. Shared calendar excerpts omit author, description, and version. Hidden and missing records return 404. |
-| `POST` | `/api/events` | Declares as a bank admin or operator. Returns 201 and an event DTO with its version. An optional `Idempotency-Key` makes retries safe. Reusing a key with different input returns 409. |
-| `PATCH` | `/api/events/:id/status` | Operator approves or rejects with `{ status, comment?, expectedVersion? }` and receives the updated event and version. Rejection requires a comment. With `expectedVersion`, identical retries succeed and conflicting or stale decisions return 409. |
+| `POST` | `/api/events` | Declares as a bank admin or operator. Returns 201 and an event DTO with its version. An optional `Idempotency-Key` makes retries safe. Reusing a key with different input returns 409. Bank submissions notify `OPERATOR`. |
+| `PATCH` | `/api/events/:id` | Updates event fields (`title`, `category`, `startAt`, `endAt`, `channels`, `expectedImpact`, `confidence`, `description`). `BANK_ADMIN` may edit own `pending_approval` or `org_private` declarations; `OPERATOR` may edit non-withdrawn global events. Recalculates forecasts if active and appends `event_updated` audit + notification. |
+| `POST` | `/api/events/:id/withdraw` | Soft-withdraws an event (`status = 'withdrawn'`), preserving version & audit history. Optional `{ comment? }`. Excludes from active forecasts, recalculates if previously eligible, and notifies the counterpart party. |
+| `PATCH` | `/api/events/:id/status` | Operator approves or rejects with `{ status, comment?, expectedVersion? }` and receives the updated event and version. Rejection requires a comment. With `expectedVersion`, identical retries succeed and conflicting or stale decisions return 409. Notifies the submitting bank. |
 | `GET` | `/api/events/:id/history` | Returns an array with actors, timestamps, transitions, and permitted comments. Hidden or shared-only history returns 404. |
 
 Submit title, category, dates, channels, expected impact, confidence, visibility, and optional description. The server derives the author, bank, and status. Invalid dates or channels return 400. Supplying `demoStep` to a write returns 400.
@@ -101,9 +105,16 @@ The Declare event sheet submits the reviewed form to the Events API and adds the
 | `PUT` | `/api/alerts/thresholds/:channel` | Operator-only threshold update `{ absoluteVolume, surgePct }` (syncs 24h & 1h rules + atomic `threshold_updated` audit entry). |
 | `POST` | `/api/alerts/thresholds/preview` | Operator-only read-only preview `{ channel, absoluteVolume, surgePct }` → `{ estimatedAlerts }`. |
 | `GET` | `/api/alerts/history` | Returns `{ period, through, items }` for `period=24h\|7d\|30d` combining live alerts and historical labeled peaks. |
-| `GET` | `/api/audit` | Operator-only append-only audit feed (`?action=&bankId=&search=&limit=&beforeId=`) returning `{ items, total, nextCursor }` with resolved target labels and before/after summaries. `total` counts the returned items. Pass `nextCursor` as `beforeId` with the same filters to read older entries. A null cursor marks the end. The limit defaults to 120 and is capped at 500. |
+| `GET` | `/api/audit` | Append-only audit feed accessible to `SATIM_ADMIN`, `OPERATOR` (full network), and `BANK_ADMIN` (strictly scoped to own `bank_id`). Supports `?action=&actorRole=&bankId=&search=&from=&to=&page=&pageSize=` returning `{ items, total, page, pageSize }`. |
+| `GET` | `/api/users` | Paginated user management list (`SATIM_ADMIN` all banks/roles; `BANK_ADMIN` strictly own `bank_id`). Supports `?search=&role=&status=&bankId=&page=&pageSize=`. |
+| `POST` | `/api/users` | Create a new user (`SATIM_ADMIN` any role; `BANK_ADMIN` `BANK_ADMIN`/`BANK_USER` within own bank). Logs `user_created` in `audit_entries`. |
+| `PATCH` | `/api/users/:id` | Update name, role, bank, status (`active\|disabled`), or reset password. Disabling/resetting revokes active sessions and logs `user_updated`/`user_status_changed`. |
+| `DELETE` | `/api/users/:id` | Permanently remove user (blocks self-delete, revokes sessions, logs `user_deleted`). |
 | `GET` | `/api/banks` | Returns `{ items }` of authorized banks (all 5 `bank_a`–`bank_e` for Operator; own bank only for Bank roles). |
-| `POST` | `/api/demo/reset` | Authenticated demo reset: clears and re-seeds mutable live tables while preserving immutable `hourly_volumes` and replay fixtures. |
+| `GET` | `/api/notifications` | Returns tenant-scoped two-way workflow notifications `{ items, unreadCount }` (Operator receives bank submissions/edits/withdrawals; Banks receive approve/reject/withdrawal decisions for their `bank_id`). |
+| `PATCH` | `/api/notifications/:id/read` | Marks a single authorized notification as read (`readAt = NOW()`). |
+| `PATCH` | `/api/notifications/read-all` | Marks all unread notifications for the caller's role/tenant as read. |
+| `POST` | `/api/demo/reset` | Authenticated demo reset: clears and re-seeds mutable live tables (including curated alerts and notifications) while preserving immutable `hourly_volumes` and replay fixtures. |
 
 **Alert Payload (`AlertDto`):**
 ```json
@@ -213,7 +224,10 @@ The model must answer through tool calls: earlier replies from `history` are rep
 - `AIGRID_TOOL_MODE` (`native` \| `prompted`; it switches to prompted automatically if the deployment rejects `tools`)
 - `AIGRID_DISABLE_THINKING`
 
-## 6. ML Service Boundary (`services/ml` — Flexible for AI Grid)
-Keep the NestJS ↔ ML boundary minimal so `services/ml` can run locally in Docker or remotely on AI Grid via `ML_SERVICE_URL`:
-- `POST /predict` — Accepts `{ horizon, bankId?, channel?, events: EventDto[] }` → returns forecast series + uncertainty bounds + peak flags.
-- `GET /metrics` — Returns baseline vs. model evaluation metrics on the test set.
+## 6. ML Service Boundary (`services/ml` — `nounou-jury-v2` + Mohamed Lead-1 Hybrid)
+Keep the NestJS ↔ ML boundary minimal so `services/ml` can run locally in Docker (`docker compose --profile ml up -d ml`) or remotely on AI Grid via `ML_ENGINE_MODE=http` + `ML_SERVICE_URL`:
+- `GET /health` — Service readiness, active combined `modelVersion`, structured `models` metadata (recording both `nounou-jury-v2` and `satim-2026-11-01-v1-rebuilt`), `hybridLead1Enabled`, `goldenVerification`, and `lastObservedHour`.
+- `POST /predict` — Accepts `{ bank_id, channel, issued_at, forecast_start, horizon_hours, eligible_events: [...] }` (using dataset IDs `BNK_01..BNK_05` and `GAB|MOBILE|ECOMMERCE|TPE|GUICHET`) → returns `{ model_version, models, forecasts: [{ timestamp_hour, lead_hour, forecast_tx_count, lower_tx_count, upper_tx_count, interval_level, usual_tx_count, peak_score, peak_threshold, is_peak, peak_drivers }] }`.
+  - When `ML_HYBRID_LEAD1_ENABLED=true`, lead 1 uses Mohamed's plain seasonal log-AR + lead-1 event adjustment with a calibrated 80% range (`interval_level: 0.8`), leads 2–168 use Nounou's count model, and all hours 1–168 use Nounou's peak classifier at `0.30`. The 1h, 24h, and 7d views all read the same first bucket from the saved run, and paired with-event/without-event runs share the same model and issue time.
+- `GET /metrics` — Returns held-out October 2026 metrics for both models (labeling `8.50%` explicitly as **matched October WAPE** on the backtest, not a live hybrid score).
+- Graceful degradation: when `ML_ENGINE_MODE=fallback` or `services/ml` is unreachable, `HttpMlForecastEngine` falls back automatically to `DeterministicFallbackEngine`.

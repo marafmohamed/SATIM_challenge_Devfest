@@ -31,6 +31,7 @@ import {
 } from "@/lib/data";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { isSatimRole } from "@/lib/demo-accounts";
 import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { ConfirmAlertAcknowledgement } from "./confirm-alert-acknowledgement";
@@ -65,6 +66,7 @@ import {
   type ConcreteBankId,
 } from "@/components/console/bank-combobox";
 import { ChannelCombobox } from "@/components/console/channel-combobox";
+import { DataPagination } from "@/components/console/data-pagination";
 import { EventSheet } from "@/components/console/event-sheet";
 import { CategoryIcon, ChannelIcon } from "@/components/console/icons";
 import { SeverityDot } from "@/components/console/status-badges";
@@ -104,7 +106,7 @@ export function AlertsView() {
 
   const { account } = useDemoSession();
   const { queryContext, acknowledgeAlert, updateThreshold } = useDemoReplay();
-  const isOperator = account.role === "OPERATOR";
+  const isOperator = isSatimRole(account.role);
   const nowIso = getDemoStepMeta(queryContext.demoStep).nowIso;
   const bankNow = isOperator ? undefined : nowIso;
 
@@ -133,6 +135,20 @@ export function AlertsView() {
     null
   );
   const [linkedAlertId, setLinkedAlertId] = React.useState("");
+  const [page, setPage] = React.useState(1);
+  const [pageSize, setPageSize] = React.useState(5);
+
+  // Reset pagination whenever tab or filters change
+  React.useEffect(() => {
+    setPage(1);
+  }, [
+    activeTab,
+    severityFilter,
+    selectedChannels,
+    selectedBanks,
+    horizonFilter,
+    categoryFilter,
+  ]);
 
   // Threshold inline editing state
   const [editingChannel, setEditingChannel] = React.useState<ChannelId | null>(
@@ -257,6 +273,14 @@ export function AlertsView() {
     [filterList, ackedAlerts]
   );
   const visibleAlerts = activeTab === "active" ? filteredActive : filteredAcked;
+  const paginatedActive = React.useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return filteredActive.slice(start, start + pageSize);
+  }, [filteredActive, page, pageSize]);
+  const paginatedAcked = React.useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return filteredAcked.slice(start, start + pageSize);
+  }, [filteredAcked, page, pageSize]);
   const isAlertList = activeTab === "active" || activeTab === "acknowledged";
   const showLinkedAlert =
     isAlertList && visibleAlerts.some((alert) => alert.id === linkedAlertId);
@@ -635,8 +659,18 @@ export function AlertsView() {
                 </EmptyHeader>
               </Empty>
             ) : (
-              <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-                {filteredActive.map(renderAlert)}
+              <div className="overflow-hidden rounded-xl border border-border bg-card">
+                <div className="divide-y divide-border">
+                  {paginatedActive.map(renderAlert)}
+                </div>
+                <DataPagination
+                  totalItems={filteredActive.length}
+                  page={page}
+                  pageSize={pageSize}
+                  pageSizeOptions={[5, 10, 20]}
+                  onPageChange={setPage}
+                  onPageSizeChange={setPageSize}
+                />
               </div>
             )}
           </div>
@@ -665,8 +699,18 @@ export function AlertsView() {
               </EmptyHeader>
             </Empty>
           ) : (
-            <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-              {filteredAcked.map(renderAlert)}
+            <div className="overflow-hidden rounded-xl border border-border bg-card">
+              <div className="divide-y divide-border">
+                {paginatedAcked.map(renderAlert)}
+              </div>
+              <DataPagination
+                totalItems={filteredAcked.length}
+                page={page}
+                pageSize={pageSize}
+                pageSizeOptions={[5, 10, 20]}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+              />
             </div>
           )}
         </TabsContent>

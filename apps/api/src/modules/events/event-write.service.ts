@@ -9,9 +9,10 @@ import {
   auditEntries, eventDeclarationRequests, eventForecastRefreshes, eventHistory, events,
   eventVersions, paymentChannels, type EventRecord,
 } from '../../db/schema';
-import type { AuthenticatedUser, TenantScope } from '../auth/auth.types';
+import { isSatimRole, type AuthenticatedUser, type TenantScope } from '../auth/auth.types';
 import { ForecastRefreshService } from '../forecasts/engine/forecast-refresh.service';
-import { declarationInput, decisionInput, validateDeclarationStart } from './event-input';
+import { NotificationsService } from '../notifications/notifications.service';
+import { declarationInput, decisionInput, optionalText, validateDeclarationStart } from './event-input';
 import { visibleEvent } from './event-read.service';
 import { toEventDto } from './events.dto';
 
@@ -26,9 +27,20 @@ type Transaction = Parameters<Parameters<DatabaseService['db']['transaction']>[0
 export async function recordEventChange(
   db: Transaction, event: EventRecord, version: number, actor: AuthenticatedUser,
   previousStatus: EventRecord['status'] | null, comment: string | null,
+  explicitAction?: 'created' | 'updated' | 'approved' | 'rejected' | 'withdrawn',
 ) {
-  const action = previousStatus === null ? 'created' : event.status === 'approved' ? 'approved' : 'rejected';
-  const eligibleAt = event.status === 'approved' && event.confidence !== 'proposed' ? event.updatedAt : null;
+  const action = explicitAction
+    ?? (previousStatus === null
+      ? 'created'
+      : event.status === 'approved'
+        ? 'approved'
+        : event.status === 'withdrawn'
+          ? 'withdrawn'
+          : 'rejected');
+  const eligibleAt =
+    (event.status === 'approved' || event.status === 'org_private') && event.confidence !== 'proposed'
+      ? event.updatedAt
+      : null;
   await db.insert(eventVersions).values({
     eventId: event.id,
     version,
@@ -63,10 +75,11 @@ export class EventWriteService {
   constructor(
     private readonly database: DatabaseService,
     private readonly forecastRefresh: ForecastRefreshService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async declare(user: AuthenticatedUser, body: unknown, options: CreateEventOptions) {
-    const isOperator = user.role === 'OPERATOR';
+    const isOperator = isSatimRole(user.role);
     if (user.role === 'BANK_USER' || (!isOperator && !user.bankId)) {
       throw new ForbiddenException('Event declaration requires a write role.');
     }
@@ -130,6 +143,18 @@ export class EventWriteService {
       }).returning();
       const comment = origin === 'agent' ? `Created by AI agent (run ${runId ?? 'unknown'}) on behalf of ${user.email}.` : null;
       await recordEventChange(db, event, 1, user, null, comment);
+      if (event.status === 'pending_approval') {
+        await this.notifications.createInTx(db, {
+          recipientRole: 'OPERATOR',
+          recipientBankId: null,
+          type: 'event_submitted',
+          title: event.title,
+          body: `${event.bankId ?? 'Member bank'} submitted a declaration for approval.`,
+          eventId: event.id,
+          actorEmail: user.email,
+          href: '/events?status=pending',
+        });
+      }
       if (request) await db.update(eventDeclarationRequests).set({ eventId: event.id }).where(request);
       return { event: { ...toEventDto(event), version: 1 }, deduplicated: false, saved: event };
     });
@@ -170,6 +195,22 @@ export class EventWriteService {
         .where(eq(events.id, id)).returning();
       const version = current.version + 1;
       await recordEventChange(db, updated, version, user, event.status, comment);
+      if (updated.bankId) {
+        await this.notifications.createInTx(db, {
+          recipientRole: 'BANK',
+          recipientBankId: updated.bankId,
+          type: status === 'approved' ? 'event_approved' : 'event_rejected',
+          title: updated.title,
+          body:
+            comment
+            ?? (status === 'approved'
+              ? 'Approved by SATIM operations and included in the forecast.'
+              : 'Rejected during SATIM governance review.'),
+          eventId: updated.id,
+          actorEmail: user.email,
+          href: '/bank-space/events',
+        });
+      }
       return { dto: { ...toEventDto(updated), version }, updated, changed: true };
     });
 
@@ -177,5 +218,146 @@ export class EventWriteService {
       await this.forecastRefresh.refreshForEvent(outcome.updated);
     }
     return 'dto' in outcome ? outcome.dto : outcome;
+  }
+
+  async update(scope: TenantScope, user: AuthenticatedUser, id: string, body: unknown) {
+    if (user.role === 'BANK_USER') {
+      throw new ForbiddenException('Editing events requires a write role.');
+    }
+    const input = declarationInput(body);
+    const outcome = await this.database.db.transaction(async (db) => {
+      const [event] = await db
+        .select()
+        .from(events)
+        .where(and(eq(events.id, id), eq(events.isReplay, false)))
+        .for('update');
+      if (!event) throw new NotFoundException('Event not found.');
+
+      const canEdit = scope.isOperator
+        ? event.visibility === 'global' && event.status !== 'withdrawn'
+        : event.bankId === user.bankId && (event.status === 'pending_approval' || event.status === 'org_private');
+      if (!canEdit) {
+        throw new ForbiddenException('You cannot edit this event in its current status.');
+      }
+
+      const catalog = await db.select({ code: paymentChannels.code }).from(paymentChannels)
+        .where(inArray(paymentChannels.code, input.channels));
+      if (catalog.length !== input.channels.length || input.channels.includes('all')) {
+        throw new BadRequestException('Unknown payment channel.');
+      }
+
+      const [current] = await db.select({ version: eventVersions.version }).from(eventVersions)
+        .where(eq(eventVersions.eventId, id)).orderBy(desc(eventVersions.version)).limit(1);
+      const version = (current?.version ?? 1) + 1;
+      const now = new Date();
+
+      const [updated] = await db
+        .update(events)
+        .set({
+          title: input.title,
+          description: input.description,
+          category: input.category,
+          startAt: input.startAt,
+          endAt: input.endAt,
+          channels: input.channels,
+          expectedImpact: input.expectedImpact,
+          confidence: input.confidence,
+          estimatedLiftPct: estimatedLiftForEvent(input.expectedImpact, event.mlEventType),
+          updatedAt: now,
+        })
+        .where(eq(events.id, id))
+        .returning();
+
+      await recordEventChange(db, updated, version, user, event.status, 'Updated event details.', 'updated');
+
+      if (!scope.isOperator && updated.status === 'pending_approval') {
+        await this.notifications.createInTx(db, {
+          recipientRole: 'OPERATOR',
+          recipientBankId: null,
+          type: 'event_updated',
+          title: updated.title,
+          body: `${updated.bankId ?? 'Member bank'} updated a pending declaration.`,
+          eventId: updated.id,
+          actorEmail: user.email,
+          href: '/events?status=pending',
+        });
+      }
+
+      return { dto: { ...toEventDto(updated), version }, updated, previousChannels: event.channels };
+    });
+
+    if (outcome.updated.status === 'approved' || outcome.updated.status === 'org_private') {
+      const mergedChannels = [...new Set([...outcome.previousChannels, ...outcome.updated.channels])];
+      await this.forecastRefresh.refreshForEvent({ ...outcome.updated, channels: mergedChannels });
+    }
+
+    return outcome.dto;
+  }
+
+  async withdraw(scope: TenantScope, user: AuthenticatedUser, id: string, body?: Record<string, unknown>) {
+    if (user.role === 'BANK_USER') {
+      throw new ForbiddenException('Withdrawing events requires a write role.');
+    }
+    const comment = optionalText(body?.comment, 'comment', 2_000) ?? 'Withdrawn by declarant.';
+    const outcome = await this.database.db.transaction(async (db) => {
+      const [event] = await db
+        .select()
+        .from(events)
+        .where(and(eq(events.id, id), eq(events.isReplay, false)))
+        .for('update');
+      if (!event) throw new NotFoundException('Event not found.');
+
+      const canWithdraw = scope.isOperator
+        ? event.visibility === 'global' && event.status !== 'withdrawn'
+        : event.bankId === user.bankId && event.status !== 'withdrawn';
+      if (!canWithdraw) {
+        throw new ForbiddenException('You cannot withdraw this event.');
+      }
+
+      const [current] = await db.select({ version: eventVersions.version }).from(eventVersions)
+        .where(eq(eventVersions.eventId, id)).orderBy(desc(eventVersions.version)).limit(1);
+      const version = (current?.version ?? 1) + 1;
+      const now = new Date();
+
+      const [updated] = await db
+        .update(events)
+        .set({ status: 'withdrawn', updatedAt: now })
+        .where(eq(events.id, id))
+        .returning();
+
+      await recordEventChange(db, updated, version, user, event.status, comment, 'withdrawn');
+
+      if (!scope.isOperator && event.visibility === 'global') {
+        await this.notifications.createInTx(db, {
+          recipientRole: 'OPERATOR',
+          recipientBankId: null,
+          type: 'event_withdrawn',
+          title: updated.title,
+          body: `${updated.bankId ?? 'Member bank'} withdrew its declaration.`,
+          eventId: updated.id,
+          actorEmail: user.email,
+          href: '/events',
+        });
+      } else if (scope.isOperator && updated.bankId) {
+        await this.notifications.createInTx(db, {
+          recipientRole: 'BANK',
+          recipientBankId: updated.bankId,
+          type: 'event_withdrawn',
+          title: updated.title,
+          body: comment,
+          eventId: updated.id,
+          actorEmail: user.email,
+          href: '/bank-space/events',
+        });
+      }
+
+      return { dto: { ...toEventDto(updated), version }, updated, wasEligible: event.status === 'approved' || event.status === 'org_private' };
+    });
+
+    if (outcome.wasEligible) {
+      await this.forecastRefresh.refreshForEvent(outcome.updated);
+    }
+
+    return outcome.dto;
   }
 }

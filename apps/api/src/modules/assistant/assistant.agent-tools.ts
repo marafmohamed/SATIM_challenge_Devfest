@@ -14,7 +14,7 @@ import { KnowledgeService } from './knowledge.service';
  * `events_search` also reads Postgres through `EventsService`.
  */
 
-const ALL_ROLES = ['OPERATOR', 'BANK_ADMIN', 'BANK_USER'] as const;
+const ALL_ROLES = ['SATIM_ADMIN', 'OPERATOR', 'BANK_ADMIN', 'BANK_USER'] as const;
 
 function snapshotOf(ctx: AgentContext): AssistantSnapshot {
   return ((ctx.skillContext as AssistantContext).snapshot ?? {}) as AssistantSnapshot;
@@ -22,7 +22,7 @@ function snapshotOf(ctx: AgentContext): AssistantSnapshot {
 
 /** Network-wide items, or the caller's own bank. The operator sees every bank. */
 export function inScope(bankId: string | null | undefined, ctx: AgentContext): boolean {
-  if (ctx.user.role === 'OPERATOR') return true;
+  if (ctx.user.role === 'OPERATOR' || ctx.user.role === 'SATIM_ADMIN') return true;
   return !bankId || bankId === ctx.user.bankId;
 }
 
@@ -185,7 +185,7 @@ interface FoundEvent {
 }
 
 function eventVisible(row: { bankId?: string | null; visibility: string; status: string }, ctx: AgentContext): boolean {
-  if (ctx.user.role === 'OPERATOR') return row.status !== 'org_private' || !row.bankId;
+  if (ctx.user.role === 'OPERATOR' || ctx.user.role === 'SATIM_ADMIN') return row.status !== 'org_private' || !row.bankId;
   if (row.bankId && row.bankId === ctx.user.bankId) return true;
   return row.visibility === 'global' && row.status === 'approved';
 }

@@ -37,6 +37,7 @@ import {
 } from "@/components/console/channel-combobox";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { isSatimRole } from "@/lib/demo-accounts";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -90,7 +91,7 @@ export function ForecastBreakdownView() {
   const searchParams = useSearchParams();
   const { account } = useDemoSession();
   const { queryContext } = useDemoReplay();
-  const isOperator = account.role === "OPERATOR";
+  const isOperator = isSatimRole(account.role);
 
   const [selectedChannels, setSelectedChannels] = React.useState<ChannelId[]>(
     () =>

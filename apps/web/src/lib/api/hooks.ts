@@ -22,6 +22,8 @@ import {
   type GeoHorizonOption,
   type GeoMode,
   type ModelMetricsResponse,
+  type NetworkTrendResponse,
+  type NotificationItem,
 } from "@/lib/data";
 import { apiFetch } from "./client";
 import { IS_API_MODE } from "./config";
@@ -204,7 +206,7 @@ export function useEventsQuery(ctx: DataQueryContext): EventItem[] {
   return React.useMemo(() => {
     if (!IS_API_MODE) return events;
     return events.filter((ev) => {
-      if (ctx.bankIds && ctx.bankIds.length > 0 && ev.bankId !== null && !ctx.bankIds.includes(ev.bankId as "bank_a" | "bank_b")) {
+      if (ctx.bankIds && ctx.bankIds.length > 0 && ev.bankId !== null && !ctx.bankIds.includes(ev.bankId)) {
         return false;
       }
       if (ctx.channels && ctx.channels.length > 0 && !ev.channels.some((c) => ctx.channels!.includes(c))) {
@@ -354,65 +356,105 @@ export function useThresholdPreviewQuery(
   return IS_API_MODE && estimate !== null ? estimate : fallback;
 }
 
-export function useAuditLogsQuery(ctx: DataQueryContext) {
+export interface AuditQueryFilters {
+  action?: string;
+  actorRole?: string;
+  search?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface AuditQueryResult {
+  items: AuditLogEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export function useAuditLogsQuery(
+  ctx: DataQueryContext,
+  filters?: AuditQueryFilters
+): AuditQueryResult {
   const { apiRevision } = useDemoReplay();
-  const { account, token } = useDemoSession();
-  const liveToken = IS_API_MODE && account.role === "OPERATOR" ? token : null;
-  const [attempt, setAttempt] = React.useState(0);
-  const [snapshot, setSnapshot] = React.useState<{
-    token: string;
-    revision: number;
-    attempt: number;
-    items: AuditLogEntry[] | null;
-  } | null>(null);
+  const { account } = useDemoSession();
+  const canReadAudit = account.role !== "BANK_USER";
+  const page = filters?.page ?? 1;
+  const pageSize = filters?.pageSize ?? 20;
 
-  React.useEffect(() => {
-    if (!liveToken) return;
-    const controller = new AbortController();
-    const request = { token: liveToken, revision: apiRevision, attempt };
+  const fallback = React.useMemo<AuditQueryResult>(() => {
+    const raw = dataSource.getAuditLogs(ctx);
+    const scoped =
+      account.role === "BANK_ADMIN" && account.bankId
+        ? raw.filter((e) => e.bankId === account.bankId)
+        : raw;
+    const start = (page - 1) * pageSize;
+    return {
+      items: scoped.slice(start, start + pageSize),
+      total: scoped.length,
+      page,
+      pageSize,
+    };
+  }, [ctx, account.role, account.bankId, page, pageSize]);
 
-    async function loadAudit() {
-      const items: AuditLogEntry[] = [];
-      const params = new URLSearchParams({ limit: "500" });
-      do {
-        const page = await apiFetch<{ items: ApiAuditDto[]; nextCursor: string | null }>(
-          `/audit?${params.toString()}`,
-          { token: request.token, signal: controller.signal }
-        );
-        for (const row of page.items) {
-          const entry = mapApiAudit(row);
-          if (entry) items.push(entry);
-        }
-        if (!page.nextCursor) break;
-        params.set("beforeId", page.nextCursor);
-      } while (!controller.signal.aborted);
-
-      if (!controller.signal.aborted) setSnapshot({ ...request, items });
-    }
-
-    void loadAudit().catch(() => {
-      if (!controller.signal.aborted) setSnapshot({ ...request, items: null });
+  const path = React.useMemo(() => {
+    if (!IS_API_MODE || !canReadAudit) return null;
+    const params = new URLSearchParams({
+      page: String(page),
+      pageSize: String(pageSize),
     });
+    if (ctx.bankId && ctx.bankId !== "all" && account.role !== "BANK_ADMIN") {
+      params.set("bankId", ctx.bankId);
+    }
+    if (filters?.action && filters.action !== "all") {
+      params.set("action", filters.action);
+    }
+    if (filters?.actorRole && filters.actorRole !== "all") {
+      params.set("actorRole", filters.actorRole);
+    }
+    if (filters?.search?.trim()) {
+      params.set("search", filters.search.trim());
+    }
+    if (filters?.from) params.set("from", filters.from);
+    if (filters?.to) params.set("to", filters.to);
+    return `/audit?${params.toString()}`;
+  }, [
+    canReadAudit,
+    ctx.bankId,
+    account.role,
+    filters?.action,
+    filters?.actorRole,
+    filters?.search,
+    filters?.from,
+    filters?.to,
+    page,
+    pageSize,
+  ]);
 
-    return () => controller.abort();
-  }, [liveToken, apiRevision, attempt]);
-
-  const current = snapshot?.token === liveToken && snapshot.revision === apiRevision &&
-    snapshot.attempt === attempt ? snapshot : null;
-  const items = React.useMemo(() => {
-    if (!liveToken) return dataSource.getAuditLogs(ctx);
-    const entries = current?.items ?? [];
-    return ctx.bankId && ctx.bankId !== "all"
-      ? entries.filter((entry) => entry.bankId === ctx.bankId)
-      : entries;
-  }, [liveToken, current, ctx]);
-
-  return {
-    items,
-    loading: Boolean(liveToken && !current),
-    failed: current?.items === null,
-    retry: () => setAttempt((previous) => previous + 1),
-  };
+  return useApiQuery(
+    IS_API_MODE && canReadAudit,
+    path,
+    fallback,
+    (raw) => {
+      const payload = raw as {
+        items?: ApiAuditDto[];
+        total?: number;
+        page?: number;
+        pageSize?: number;
+      };
+      const items = (payload?.items ?? [])
+        .map(mapApiAudit)
+        .filter((item): item is AuditLogEntry => item !== null);
+      return {
+        items,
+        total: payload?.total ?? items.length,
+        page: payload?.page ?? page,
+        pageSize: payload?.pageSize ?? pageSize,
+      };
+    },
+    apiRevision
+  );
 }
 
 export function useGeoForecastQuery(
@@ -450,4 +492,133 @@ export function useGeoForecastQuery(
     (raw) => mapApiGeo(raw as ApiGeoDto),
     apiRevision
   );
+}
+
+export function useNetworkTrendQuery(
+  ctx: DataQueryContext,
+  horizon: ForecastHorizon
+): NetworkTrendResponse {
+  const { apiRevision, activeReplayStep } = useDemoReplay();
+  const fallback = React.useMemo<NetworkTrendResponse>(() => {
+    const net = dataSource.getOverviewForecast(
+      { ...ctx, bankId: "all", bankIds: undefined },
+      horizon
+    );
+    return {
+      horizon,
+      nowIso: net.nowIso,
+      deltaPct: net.summary.deltaPct,
+      horizons: [
+        { horizon: "1h", deltaPct: net.summary.deltaPct },
+        { horizon: "24h", deltaPct: net.summary.deltaPct },
+        { horizon: "7d", deltaPct: net.summary.deltaPct },
+      ],
+      series: net.series.map((pt) => {
+        const base = pt.baseline && pt.baseline > 0 ? pt.baseline : pt.forecast;
+        const indexPct = base > 0 ? Math.round((pt.forecast / base) * 1000) / 10 : 100;
+        const deltaPct = base > 0 ? Math.round(((pt.forecast - base) / base) * 1000) / 10 : 0;
+        return { timestamp: pt.timestamp, indexPct, deltaPct };
+      }),
+    };
+  }, [ctx, horizon]);
+
+  const path = React.useMemo(() => {
+    if (!IS_API_MODE) return null;
+    const params = new URLSearchParams({ horizon });
+    if (ctx.channels && ctx.channels.length > 0) {
+      params.set("channels", ctx.channels.join(","));
+    } else if (ctx.channel && ctx.channel !== "all") {
+      params.set("channel", ctx.channel);
+    }
+    if (activeReplayStep) params.set("demoStep", activeReplayStep);
+    return `/forecasts/network-trend?${params.toString()}`;
+  }, [ctx.channels, ctx.channel, horizon, activeReplayStep]);
+
+  return useApiQuery(
+    IS_API_MODE,
+    path,
+    fallback,
+    (raw) => raw as NetworkTrendResponse,
+    apiRevision
+  );
+}
+
+export function useNotificationsQuery() {
+  const { token } = useDemoSession();
+  const { apiRevision, bumpApiRevision } = useDemoReplay();
+  const [items, setItems] = React.useState<NotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = React.useState(0);
+
+  const load = React.useCallback(
+    async (signal?: AbortSignal) => {
+      if (!IS_API_MODE || !token) return;
+      try {
+        const res = await apiFetch<{ items: NotificationItem[]; unreadCount: number }>(
+          "/notifications?limit=30",
+          { token, signal }
+        );
+        if (!signal?.aborted) {
+          setItems(res.items ?? []);
+          setUnreadCount(res.unreadCount ?? 0);
+        }
+      } catch {
+        // Ignore transient polling failures
+      }
+    },
+    [token]
+  );
+
+  React.useEffect(() => {
+    if (!IS_API_MODE || !token) {
+      setItems([]);
+      setUnreadCount(0);
+      return;
+    }
+    const controller = new AbortController();
+    void load(controller.signal);
+
+    // Lightweight 10s polling when tab is visible so two-window demos update live
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void load();
+      }
+    }, 10_000);
+
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+    };
+  }, [token, apiRevision, load]);
+
+  const markRead = React.useCallback(
+    async (id: string) => {
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === id && !item.readAt
+            ? { ...item, readAt: new Date().toISOString() }
+            : item
+        )
+      );
+      setUnreadCount((c) => Math.max(0, c - 1));
+      if (!IS_API_MODE || !token) return;
+      try {
+        await apiFetch(`/notifications/${id}/read`, { method: "PATCH", token });
+        bumpApiRevision();
+      } catch {}
+    },
+    [token, bumpApiRevision]
+  );
+
+  const markAllRead = React.useCallback(async () => {
+    const now = new Date().toISOString();
+    setItems((prev) => prev.map((item) => ({ ...item, readAt: item.readAt ?? now })));
+    setUnreadCount(0);
+    if (!IS_API_MODE || !token) return;
+    try {
+      await apiFetch("/notifications/read-all", { method: "PATCH", token });
+      bumpApiRevision();
+    } catch {}
+  }, [token, bumpApiRevision]);
+
+  return { items, unreadCount, markRead, markAllRead };
 }

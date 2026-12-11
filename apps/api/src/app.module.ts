@@ -9,6 +9,8 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DemoModule } from './modules/demo/demo.module';
 import { EventsModule } from './modules/events/events.module';
 import { HealthModule } from './modules/health/health.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { UsersModule } from './modules/users/users.module';
 
 @Module({
   imports: [
@@ -19,6 +21,8 @@ import { HealthModule } from './modules/health/health.module';
     DemoModule,
     HealthModule,
     EventsModule,
+    NotificationsModule,
+    UsersModule,
     // Strictly decoupled: removing AiAssistantModule and AgentModule leaves all core routes intact.
     AiAssistantModule,
     AgentModule,

@@ -262,6 +262,44 @@ export class ForecastsController {
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   }
 
+  @Get('network-trend')
+  networkTrend(@Query() query: Record<string, unknown>) {
+    const context = readContext(query.demoStep);
+    const horizon = choice(query.horizon ?? '24h', forecastHorizons, 'horizon');
+    const channels = parseChannelsParam(query.channels, query.channel);
+
+    return this.database.db.transaction(async (db) => {
+      const bankRows = await db.select({ id: banks.id }).from(banks);
+      const bankIds = bankRows.map((b) => b.id);
+      const snapshot = await this.reads.getSnapshot(db, bankIds, context, { horizon, channels });
+      const selected = snapshot.horizons.find((h) => h.horizon === horizon);
+
+      const series = snapshot.timeline
+        .filter((pt) => pt.forecast !== null)
+        .map((pt) => {
+          const usual = pt.usualVolume && pt.usualVolume > 0 ? pt.usualVolume : pt.forecast!;
+          const indexPct = usual > 0 ? Math.round((pt.forecast! / usual) * 1000) / 10 : 100;
+          const deltaPct = usual > 0 ? Math.round(((pt.forecast! - usual) / usual) * 1000) / 10 : 0;
+          return {
+            timestamp: pt.timestamp.toISOString(),
+            indexPct,
+            deltaPct,
+          };
+        });
+
+      return {
+        horizon,
+        nowIso: context.asOf.toISOString(),
+        deltaPct: selected?.deltaPct ?? 0,
+        horizons: snapshot.horizons.map((h) => ({
+          horizon: h.horizon,
+          deltaPct: h.deltaPct ?? 0,
+        })),
+        series,
+      };
+    }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
+  }
+
   @Post('recalculate')
   @UseGuards(RolesGuard)
   @Roles('OPERATOR')

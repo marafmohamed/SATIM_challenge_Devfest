@@ -6,6 +6,7 @@ import {
   Header,
   Headers,
   HttpCode,
+  Patch,
   Post,
   Req,
   UseGuards,
@@ -60,5 +61,23 @@ export class AuthController {
   @Header('Cache-Control', 'no-store')
   logout(@Headers('authorization') authorization?: string) {
     return this.authService.logout(readBearerToken(authorization));
+  }
+
+  @Patch('password')
+  @HttpCode(204)
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(AuthGuard, TenantIsolationGuard)
+  async changePassword(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: { currentPassword?: string; newPassword?: string },
+  ) {
+    if (typeof body?.currentPassword !== 'string' || typeof body?.newPassword !== 'string') {
+      throw new BadRequestException('Provide currentPassword and newPassword.');
+    }
+    await this.authService.changeOwnPassword(
+      request.user!.id,
+      body.currentPassword,
+      body.newPassword,
+    );
   }
 }

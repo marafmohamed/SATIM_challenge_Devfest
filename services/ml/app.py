@@ -1,155 +1,148 @@
-"""Starter FastAPI stub for the Transaction Forecast ML service.
+"""FastAPI inference service for SATIM Transaction Forecast (nounou-jury-v2 + Mohamed lead-1 hybrid)."""
 
-Matches Section 6 of api_contract.md so apps/api can integrate against
-either a local instance or a remote AI Grid deployment via ML_SERVICE_URL.
-All data produced here is strictly synthetic and aggregated.
-"""
+from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-from typing import Literal, Optional
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from inference import BASE_MODEL_VERSION, NounouModelEngine
+
+_engine: NounouModelEngine | None = None
+_load_error: str | None = None
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    global _engine, _load_error
+    try:
+        _engine = NounouModelEngine()
+        _load_error = None
+        print(
+            f"[ml] Loaded {_engine.active_model_version} from {_engine.data_dir} "
+            f"in {_engine.load_seconds}s "
+            f"(hybrid_lead1={_engine.hybrid_lead1_status}, "
+            f"history through {_engine.last_observed_hour.isoformat()})",
+            flush=True,
+        )
+    except Exception as exc:  # pragma: no cover - surfaced via /health
+        _engine = None
+        _load_error = str(exc)
+        print(f"[ml] Failed to initialize {BASE_MODEL_VERSION}: {exc}", flush=True)
+    yield
+
+
 app = FastAPI(
-    title="Transaction Forecast ML Service",
-    version="0.1.0",
-    description="Starter stub for synthetic payment volume forecasting.",
+    title="SATIM Forecast ML Service",
+    version="0.3.0",
+    lifespan=lifespan,
 )
 
-Horizon = Literal["1h", "24h", "7d"]
-Channel = Literal["all", "internet", "atm", "pos", "mobile", "cards"]
 
-
-class EventInput(BaseModel):
-    id: Optional[str] = None
-    title: str
-    category: str = "general"
-    startAt: str
-    endAt: str
+class EligibleEventInput(BaseModel):
+    id: str = ""
+    version: int = 1
+    title: str | None = None
+    source: str = "declared"
+    type: str = "other"
+    confidence: str | None = None
+    start: str
+    end: str
     channels: list[str] = Field(default_factory=list)
-    expectedImpact: Literal["low", "medium", "high"] = "medium"
-    confidence: Literal["confirmed", "estimated", "proposed"] = "estimated"
-    visibility: Literal["global", "org_private"] = "global"
+    scope: str = "national"
+    bank_id: str | None = None
+    impact: int = 2
     status: str = "approved"
-    bankId: Optional[str] = None
+    eligible_at: str | None = None
 
 
 class PredictRequest(BaseModel):
-    horizon: Horizon = "24h"
-    bankId: Optional[str] = None
-    channel: Channel = "all"
-    events: list[EventInput] = Field(default_factory=list)
-
-
-class ForecastPoint(BaseModel):
-    timestamp: str
-    actual: Optional[int] = None
-    forecast: int
-    lowerBound: int
-    upperBound: int
-    isPeak: bool
-
-
-class ForecastSummary(BaseModel):
-    totalForecast: int
-    deltaPct: float
-    peakTimestamp: str
-    peakVolume: int
-
-
-class PredictResponse(BaseModel):
-    horizon: Horizon
-    series: list[ForecastPoint]
-    summary: ForecastSummary
-    note: str = "Stub estimate with synthetic uncertainty bounds."
-
-
-class MetricsResponse(BaseModel):
-    modelName: str
-    baselineName: str
-    mape: float
-    baselineMape: float
-    peakDetectionRate: float
-    falseAlarmRate: float
-    lastEvaluatedAt: str
+    bank_id: str = Field(..., examples=["BNK_01"])
+    channel: str = Field(..., examples=["ECOMMERCE"])
+    issued_at: str = Field(..., examples=["2026-10-31T23:00:00.000Z"])
+    forecast_start: str = Field(..., examples=["2026-10-31T23:00:00.000Z"])
+    horizon_hours: int = Field(default=168, ge=1, le=336)
+    eligible_events: list[EligibleEventInput] = Field(default_factory=list)
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
+def health() -> dict[str, Any]:
     return {
-        "status": "ok",
-        "service": "ml-stub",
+        "status": "ok" if _engine is not None else "degraded",
+        "service": "ml-satim-forecast",
+        "modelVersion": _engine.active_model_version if _engine else BASE_MODEL_VERSION,
+        "models": _engine.model_versions_metadata() if _engine else None,
+        "hybridLead1Enabled": _engine.hybrid_lead1_enabled if _engine else False,
+        "hybridLead1Status": _engine.hybrid_lead1_status if _engine else "not_loaded",
+        "goldenVerification": _engine.golden_report if _engine else None,
+        "modelLoaded": _engine is not None,
+        "loadSeconds": _engine.load_seconds if _engine else None,
+        "lastObservedHour": _engine.last_observed_hour.isoformat() if _engine else None,
+        "error": _load_error,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 
-@app.post("/predict", response_model=PredictResponse)
-def predict(payload: PredictRequest) -> PredictResponse:
-    now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
-    steps = 12 if payload.horizon == "1h" else (24 if payload.horizon == "24h" else 7)
-    delta = (
-        timedelta(minutes=5)
-        if payload.horizon == "1h"
-        else (timedelta(hours=1) if payload.horizon == "24h" else timedelta(days=1))
-    )
-
-    bank_scale = 0.35 if payload.bankId else 1.0
-    event_boost = 1.0 + min(0.4, 0.15 * len(payload.events))
-    base_volume = int(120_000 * bank_scale)
-    peak_threshold = int(base_volume * 1.45)
-
-    series: list[ForecastPoint] = []
-    peak_volume = 0
-    peak_timestamp = now.isoformat()
-    total_forecast = 0
-
-    for idx in range(steps):
-        ts = now + delta * idx
-        wave = 1.0 + (0.35 if idx in (steps // 2, steps // 2 + 1) else 0.08 * (idx % 3))
-        forecast = int(base_volume * wave * event_boost)
-        margin = int(forecast * 0.12)
-        is_peak = forecast >= peak_threshold
-        actual = int(forecast * 0.97) if idx < max(1, steps // 3) else None
-
-        if forecast > peak_volume:
-            peak_volume = forecast
-            peak_timestamp = ts.isoformat()
-
-        total_forecast += forecast
-        series.append(
-            ForecastPoint(
-                timestamp=ts.isoformat(),
-                actual=actual,
-                forecast=forecast,
-                lowerBound=max(0, forecast - margin),
-                upperBound=forecast + margin,
-                isPeak=is_peak,
-            )
+@app.post("/predict")
+def predict(req: PredictRequest) -> dict[str, Any]:
+    if _engine is None:
+        raise HTTPException(
+            status_code=503,
+            detail=f"ML engine not initialized: {_load_error or 'unknown error'}",
         )
+    try:
+        return _engine.predict(
+            bank_id=req.bank_id,
+            channel=req.channel,
+            issued_at=req.issued_at,
+            forecast_start=req.forecast_start,
+            horizon_hours=req.horizon_hours,
+            eligible_events=[ev.model_dump() for ev in req.eligible_events],
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Inference failed: {exc}") from exc
 
-    delta_pct = round((event_boost - 1.0) * 100.0, 1)
 
-    return PredictResponse(
-        horizon=payload.horizon,
-        series=series,
-        summary=ForecastSummary(
-            totalForecast=total_forecast,
-            deltaPct=delta_pct,
-            peakTimestamp=peak_timestamp,
-            peakVolume=peak_volume,
-        ),
+@app.get("/metrics")
+def metrics() -> dict[str, Any]:
+    """Held-out October 2026 evaluation metrics for both Nounou and Mohamed lead-1 models."""
+    cal_val = (
+        _engine.mohamed_lead1.calibration_80["october_holdout_validation"]
+        if _engine and _engine.mohamed_lead1
+        else None
     )
-
-
-@app.get("/metrics", response_model=MetricsResponse)
-def metrics() -> MetricsResponse:
-    return MetricsResponse(
-        modelName="Event-Aware Gradient Boosting (Stub)",
-        baselineName="Seasonal Naive 7d",
-        mape=6.4,
-        baselineMape=14.8,
-        peakDetectionRate=0.89,
-        falseAlarmRate=0.07,
-        lastEvaluatedAt=datetime.now(timezone.utc).isoformat(),
-    )
+    return {
+        "modelVersion": _engine.active_model_version if _engine else BASE_MODEL_VERSION,
+        "models": _engine.model_versions_metadata() if _engine else None,
+        "evaluationMonth": "2026-10",
+        "lead1HybridBacktest": {
+            "modelVersion": "satim-2026-11-01-v1-rebuilt",
+            "sourceCommit": "a826943",
+            "metricLabel": "Matched October WAPE (backtest)",
+            "matchedOctoberWape": 0.0850,
+            "note": "8.50% is matched October WAPE on the holdout backtest, not a live deployed hybrid score.",
+            "interval80HoldoutCoverage": cal_val["selected_coverage"] if cal_val else 0.8027,
+            "intervalLevel": 0.8,
+        },
+        "nounouBase": {
+            "modelVersion": BASE_MODEL_VERSION,
+            "sourceTag": "nounou-jury-v2",
+            "sourceCommit": "c437924",
+            "volume": {
+                "wape": {"1h": 0.0883, "24h": 0.0916, "168h": 0.0953},
+                "baselineWape": {"1h": 0.1235, "24h": 0.1235, "168h": 0.1235},
+                "interval80Coverage": {"1h": 0.778, "24h": 0.785, "168h": 0.789},
+            },
+            "peaks": {
+                "threshold": 0.3,
+                "f1": {"1h": 0.963, "24h": 0.962, "168h": 0.988},
+                "precision": {"1h": 0.946, "24h": 0.942, "168h": 0.984},
+                "recall": {"1h": 0.981, "24h": 0.983, "168h": 0.992},
+            },
+        },
+    }

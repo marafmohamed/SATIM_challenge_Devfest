@@ -28,6 +28,7 @@ import { AiRecommendedCheck } from "@/components/overview/ai-recommended-check";
 import { MiniEventsCalendar } from "@/components/overview/mini-events-calendar";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { isSatimRole } from "@/lib/demo-accounts";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { BANK_PAGE_ROUTES } from "@/lib/bank-routes";
@@ -35,6 +36,7 @@ import {
   useAlertsQuery,
   useEventsQuery,
   useForecastQuery,
+  useNetworkTrendQuery,
 } from "@/lib/api/hooks";
 import { isActiveAlert } from "@/lib/data";
 import { PAYMENT_TIME_ZONE } from "@/lib/payment-time";
@@ -69,7 +71,7 @@ export function OverviewView() {
   const chartFocus = useSeriesFocus();
   const chartZoom = useChartZoom();
 
-  const isOperator = account.role === "OPERATOR";
+  const isOperator = isSatimRole(account.role);
   const canCreate = account.role !== "BANK_USER";
   const forecastsHref = isOperator ? "/forecasts" : BANK_PAGE_ROUTES["/forecasts"];
   const alertsHref = isOperator ? "/alerts" : BANK_PAGE_ROUTES["/alerts"];
@@ -78,6 +80,7 @@ export function OverviewView() {
   const forecast1h = useForecastQuery(queryContext, "1h");
   const forecast = useForecastQuery(queryContext, "24h");
   const forecast7d = useForecastQuery(queryContext, "7d");
+  const networkTrend = useNetworkTrendQuery(queryContext, "24h");
 
   const horizonGlances = React.useMemo(
     () => [
@@ -232,7 +235,7 @@ export function OverviewView() {
           </dd>
           <dd
             className={cn(
-              "mt-0.5 text-xs font-medium tabular-nums",
+              "mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs font-medium tabular-nums",
               forecast.summary.deltaPct >= 20
                 ? "text-brand-primary"
                 : forecast.summary.deltaPct > 0
@@ -240,12 +243,25 @@ export function OverviewView() {
                   : "text-status-ok"
             )}
           >
-            {t("forecastVsUsual", {
-              change: format.number(forecast.summary.deltaPct / 100, {
-                style: "percent",
-                signDisplay: "exceptZero",
-              }),
-            })}
+            <span>
+              {t("forecastVsUsual", {
+                change: format.number(forecast.summary.deltaPct / 100, {
+                  style: "percent",
+                  signDisplay: "exceptZero",
+                }),
+              })}
+            </span>
+            {!isOperator && networkTrend && (
+              <span className="font-normal text-muted-foreground">
+                ·{" "}
+                {tBank("networkTrendInline", {
+                  change: format.number(networkTrend.deltaPct / 100, {
+                    style: "percent",
+                    signDisplay: "exceptZero",
+                  }),
+                })}
+              </span>
+            )}
           </dd>
         </div>
 

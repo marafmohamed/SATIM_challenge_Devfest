@@ -70,8 +70,11 @@ const CHANNEL_WEIGHTS: Record<ChannelId, number> = {
 
 const BANK_WEIGHTS: Record<BankFilter, number> = {
   all: 1.0,
-  bank_a: 0.56,
-  bank_b: 0.44,
+  bank_a: 0.21,
+  bank_b: 0.11,
+  bank_c: 0.51,
+  bank_d: 0.12,
+  bank_e: 0.05,
 };
 
 const CHANNEL_DAILY_THRESHOLDS: Record<ChannelId, number> = {

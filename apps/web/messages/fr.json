@@ -33,16 +33,19 @@
     "fullNetwork": "Réseau complet",
     "accessLevels": {
       "admin": "Admin",
+      "operator": "Opérateur",
       "user": "Lecture seule"
     },
     "demoAccounts": "Comptes de démonstration",
     "demoPassword": "Mot de passe de démonstration par défaut : {password}",
     "roles": {
+      "SATIM_ADMIN": "Administrateur SATIM",
       "OPERATOR": "Opérateur SATIM",
       "BANK_ADMIN": "Administrateur de banque",
       "BANK_USER": "Utilisateur habilité · Lecture seule"
     },
     "accounts": {
+      "satimAdmin": "Administrateur SATIM",
       "operator": "Opérateur SATIM",
       "bankAAdmin": "Banque A · Administrateur",
       "bankAUser": "Banque A · Utilisateur habilité",
@@ -63,7 +66,9 @@
     "events": "Événements",
     "alerts": "Alertes",
     "audit": "Journal d'audit",
+    "users": "Utilisateurs",
     "bankSpace": "Espace banque",
+    "tvWall": "Écran TV",
     "openMenu": "Ouvrir le menu de navigation",
     "signOut": "Se déconnecter",
     "signingOut": "Déconnexion…",
@@ -76,6 +81,7 @@
     "workspaceOption": "{workspace}, {role}",
     "satimWorkspace": "SATIM",
     "pickerRoles": {
+      "SATIM_ADMIN": "Administrateur",
       "OPERATOR": "Opérateur",
       "BANK_ADMIN": "Administrateur",
       "BANK_USER": "Lecture seule"
@@ -85,11 +91,13 @@
     "apiConnected": "API synchronisée",
     "localDemo": "Aperçu démo",
     "roles": {
+      "SATIM_ADMIN": "Admin SATIM",
       "OPERATOR": "Opérateur",
       "BANK_ADMIN": "Admin banque",
       "BANK_USER": "Utilisateur banque (Lecture seule)"
     },
     "accounts": {
+      "satimAdmin": "Admin SATIM",
       "operator": "Opérateur SATIM",
       "bankAAdmin": "Banque A — Admin",
       "bankAUser": "Banque A — Utilisateur",
@@ -150,6 +158,13 @@
       "channelsSelected": "{count} canaux"
     },
     "loadingForecast": "Chargement de la prévision",
+    "pagination": {
+      "showing": "Affichage {start}–{end} sur {total}",
+      "perPage": "Par page",
+      "pageOf": "Page {page} / {totalPages}",
+      "previous": "Page précédente",
+      "next": "Page suivante"
+    },
     "showMore": "Afficher plus",
     "showLess": "Afficher moins",
     "allChannels": "Tous les canaux",
@@ -206,6 +221,7 @@
       "pendingApproval": "En attente",
       "approved": "Approuvé",
       "rejected": "Rejeté",
+      "withdrawn": "Retiré",
       "org_private": "Privé",
       "expectedPeak": "Pic de volume attendu",
       "readOnly": "Accès lecture seule"
@@ -247,6 +263,9 @@
       "eventRejected": "Événement rejeté",
       "eventPublished": "Événement publié au calendrier",
       "eventSubmitted": "Événement soumis pour validation",
+      "eventUpdated": "Événement mis à jour",
+      "eventWithdrawn": "Événement retiré",
+      "actionFailed": "L'action a échoué. Veuillez réessayer.",
       "thresholdSaved": "Seuil enregistré",
       "demoReset": "Démo réinitialisée à J−7"
     },
@@ -301,8 +320,10 @@
     "yennayerDesc": "Jour férié national stimulant les achats TPE, Cartes et retraits GAB.",
     "history": {
       "created": "Créé",
+      "updated": "Modifié",
       "approved": "Approuvé",
       "rejected": "Rejeté",
+      "withdrawn": "Retiré",
       "forecast_updated": "Prévision mise à jour",
       "aadlCreated": "Soumis pour validation au calendrier réseau",
       "aadlApproved": "Confirmé avec la fenêtre opérationnelle AADL",
@@ -409,7 +430,14 @@
     "schedule": "Fenêtre",
     "source": "Origine",
     "historyTitle": "Historique d'audit",
-    "historyEmpty": "Aucune activité enregistrée."
+    "historyEmpty": "Aucune activité enregistrée.",
+    "editEvent": "Modifier",
+    "withdrawEvent": "Retirer",
+    "withdrawDialogTitle": "Retirer cet événement ?",
+    "withdrawDialogDesc": "« {title} » sera marqué comme retiré et exclu des prévisions actives tout en conservant son historique d'audit.",
+    "withdrawConfirm": "Retirer l'événement",
+    "withdrawReasonLabel": "Motif (facultatif)",
+    "withdrawReasonPlaceholder": "Ex. : Campagne reportée par l'équipe monétique."
   },
   "pages": {
     "overview": {
@@ -624,6 +652,21 @@
         "peaksSummary": "{count, plural, =0 {Aucun pic attendu} =1 {1 pic attendu} other {# pics attendus}}",
         "topSurgingTitle": "Top 5 des wilayas en hausse",
         "topSurgingHint": "Cliquez une wilaya pour zoomer et inspecter",
+        "compare": {
+          "button": "Comparer",
+          "comparing": "Comparé",
+          "title": "Comparaison des wilayas",
+          "addWilaya": "Ajouter une wilaya…",
+          "clear": "Effacer",
+          "remove": "Retirer {name}",
+          "selectPrompt": "Sélectionnez de 2 à 4 wilayas sur la carte ou via la liste ci-dessus pour comparer leurs tendances et leur répartition par canal.",
+          "peakBadge": "Pic",
+          "topChannel": "Canal dominant",
+          "drivingEvent": "Événement lié",
+          "noEvent": "Demande habituelle",
+          "trendChartTitle": "Comparaison des tendances de volume",
+          "channelChartTitle": "Répartition par canal (%)"
+        },
         "controls": {
           "modeLabel": "Mode de données",
           "modeForecast": "Prévision",
@@ -746,6 +789,8 @@
       },
       "form": {
         "title": "Déclarer un événement",
+        "editTitle": "Modifier l'événement",
+        "saveChanges": "Enregistrer",
         "subtitleOperator": "Les événements Opérateur sont publiés directement au calendrier réseau.",
         "eventTitle": "Titre de l'événement",
         "eventTitlePlaceholder": "Ex. : Tranche AADL phase 3",
@@ -912,38 +957,119 @@
       "title": "Journal d'audit",
       "allActions": "Toutes les actions",
       "allActors": "Tous les acteurs",
-      "searchLabel": "Rechercher dans le journal d’audit",
-      "searchPlaceholder": "Acteur, action, cible, banque, note…",
-      "clearSearch": "Effacer la recherche",
-      "resetFilters": "Réinitialiser les filtres",
-      "loading": "Chargement des entrées du journal…",
-      "loadError": "Impossible de charger les entrées du journal.",
-      "retry": "Réessayer",
-      "noEntries": "Le journal d’audit est vide.",
+      "allRoles": "Tous les rôles",
+      "allDates": "Toutes les dates",
+      "clearDates": "Effacer la période",
+      "exportCsv": "Exporter CSV",
+      "searchPlaceholder": "Rechercher acteur, cible ou note…",
+      "count": "{count, plural, one {1 entrée} other {# entrées}}",
       "empty": "Aucune entrée d'audit ne correspond à ces filtres.",
-      "resultRange": "{first, number}–{last, number} sur {total, plural, one {# entrée} other {# entrées}}",
-      "pagination": "Pages du journal d’audit",
-      "previousPage": "Page précédente",
-      "nextPage": "Page suivante",
-      "pageNumber": "Page {page, number}",
       "columns": {
         "when": "Date",
         "actor": "Acteur",
+        "role": "Rôle",
         "action": "Action",
         "target": "Cible",
         "scope": "Périmètre"
       },
+      "roles": {
+        "SATIM_ADMIN": "Admin SATIM",
+        "OPERATOR": "Opérateur SATIM",
+        "BANK_ADMIN": "Admin Banque",
+        "BANK_USER": "Utilisateur Banque",
+        "SYSTEM": "Système"
+      },
       "actions": {
         "event_created": "Événement créé",
+        "event_updated": "Événement modifié",
         "event_approved": "Événement approuvé",
         "event_rejected": "Événement rejeté",
+        "event_withdrawn": "Événement retiré",
         "alert_acknowledged": "Alerte acquittée",
-        "threshold_updated": "Seuil modifié"
+        "threshold_updated": "Seuil modifié",
+        "forecast_recalculated": "Prévision recalculée",
+        "user_created": "Utilisateur créé",
+        "user_updated": "Utilisateur modifié",
+        "user_status_changed": "Statut compte modifié",
+        "user_deleted": "Utilisateur supprimé"
       },
       "detail": {
         "before": "Avant",
         "after": "Après",
         "comment": "Note"
+      }
+    },
+    "users": {
+      "title": "Utilisateurs",
+      "searchPlaceholder": "Rechercher un nom ou e-mail…",
+      "allRoles": "Tous les rôles",
+      "allStatuses": "Tous les statuts",
+      "addUser": "Ajouter un utilisateur",
+      "exportCsv": "Exporter CSV",
+      "loading": "Chargement des utilisateurs…",
+      "empty": "Aucun utilisateur ne correspond à ces filtres.",
+      "youBadge": "Vous",
+      "neverLoggedIn": "Jamais",
+      "actionsMenu": "Actions pour {name}",
+      "columns": {
+        "name": "Utilisateur",
+        "email": "E-mail",
+        "role": "Rôle",
+        "scope": "Périmètre",
+        "status": "Statut",
+        "lastLogin": "Dernière connexion",
+        "actions": "Actions"
+      },
+      "roles": {
+        "SATIM_ADMIN": "Admin SATIM",
+        "OPERATOR": "Opérateur SATIM",
+        "BANK_ADMIN": "Admin Banque",
+        "BANK_USER": "Utilisateur Banque"
+      },
+      "statuses": {
+        "active": "Actif",
+        "disabled": "Désactivé"
+      },
+      "actions": {
+        "edit": "Modifier",
+        "resetPassword": "Réinitialiser le mot de passe",
+        "disable": "Désactiver le compte",
+        "enable": "Réactiver le compte",
+        "delete": "Supprimer"
+      },
+      "form": {
+        "createTitle": "Créer un utilisateur",
+        "editTitle": "Modifier l'utilisateur",
+        "name": "Nom complet",
+        "namePlaceholder": "Ex. : Amine Benali",
+        "email": "Adresse e-mail",
+        "role": "Rôle",
+        "bank": "Banque membre",
+        "password": "Mot de passe",
+        "passwordPlaceholder": "4 caractères minimum",
+        "cancel": "Annuler",
+        "createSubmit": "Créer le compte",
+        "saveChanges": "Enregistrer",
+        "saveFailed": "Impossible d'enregistrer l'utilisateur. Vérifiez les champs."
+      },
+      "resetDialog": {
+        "title": "Réinitialiser le mot de passe",
+        "desc": "Définissez un nouveau mot de passe pour {email}. Les sessions actives seront fermées.",
+        "newPassword": "Nouveau mot de passe",
+        "confirm": "Réinitialiser"
+      },
+      "deleteDialog": {
+        "title": "Supprimer ce compte ?",
+        "desc": "Supprimer {email} définitivement. Les sessions actives seront révoquées et l'action journalisée.",
+        "confirm": "Supprimer"
+      },
+      "toasts": {
+        "created": "Utilisateur créé",
+        "updated": "Utilisateur mis à jour",
+        "disabled": "Compte désactivé",
+        "enabled": "Compte réactivé",
+        "passwordReset": "Mot de passe réinitialisé",
+        "deleted": "Utilisateur supprimé"
       }
     },
     "bankSpace": {
@@ -967,7 +1093,68 @@
       "focusedPeak": "Créneau de l’alerte · {time} · {forecast} demandes prévues · seuil de {threshold}",
       "timeNotInRange": "L’heure de l’alerte est hors de cette période de prévision.",
       "alertReason": "La prévision intègre l’effet estimé de l’événement {event}.",
-      "eventUnavailable": "Cet événement est indisponible dans cet espace."
+      "eventUnavailable": "Cet événement est indisponible dans cet espace.",
+      "networkTrendInline": "Réseau {change}",
+      "trendScopeLabel": "Périmètre de tendance",
+      "myBankScope": "Ma banque",
+      "networkTrendScope": "Tendance réseau",
+      "networkTrendChartTitle": "Tendance consolidée du réseau",
+      "networkTrendMeta": "{banks} banques actives · indice anonymisé",
+      "networkTrendTooltip": "Tendance agrégée et indexée sur l'ensemble des banques du réseau (100 = habituel). Aucun volume individuel ni événement privé n'est révélé.",
+      "networkIndexLabel": "Indice réseau",
+      "networkIndexAxis": "Indice (100 = habituel)",
+      "networkBaseline100": "Base habituelle (100)",
+      "networkTrendSummary": "Réseau {change} vs habituel"
     }
+  },
+  "accountDialog": {
+    "trigger": "Mon compte",
+    "title": "Mon compte",
+    "email": "E-mail",
+    "role": "Rôle",
+    "scope": "Espace",
+    "changePasswordTitle": "Changer le mot de passe",
+    "currentPassword": "Mot de passe actuel",
+    "newPassword": "Nouveau mot de passe",
+    "cancel": "Annuler",
+    "save": "Mettre à jour",
+    "passwordUpdated": "Mot de passe mis à jour",
+    "passwordError": "Mot de passe actuel incorrect ou nouveau mot de passe invalide."
+  },
+  "notifications": {
+    "title": "Notifications",
+    "unreadCount": "{count, plural, one {1 notification non lue} other {# notifications non lues}}",
+    "markAllRead": "Tout marquer lu",
+    "empty": "Aucune notification pour le moment.",
+    "types": {
+      "event_submitted": "Nouvelle déclaration",
+      "event_updated": "Déclaration modifiée",
+      "event_withdrawn": "Déclaration retirée",
+      "event_approved": "Événement approuvé",
+      "event_rejected": "Événement rejeté"
+    }
+  },
+  "tv": {
+    "title": "SATIM Live Ops",
+    "live": "EN DIRECT",
+    "banksConnected": "{count} BANQUES",
+    "refreshRate": "AUTO 15s",
+    "exit": "Quitter",
+    "kpi": {
+      "nextPeak": "Pic attendu",
+      "clear": "RAS",
+      "withinThreshold": "Dans les seuils configurés",
+      "forecast24h": "Prévision · 24h",
+      "vsUsual": "vs habituel",
+      "activePeaks": "Pics actifs",
+      "pendingQueue": "File de validation",
+      "queueClear": "Aucune déclaration en attente"
+    },
+    "volumeTitle": "Volumes observés et prévus (48h)",
+    "channelMixTitle": "Charge par canal (24h)",
+    "peakTag": "PIC",
+    "activePeaksTitle": "Pics de volume attendus actifs",
+    "regionalLoadTitle": "Charge régionale",
+    "northFocus": "Nord Algérie"
   }
 }

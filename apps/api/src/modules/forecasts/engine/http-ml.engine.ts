@@ -49,7 +49,7 @@ export class HttpMlForecastEngine implements ForecastEnginePort {
     }
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), Number(process.env.ML_REQUEST_TIMEOUT_MS ?? 8000));
+    const timeout = setTimeout(() => controller.abort(), Number(process.env.ML_REQUEST_TIMEOUT_MS ?? 25000));
 
     try {
       const payload = {
@@ -61,8 +61,10 @@ export class HttpMlForecastEngine implements ForecastEnginePort {
         eligible_events: request.eligibleEvents.map((ev) => ({
           id: ev.id,
           version: ev.version,
+          title: ev.title,
           source: ev.sourceType,
           type: ev.mlEventType ?? ev.category,
+          confidence: ev.confidence,
           start: ev.startAt.toISOString(),
           end: ev.endAt.toISOString(),
           channels: ev.channels.map((ch) => APP_TO_DATASET_CHANNEL[ch as keyof typeof APP_TO_DATASET_CHANNEL] ?? ch),
@@ -111,13 +113,18 @@ export class HttpMlForecastEngine implements ForecastEnginePort {
         };
       });
 
+      const modelVersion = data.model_version ?? 'nounou-jury-v2';
+      this.logger.log(
+        `ML ${modelVersion} scored ${request.bankId}/${request.channel} (${points.length}h, ${request.eligibleEvents.length} events)`,
+      );
+
       return {
         bankId: request.bankId,
         channel: request.channel,
         issuedAt: request.issuedAt,
         forecastStart: request.forecastStart,
         horizonHours: request.horizonHours,
-        modelVersion: data.model_version ?? 'count-v2+peak-v2',
+        modelVersion,
         intervalLevel: points[0]?.intervalLevel ?? 0.8,
         points,
       };

@@ -4,6 +4,7 @@ import * as React from "react";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { apiFetch } from "@/lib/api/client";
 import { IS_API_MODE } from "@/lib/api/config";
+import { isSatimRole } from "@/lib/demo-accounts";
 import {
   DEMO_STEPS,
   dataSource,
@@ -48,6 +49,8 @@ interface DemoReplayContextValue {
   approveEvent: (eventId: string) => void;
   rejectEvent: (eventId: string, comment: string) => void;
   createEvent: (input: CreateEventInput) => EventItem;
+  updateEvent: (eventId: string, input: CreateEventInput) => Promise<void>;
+  withdrawEvent: (eventId: string, comment?: string) => Promise<void>;
   /** Adds (or refreshes) an event persisted by the API, e.g. declared by the AI agent. */
   ingestServerEvent: (event: ServerEventDto) => EventItem;
   acknowledgeAlert: (alertId: string) => void;
@@ -309,7 +312,7 @@ export function DemoReplayProvider({
 
   const approveEvent = React.useCallback(
     (eventId: string) => {
-      if (account.role !== "OPERATOR") return;
+      if (!isSatimRole(account.role)) return;
       if (IS_API_MODE && token) {
         void apiFetch(`/events/${eventId}/status`, {
           method: "PATCH",
@@ -364,7 +367,7 @@ export function DemoReplayProvider({
 
   const rejectEvent = React.useCallback(
     (eventId: string, comment: string) => {
-      if (account.role !== "OPERATOR" || !comment.trim()) return;
+      if (!isSatimRole(account.role) || !comment.trim()) return;
       if (IS_API_MODE && token) {
         void apiFetch(`/events/${eventId}/status`, {
           method: "PATCH",
@@ -419,7 +422,7 @@ export function DemoReplayProvider({
   const createEvent = React.useCallback(
     (input: CreateEventInput): EventItem => {
       if (account.role === "BANK_USER") throw new Error("Event declaration requires a write role");
-      const isOperator = account.role === "OPERATOR";
+      const isOperator = isSatimRole(account.role);
       const nowIso = new Date().toISOString();
       const status = isOperator
         ? "approved"
@@ -454,6 +457,123 @@ export function DemoReplayProvider({
       ]);
 
       return created;
+    },
+    [account.bankId, account.email, account.role, token, bumpApiRevision]
+  );
+
+  const updateEvent = React.useCallback(
+    async (eventId: string, input: CreateEventInput): Promise<void> => {
+      if (account.role === "BANK_USER") {
+        throw new Error("Editing events requires a write role");
+      }
+      if (IS_API_MODE && token) {
+        await apiFetch(`/events/${eventId}`, {
+          method: "PATCH",
+          token,
+          body: { ...input, title: input.title.trim() },
+        });
+        bumpApiRevision();
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      const lift = LIFT_BY_IMPACT[input.expectedImpact];
+      setCreatedEvents((prev) =>
+        prev.map((evt) =>
+          evt.id === eventId
+            ? {
+                ...evt,
+                customTitle: input.title.trim(),
+                customDescription: input.description.trim(),
+                category: input.category,
+                startAt: input.startAt,
+                endAt: input.endAt,
+                channels: input.channels,
+                expectedImpact: input.expectedImpact,
+                confidence: input.confidence,
+                estimatedLiftPct: lift.est,
+                liftRangeLowPct: lift.low,
+                liftRangeHighPct: lift.high,
+                history: [
+                  ...evt.history,
+                  {
+                    id: `h-u-${Date.now()}`,
+                    action: "updated",
+                    actorEmail: account.email,
+                    timestamp: nowIso,
+                  },
+                ],
+              }
+            : evt
+        )
+      );
+      setCustomAuditLogs((prev) => [
+        {
+          id: `aud-upd-${Date.now()}`,
+          timestamp: nowIso,
+          actorEmail: account.email,
+          actorRole: account.role,
+          action: "event_updated",
+          targetEventId: eventId,
+          targetLabel: input.title.trim(),
+          bankId: account.bankId,
+        },
+        ...prev,
+      ]);
+    },
+    [account.bankId, account.email, account.role, token, bumpApiRevision]
+  );
+
+  const withdrawEvent = React.useCallback(
+    async (eventId: string, comment?: string): Promise<void> => {
+      if (account.role === "BANK_USER") {
+        throw new Error("Withdrawing events requires a write role");
+      }
+      const trimmed = comment?.trim() || undefined;
+      if (IS_API_MODE && token) {
+        await apiFetch(`/events/${eventId}/withdraw`, {
+          method: "POST",
+          token,
+          body: trimmed ? { comment: trimmed } : {},
+        });
+        bumpApiRevision();
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      setCreatedEvents((prev) =>
+        prev.map((evt) =>
+          evt.id === eventId
+            ? {
+                ...evt,
+                status: "withdrawn",
+                history: [
+                  ...evt.history,
+                  {
+                    id: `h-w-${Date.now()}`,
+                    action: "withdrawn",
+                    actorEmail: account.email,
+                    timestamp: nowIso,
+                    customComment: trimmed,
+                  },
+                ],
+              }
+            : evt
+        )
+      );
+      setCustomAuditLogs((prev) => [
+        {
+          id: `aud-wdr-${Date.now()}`,
+          timestamp: nowIso,
+          actorEmail: account.email,
+          actorRole: account.role,
+          action: "event_withdrawn",
+          targetEventId: eventId,
+          targetLabel: eventId,
+          bankId: account.bankId,
+          afterValue: "withdrawn",
+          comment: trimmed,
+        },
+        ...prev,
+      ]);
     },
     [account.bankId, account.email, account.role, token, bumpApiRevision]
   );
@@ -503,7 +623,7 @@ export function DemoReplayProvider({
 
   const acknowledgeAlert = React.useCallback(
     (alertId: string) => {
-      if (account.role !== "OPERATOR") return;
+      if (!isSatimRole(account.role)) return;
       if (IS_API_MODE && token) {
         void apiFetch(`/alerts/${alertId}/ack`, {
           method: "PATCH",
@@ -544,7 +664,7 @@ export function DemoReplayProvider({
 
   const updateThreshold = React.useCallback(
     (channel: ChannelId, absoluteVolume: number, surgePct: number) => {
-      if (account.role !== "OPERATOR") return;
+      if (!isSatimRole(account.role)) return;
       if (IS_API_MODE && token) {
         void apiFetch(`/alerts/thresholds/${channel}`, {
           method: "PUT",
@@ -591,7 +711,7 @@ export function DemoReplayProvider({
   );
 
   const resetDemo = React.useCallback(() => {
-    if (account.role !== "OPERATOR") return;
+    if (!isSatimRole(account.role)) return;
     if (IS_API_MODE && token) {
       setActiveReplayStep(null);
       void apiFetch("/demo/reset", {
@@ -661,6 +781,8 @@ export function DemoReplayProvider({
       approveEvent,
       rejectEvent,
       createEvent,
+      updateEvent,
+      withdrawEvent,
       ingestServerEvent,
       acknowledgeAlert,
       updateThreshold,
@@ -681,6 +803,8 @@ export function DemoReplayProvider({
       approveEvent,
       rejectEvent,
       createEvent,
+      updateEvent,
+      withdrawEvent,
       ingestServerEvent,
       acknowledgeAlert,
       updateThreshold,

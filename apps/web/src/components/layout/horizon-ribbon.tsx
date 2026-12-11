@@ -11,6 +11,7 @@ import {
 import { DEMO_STEPS } from "@/lib/data";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { isSatimRole } from "@/lib/demo-accounts";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import {
   Tooltip,
@@ -127,7 +128,7 @@ export function HorizonRibbon() {
         <ChevronRightIcon className="size-4" />
       </button>
 
-      {account.role === "OPERATOR" && <Tooltip>
+      {isSatimRole(account.role) && <Tooltip>
         <TooltipTrigger asChild>
           <button
             ref={resetButton}
@@ -142,7 +143,7 @@ export function HorizonRibbon() {
         <TooltipContent side="bottom">{t("reset")}</TooltipContent>
       </Tooltip>}
       <ConfirmAction
-        open={confirmReset && account.role === "OPERATOR"}
+        open={confirmReset && isSatimRole(account.role)}
         onOpenChange={setConfirmReset}
         returnFocus={resetButton}
         title={confirmation("resetTitle")}

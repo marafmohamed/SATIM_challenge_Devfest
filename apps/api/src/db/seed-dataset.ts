@@ -279,10 +279,21 @@ export async function seedImmutableDataset(
   }
 
   for (const account of demoUsers) {
-    await db
-      .insert(schema.users)
-      .values(account)
-      .onConflictDoNothing({ target: schema.users.email });
+    const isDemoAdmin = account.email === 'admin@satim.demo';
+    if (isDemoAdmin) {
+      await db
+        .insert(schema.users)
+        .values(account)
+        .onConflictDoUpdate({
+          target: schema.users.email,
+          set: { role: account.role, name: account.name, status: 'active' },
+        });
+    } else {
+      await db
+        .insert(schema.users)
+        .values(account)
+        .onConflictDoNothing({ target: schema.users.email });
+    }
   }
 
   // 4. Stream-import transactions_hourly_train.csv -> hourly_volumes (once)
@@ -414,7 +425,7 @@ export async function seedMutableLiveState(
       .from(schema.events)
       .where(and(
         eq(schema.events.isReplay, false),
-        eq(schema.events.externalId, packDir ? 'CAL_0001' : 'DEMO_AADL_PENDING'),
+        eq(schema.events.externalId, 'DEMO_AADL_PENDING'),
       ))
       .limit(1);
     if (existing) {
@@ -507,9 +518,10 @@ export async function seedMutableLiveState(
     }
 
     const toInsertEvents: Array<typeof schema.events.$inferInsert> = [];
+    const CURATED_EVENT_CUTOFF = new Date('2026-01-01T00:00:00+01:00');
 
     if (packDir) {
-      // 2a. calendar_events.csv (110 rows)
+      // 2a. Curated calendar_events.csv (keep 2026+ high/medium operational events to avoid demo clutter)
       const calRows = parseCsv(readFileSync(resolve(packDir, 'calendar_events.csv'), 'utf8'));
       for (const row of calRows) {
         const startAt = new Date(row.start_datetime);
@@ -517,6 +529,9 @@ export async function seedMutableLiveState(
         if (!(endAt > startAt)) continue;
         const mlEventType = row.category.trim();
         const expectedImpact = mapDatasetImpact(row.expected_impact);
+        // Trim noisy 2025 low/medium rows; keep 2026 operational year & major national milestones
+        if (endAt < CURATED_EVENT_CUTOFF && expectedImpact !== 'high') continue;
+        if (expectedImpact === 'low' && startAt < new Date('2026-10-01T00:00:00+01:00')) continue;
         const confidence = mapCalendarConfidence(row.validation_status);
         const actor = resolveActor(row.responsible_user);
         const createdAt = new Date(Math.min(startAt.getTime() - 14 * 24 * HOUR_MS, referenceTime.getTime()));
@@ -545,7 +560,7 @@ export async function seedMutableLiveState(
         });
       }
 
-      // 2b. declared_events.csv (50 rows)
+      // 2b. Curated declared_events.csv (keep 2026 bank declarations + pending items)
       const decRows = parseCsv(readFileSync(resolve(packDir, 'declared_events.csv'), 'utf8'));
       for (const row of decRows) {
         const startAt = new Date(row.start_datetime);
@@ -559,6 +574,7 @@ export async function seedMutableLiveState(
           row.visibility,
           row.validation_status,
         );
+        if (endAt < CURATED_EVENT_CUTOFF && status !== 'pending_approval') continue;
         const actor = resolveActor(row.created_by);
         const rawCreated = row.declared_at ? new Date(row.declared_at) : new Date(startAt.getTime() - 7 * 24 * HOUR_MS);
         const createdAt = new Date(Math.min(rawCreated.getTime(), referenceTime.getTime()));
@@ -590,31 +606,79 @@ export async function seedMutableLiveState(
       }
     }
 
-    // 2c. Actionable live Bank A pending declaration inside the immediate Nov 1-7 +7d horizon
+    // 2c. Actionable live demo spotlight events inside the immediate Nov 1-7 +7d horizon
     const demoPendingDeclaredAt = new Date('2026-10-31T14:30:00+01:00');
-    toInsertEvents.push({
-      isReplay: false,
-      externalId: 'DEMO_AADL_PENDING',
-      sourceType: 'declared',
-      mlEventType: 'tranche AADL',
-      scopeRegion: 'Centre (Alger)',
-      estimatedLiftPct: 34,
-      title: 'AADL 3 Installment Pre-Registration Window — Bank A',
-      category: 'housing_deadline',
-      startAt: new Date('2026-11-04T09:00:00+01:00'),
-      endAt: new Date('2026-11-04T21:00:00+01:00'),
-      channels: ['internet', 'mobile'],
-      expectedImpact: 'high',
-      confidence: 'estimated',
-      visibility: 'global',
-      status: 'pending_approval',
-      bankId: 'bank_a',
-      description:
-        'Scheduled CIB/Edahabia online installment window declared by Bank A ahead of the main November wave. Pending central operator approval.',
-      createdBy: 'ops@bank-a.demo',
-      createdAt: demoPendingDeclaredAt,
-      updatedAt: demoPendingDeclaredAt,
-    });
+    toInsertEvents.push(
+      {
+        isReplay: false,
+        externalId: 'DEMO_AADL_PENDING',
+        sourceType: 'declared',
+        mlEventType: 'tranche AADL',
+        scopeRegion: 'Centre (Alger)',
+        estimatedLiftPct: 34,
+        title: 'AADL 3 Installment Pre-Registration Window — Bank A',
+        category: 'housing_deadline',
+        startAt: new Date('2026-11-04T09:00:00+01:00'),
+        endAt: new Date('2026-11-04T21:00:00+01:00'),
+        channels: ['internet', 'mobile'],
+        expectedImpact: 'high',
+        confidence: 'estimated',
+        visibility: 'global',
+        status: 'pending_approval',
+        bankId: 'bank_a',
+        description:
+          'Scheduled CIB/Edahabia online installment window declared by Bank A ahead of the main November wave. Pending central operator approval.',
+        createdBy: 'ops@bank-a.demo',
+        createdAt: demoPendingDeclaredAt,
+        updatedAt: demoPendingDeclaredAt,
+      },
+      {
+        isReplay: false,
+        externalId: 'DEMO_BANK_A_PRIVATE',
+        sourceType: 'declared',
+        mlEventType: 'campagne banque',
+        scopeRegion: 'Centre (Alger)',
+        estimatedLiftPct: 18,
+        title: 'Internal Mobile Wallet Cashback Campaign — Bank A',
+        category: 'other',
+        startAt: new Date('2026-11-06T10:00:00+01:00'),
+        endAt: new Date('2026-11-06T22:00:00+01:00'),
+        channels: ['mobile'],
+        expectedImpact: 'medium',
+        confidence: 'confirmed',
+        visibility: 'org_private',
+        status: 'org_private',
+        bankId: 'bank_a',
+        description:
+          'Private Bank A promotional campaign tracked exclusively inside Bank A tenant forecasts.',
+        createdBy: 'ops@bank-a.demo',
+        createdAt: new Date('2026-10-30T11:00:00+01:00'),
+        updatedAt: new Date('2026-10-30T11:00:00+01:00'),
+      },
+      {
+        isReplay: false,
+        externalId: 'DEMO_BANK_B_REJECTED',
+        sourceType: 'declared',
+        mlEventType: 'campagne banque',
+        scopeRegion: 'Ouest (Oran)',
+        estimatedLiftPct: 16,
+        title: 'Merchant POS Flash Promotion — Bank B',
+        category: 'other',
+        startAt: new Date('2026-11-03T10:00:00+01:00'),
+        endAt: new Date('2026-11-03T20:00:00+01:00'),
+        channels: ['pos', 'cards'],
+        expectedImpact: 'medium',
+        confidence: 'proposed',
+        visibility: 'global',
+        status: 'rejected',
+        bankId: 'bank_b',
+        description:
+          'Proposed regional POS promotion submitted without finalized merchant volume schedule.',
+        createdBy: 'ops@bank-b.demo',
+        createdAt: new Date('2026-10-29T10:00:00+01:00'),
+        updatedAt: new Date('2026-10-30T16:15:00+01:00'),
+      },
+    );
 
     const returned = await tx.insert(schema.events).values(toInsertEvents)
       .onConflictDoNothing()
@@ -683,8 +747,12 @@ export async function seedMutableLiveState(
       }
     }
 
-    await tx.insert(schema.eventVersions).values(versionRows);
-    await tx.insert(schema.eventHistory).values(historyRows);
+    if (versionRows.length > 0) {
+      await tx.insert(schema.eventVersions).values(versionRows);
+    }
+    if (historyRows.length > 0) {
+      await tx.insert(schema.eventHistory).values(historyRows);
+    }
 
     // 4. Import event_audit_log.csv -> audit_entries
     const auditRows: Array<typeof schema.auditEntries.$inferInsert> = [];
@@ -944,8 +1012,8 @@ export async function seedMutableLiveState(
           );
           const peakScore = Math.round(rawScore * 1000) / 1000;
           const crossesAbs = forecastVolume >= cutoff;
-          const crossesSurge = usualVolume >= 80 && surgePct >= 28;
-          const isPeak = (peakScore >= 0.3 && (crossesAbs || crossesSurge)) || ratioToCutoff >= 1.05;
+          const crossesSurge = usualVolume >= Math.max(250, Math.round(cutoff * 0.45)) && surgePct >= 32;
+          const isPeak = (crossesAbs && (ratioToCutoff >= 1.1 || crossesSurge)) || ratioToCutoff >= 1.18;
 
           const peakDrivers: schema.PeakDriver[] = activeHere.length > 0
             ? [
@@ -1095,21 +1163,107 @@ export async function seedMutableLiveState(
       }
     }
 
-    // Keep top 8 highest-signal active alerts so the dashboard is crisp and actionable
-    const topAlerts = candidateAlerts
-      .sort((a, b) => {
-        const sevRank = { high: 0, medium: 1, low: 2 };
-        return sevRank[a.severity] - sevRank[b.severity] || b.forecastVolume - a.forecastVolume;
-      })
-      .slice(0, 8);
+    // Curate 4 crisp, channel-distinct active alerts with realistic High/Medium/Low spread
+    const sortedCandidates = [...candidateAlerts].sort((a, b) => b.forecastVolume - a.forecastVolume);
+    const curatedAlerts: Array<typeof schema.alerts.$inferInsert> = [];
+    const usedChannels = new Set<string>();
+    const preferredOrder: Array<{ bankId?: string; channel: string; severity: schema.AlertSeverity }> = [
+      { bankId: 'bank_c', channel: 'atm', severity: 'high' },
+      { bankId: 'bank_a', channel: 'internet', severity: 'medium' },
+      { bankId: 'bank_b', channel: 'mobile', severity: 'medium' },
+      { bankId: 'bank_a', channel: 'pos', severity: 'low' },
+    ];
 
-    if (topAlerts.length > 0) {
-      await tx.insert(schema.alerts).values(topAlerts).onConflictDoNothing();
-      alertsCount = topAlerts.length;
+    for (const pref of preferredOrder) {
+      const match =
+        sortedCandidates.find((a) => a.bankId === pref.bankId && a.channel === pref.channel)
+        ?? sortedCandidates.find((a) => a.channel === pref.channel && !usedChannels.has(a.channel));
+      if (match) {
+        usedChannels.add(match.channel);
+        curatedAlerts.push({ ...match, severity: pref.severity });
+      }
+    }
+    if (curatedAlerts.length < 3) {
+      for (const cand of sortedCandidates) {
+        if (curatedAlerts.length >= 4) break;
+        if (usedChannels.has(cand.channel)) continue;
+        usedChannels.add(cand.channel);
+        curatedAlerts.push(cand);
+      }
+    }
+
+    // Also seed 2 pre-acknowledged alerts so the Acknowledged tab showcases live governance history
+    const activeKeys = new Set(curatedAlerts.map((a) => `${a.bankId}:${a.channel}`));
+    const ackCandidates = sortedCandidates
+      .filter((a) => !activeKeys.has(`${a.bankId}:${a.channel}`))
+      .slice(0, 2)
+      .map((cand, idx) => ({
+        ...cand,
+        severity: (idx === 0 ? 'medium' : 'low') as schema.AlertSeverity,
+        status: 'acknowledged' as const,
+        acknowledgedBy: 'operator@satim.demo',
+        acknowledgedAt: new Date(referenceTime.getTime() - (idx + 1) * 3 * HOUR_MS),
+      }));
+
+    const allCuratedAlerts = [...curatedAlerts, ...ackCandidates];
+    if (allCuratedAlerts.length > 0) {
+      await tx.insert(schema.alerts).values(allCuratedAlerts).onConflictDoNothing();
+      alertsCount = curatedAlerts.length;
+    }
+
+    // Seed initial two-way notifications (pending submissions for Operator + prior approval for Bank A)
+    const pendingForNotif = insertedEvents.filter((e) => e.status === 'pending_approval');
+    const initialNotifs: Array<typeof schema.notifications.$inferInsert> = pendingForNotif.map((ev) => ({
+      recipientRole: 'OPERATOR',
+      recipientBankId: null,
+      type: 'event_submitted',
+      title: ev.title,
+      body: `${ev.bankId ?? 'Member bank'} submitted a declaration for approval.`,
+      eventId: ev.id,
+      actorEmail: ev.createdBy,
+      href: '/events?status=pending',
+      readAt: null,
+      createdAt: ev.createdAt,
+    }));
+
+    const bankAApproved = insertedEvents.find((e) => e.bankId === 'bank_a' && e.status === 'approved');
+    if (bankAApproved) {
+      initialNotifs.push({
+        recipientRole: 'BANK',
+        recipientBankId: 'bank_a',
+        type: 'event_approved',
+        title: bankAApproved.title,
+        body: 'Approved by SATIM operations and included in the network forecast.',
+        eventId: bankAApproved.id,
+        actorEmail: 'operator@satim.demo',
+        href: '/bank-space/events',
+        readAt: null,
+        createdAt: bankAApproved.updatedAt,
+      });
+    }
+
+    const bankBRejected = insertedEvents.find((e) => e.bankId === 'bank_b' && e.status === 'rejected');
+    if (bankBRejected) {
+      initialNotifs.push({
+        recipientRole: 'BANK',
+        recipientBankId: 'bank_b',
+        type: 'event_rejected',
+        title: bankBRejected.title,
+        body: 'Please confirm acquiring merchant hours before resubmitting for network calendar review.',
+        eventId: bankBRejected.id,
+        actorEmail: 'operator@satim.demo',
+        href: '/bank-space/events',
+        readAt: null,
+        createdAt: bankBRejected.updatedAt,
+      });
+    }
+
+    if (initialNotifs.length > 0) {
+      await tx.insert(schema.notifications).values(initialNotifs);
     }
 
     console.log(
-      `Seeded live state: ${insertedEvents.length} events, ${peakLabelsCount} peak labels, ${auditCount} audit entries, ${forecastRunsCount} forecast runs, ${alertsCount} active alerts.`,
+      `Seeded live state: ${insertedEvents.length} events, ${peakLabelsCount} peak labels, ${auditCount} audit entries, ${forecastRunsCount} forecast runs, ${alertsCount} active alerts, ${initialNotifs.length} notifications.`,
     );
   });
 
@@ -1158,6 +1312,7 @@ export async function resetMutableLiveState(db: NodePgDatabase<typeof schema>) {
       await tx.delete(schema.alerts).where(isNull(schema.alerts.forecastRunId));
     }
 
+    await tx.delete(schema.notifications);
     await tx.delete(schema.forecastEvaluations);
     await tx.delete(schema.historicalPeakLabels);
     await tx.delete(schema.eventDeclarationRequests);
