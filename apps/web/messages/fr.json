@@ -155,6 +155,9 @@
       "all": "Toutes les banques",
       "bank_a": "Banque A",
       "bank_b": "Banque B",
+      "bank_c": "Réseau Postal C",
+      "bank_d": "Banque D",
+      "bank_e": "Banque E",
       "global": "Réseau national"
     },
     "channels": {
@@ -312,7 +315,13 @@
     "aadlInternetReason": "Le volume prévu sur 24 h ({volume}) dépasse le seuil de {threshold}. La prévision tient compte de la campagne AADL approuvée de la Banque A.",
     "aadlInternetAction": "Vérifier la capacité 3DS/OTP avec la banque acquéreuse et geler les déploiements passerelle.",
     "paydayMobileReason": "Le volume prévu sur 24 h ({volume}) dépasse le seuil de {threshold}. La prévision tient compte de la période de versement des salaires.",
-    "paydayMobileAction": "Contrôler la profondeur des files passerelle Mobile avant l'ouverture matinale."
+    "paydayMobileAction": "Contrôler la profondeur des files passerelle Mobile avant l'ouverture matinale.",
+    "genericReason": "Le volume prévu ({volume}) dépasse le seuil configuré de {threshold} sur ce créneau de pic attendu.",
+    "internetAction": "Geler les déploiements passerelle et vérifier la capacité 3DS/OTP avec la banque acquéreuse.",
+    "mobileAction": "Contrôler la capacité du switch mobile et la latence OTP/push avant l'heure de pic.",
+    "atmAction": "Confirmer l'alimentation des GAB et la disponibilité du routage monétique.",
+    "posAction": "Surveiller la latence d'autorisation TPE et les télécollectes commerçants.",
+    "cardsAction": "Vérifier la marge de capacité du switch cartes et des terminaux guichet."
   },
   "aiAssistant": {
     "buttonLabel": "Demander à l’IA",

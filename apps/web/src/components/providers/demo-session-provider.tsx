@@ -58,9 +58,14 @@ export function DemoSessionProvider({
     const account = DEMO_ACCOUNTS.find((item) => item.email === email.trim().toLowerCase());
     if (!account || !password || (!USE_API && password !== DEMO_PASSWORD)) return null;
 
-    const token = USE_API
-      ? await requestDemoToken(account.email, AbortSignal.timeout(10000), password)
-      : null;
+    let token: string | null = null;
+    if (USE_API) {
+      try {
+        token = await requestDemoToken(account.email, AbortSignal.timeout(10000), password);
+      } catch {
+        return null;
+      }
+    }
 
     try {
       window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ email: account.email, token }));

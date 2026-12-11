@@ -155,6 +155,9 @@
       "all": "All banks",
       "bank_a": "Bank A",
       "bank_b": "Bank B",
+      "bank_c": "Postal Network C",
+      "bank_d": "Bank D",
+      "bank_e": "Bank E",
       "global": "Network-wide"
     },
     "channels": {
@@ -312,7 +315,13 @@
     "aadlInternetReason": "Projected 24h volume of {volume} exceeds the {threshold} threshold. The forecast accounts for Bank A’s approved AADL campaign.",
     "aadlInternetAction": "Verify 3DS/OTP capacity with acquiring bank and freeze gateway deployments during the window.",
     "paydayMobileReason": "Projected 24h volume of {volume} exceeds the {threshold} threshold. The forecast accounts for the monthly salary payout window.",
-    "paydayMobileAction": "Check mobile gateway queue depth ahead of morning payout opening."
+    "paydayMobileAction": "Check mobile gateway queue depth ahead of morning payout opening.",
+    "genericReason": "Projected volume of {volume} exceeds the {threshold} threshold during this expected peak window.",
+    "internetAction": "Freeze gateway deployments and verify 3DS/OTP capacity with the acquiring bank.",
+    "mobileAction": "Check mobile switch throughput and OTP/push queue depth ahead of the peak window.",
+    "atmAction": "Confirm ATM cash replenishment schedules and interbank switch routing readiness.",
+    "posAction": "Monitor POS acquiring authorization latency and merchant terminal batching.",
+    "cardsAction": "Verify card switch headroom and branch TPE-PinPad authorization capacity."
   },
   "aiAssistant": {
     "buttonLabel": "Ask AI",

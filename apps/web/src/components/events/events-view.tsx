@@ -24,7 +24,12 @@ import {
   type LegacyColumnDef,
 } from "@tanstack/react-table/legacy";
 import {
-  dataSource,
+  useAlertsQuery,
+  useEventsQuery,
+  useTimelineQuery,
+} from "@/lib/api/hooks";
+import { IS_API_MODE } from "@/lib/api/config";
+import {
   getDemoStepMeta,
   isActiveAlert,
   resolveEventDescription,
@@ -185,22 +190,19 @@ export function EventsView({
     [queryContext, isOperator, selectedBanks, selectedChannels]
   );
 
-  const allEvents = React.useMemo(
-    () => dataSource.getEvents(scopedCtx),
-    [scopedCtx]
-  );
-  const nowIso = getDemoStepMeta(queryContext.demoStep).nowIso;
+  const allEvents = useEventsQuery(scopedCtx);
+  const nowIso = IS_API_MODE
+    ? "2026-11-01T00:00:00+01:00"
+    : getDemoStepMeta(queryContext.demoStep).nowIso;
 
-  const timeline = React.useMemo(
-    () => (isOperator ? dataSource.getTimelineSeries(scopedCtx) : undefined),
-    [isOperator, scopedCtx]
-  );
+  const rawTimeline = useTimelineQuery(scopedCtx);
+  const timeline = isOperator ? rawTimeline : undefined;
 
+  const scopedAlerts = useAlertsQuery(scopedCtx);
   const activeAlertEventIds = React.useMemo(() => {
     if (isOperator) return undefined;
-    const alerts = dataSource.getAlerts(scopedCtx);
     return new Set(
-      alerts
+      scopedAlerts
         .filter(
           (alert) =>
             isActiveAlert(alert, nowIso) &&
@@ -209,7 +211,7 @@ export function EventsView({
         )
         .map((alert) => alert.eventId)
     );
-  }, [isOperator, nowIso, scopedCtx, selectedChannels]);
+  }, [isOperator, nowIso, scopedAlerts, selectedChannels]);
 
   const filteredEvents = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -226,7 +228,7 @@ export function EventsView({
         isOperator &&
         selectedBanks.length > 0 &&
         evt.bankId !== null &&
-        !selectedBanks.includes(evt.bankId)
+        !(selectedBanks as string[]).includes(evt.bankId)
       ) {
         return false;
       }

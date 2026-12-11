@@ -6,8 +6,8 @@ import {
   MagnifyingGlassIcon,
 } from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
+import { useAuditLogsQuery } from "@/lib/api/hooks";
 import {
-  dataSource,
   type AuditActionType,
   type AuditLogEntry,
   type BankFilter,
@@ -55,14 +55,14 @@ export function AuditView() {
   const [searchQuery, setSearchQuery] = React.useState("");
   const [expandedId, setExpandedId] = React.useState<string | null>(null);
 
-  const logs = React.useMemo(
-    () =>
-      dataSource.getAuditLogs({
-        ...queryContext,
-        bankId: bankFilter,
-      }),
+  const auditCtx = React.useMemo(
+    () => ({
+      ...queryContext,
+      bankId: bankFilter,
+    }),
     [queryContext, bankFilter]
   );
+  const logs = useAuditLogsQuery(auditCtx);
 
   const resolveTarget = React.useCallback(
     (entry: AuditLogEntry): string => {

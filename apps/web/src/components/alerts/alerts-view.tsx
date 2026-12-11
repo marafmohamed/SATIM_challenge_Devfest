@@ -13,7 +13,12 @@ import { Link } from "@/i18n/navigation";
 import { BANK_PAGE_ROUTES } from "@/lib/bank-routes";
 import { PAYMENT_TIME_ZONE } from "@/lib/payment-time";
 import {
-  dataSource,
+  useAlertsQuery,
+  useEventsQuery,
+  useThresholdPreviewQuery,
+  useThresholdsQuery,
+} from "@/lib/api/hooks";
+import {
   getDemoStepMeta,
   isActiveAlert,
   resolveEventTitle,
@@ -146,22 +151,18 @@ export function AlertsView() {
     [queryContext, isOperator, selectedBanks, selectedChannels]
   );
 
+  const rawAlerts = useAlertsQuery(scopedCtx);
   const allAlerts = React.useMemo(
     () =>
-      dataSource
-        .getAlerts(scopedCtx)
-        .sort(
-          (a, b) =>
-            PRIORITY[a.severity] - PRIORITY[b.severity] ||
-            a.peakAt.localeCompare(b.peakAt)
-        ),
-    [scopedCtx]
+      [...rawAlerts].sort(
+        (a, b) =>
+          PRIORITY[a.severity] - PRIORITY[b.severity] ||
+          a.peakAt.localeCompare(b.peakAt)
+      ),
+    [rawAlerts]
   );
 
-  const allEvents = React.useMemo(
-    () => dataSource.getEvents(scopedCtx),
-    [scopedCtx]
-  );
+  const allEvents = useEventsQuery(scopedCtx);
   const selectedEvent =
     allEvents.find((e) => e.id === selectedEventId) ?? null;
   const selectedAlert =
@@ -202,7 +203,7 @@ export function AlertsView() {
           isOperator &&
           selectedBanks.length > 0 &&
           a.bankId !== null &&
-          !selectedBanks.includes(a.bankId)
+          !(selectedBanks as string[]).includes(a.bankId)
         ) {
           return false;
         }
@@ -277,23 +278,21 @@ export function AlertsView() {
     }
   }, [linkedAlertId, showLinkedAlert]);
 
-  const thresholds = React.useMemo(
-    () => dataSource.getThresholds(queryContext),
-    [queryContext]
-  );
+  const thresholds = useThresholdsQuery(queryContext);
 
-  const previewAlertCount = React.useMemo(() => {
-    if (!editingChannel) return 0;
-    const vol = Number(draftVolume);
-    const surge = Number(draftSurge);
-    if (!Number.isFinite(vol) || !Number.isFinite(surge) || vol <= 0) return 0;
-    return dataSource.estimateAlertsForThreshold(
-      queryContext,
-      editingChannel,
-      vol,
-      surge
-    );
-  }, [editingChannel, draftVolume, draftSurge, queryContext]);
+  const parsedDraftVol = Number(draftVolume);
+  const parsedDraftSurge = Number(draftSurge);
+  const previewValid =
+    Boolean(editingChannel) &&
+    Number.isFinite(parsedDraftVol) &&
+    Number.isFinite(parsedDraftSurge) &&
+    parsedDraftVol > 0;
+  const previewAlertCount = useThresholdPreviewQuery(
+    queryContext,
+    previewValid ? editingChannel : null,
+    previewValid ? parsedDraftVol : 0,
+    previewValid ? parsedDraftSurge : 0
+  );
 
   function startEdit(row: ChannelThreshold) {
     setEditingChannel(row.channel);

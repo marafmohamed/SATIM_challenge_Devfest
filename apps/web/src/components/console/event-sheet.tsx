@@ -31,7 +31,12 @@ import { ConfirmAction } from "@/components/ui/confirm-action";
 import { ConfirmEventApproval } from "@/components/console/confirm-event-approval";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  dataSource,
+  useAlertsQuery,
+  useEventHistoryQuery,
+  useEventImpactQuery,
+} from "@/lib/api/hooks";
+import { IS_API_MODE } from "@/lib/api/config";
+import {
   getDemoStepMeta,
   isActiveAlert,
   resolveEventDescription,
@@ -127,19 +132,26 @@ export function EventSheet({
   const showImpact =
     !event?.sharedOnly && (isOperator || event?.status === "approved");
 
-  const impact = React.useMemo(() => {
-    if (!event || !showImpact || isOperator) return null;
-    return dataSource.getEventImpact(queryContext, event.id);
-  }, [event, isOperator, queryContext, showImpact]);
+  const impact = useEventImpactQuery(
+    queryContext,
+    event && showImpact && !isOperator ? event : null
+  );
+  const liveHistory = useEventHistoryQuery(open && event ? event : null);
+  const resolvedEvent = React.useMemo(
+    () => (event ? { ...event, history: liveHistory.length ? liveHistory : event.history } : null),
+    [event, liveHistory]
+  );
 
+  const allAlerts = useAlertsQuery(queryContext);
   const linkedAlerts = React.useMemo(() => {
     if (!event || isOperator) return [];
-    const nowIso = getDemoStepMeta(queryContext.demoStep).nowIso;
-    return dataSource
-      .getAlerts(queryContext)
+    const nowIso = IS_API_MODE
+      ? "2026-11-01T00:00:00+01:00"
+      : getDemoStepMeta(queryContext.demoStep).nowIso;
+    return allAlerts
       .filter((alert) => alert.eventId === event.id && isActiveAlert(alert, nowIso))
       .sort((a, b) => a.peakAt.localeCompare(b.peakAt));
-  }, [event, isOperator, queryContext]);
+  }, [event, isOperator, allAlerts, queryContext.demoStep]);
 
   if (!event && !dateKey) return null;
 
@@ -310,7 +322,7 @@ export function EventSheet({
   const start = new Date(event.startAt);
   const end = new Date(event.endAt);
   const spansDays = paymentDate(start) !== paymentDate(end);
-  const history = [...event.history].sort(
+  const history = [...(resolvedEvent?.history ?? event.history)].sort(
     (a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)
   );
   const review =

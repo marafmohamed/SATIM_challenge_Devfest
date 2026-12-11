@@ -13,9 +13,9 @@ import {
   PlusIcon,
 } from "@heroicons/react/20/solid";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { useGeoForecastQuery } from "@/lib/api/hooks";
 import {
   getDemoStepMeta,
-  getGeoForecast,
   getWilayaName,
   type ChannelId,
   type DataQueryContext,
@@ -233,18 +233,18 @@ export function GeoForecastView({
     return `${fromStr} – ${toStr}`;
   }, [customRange, format]);
 
-  const snapshot = React.useMemo(
-    () =>
-      getGeoForecast(queryContext, {
-        mode,
-        horizon,
-        customRange:
-          mode === "historical" && horizon === "custom"
-            ? customRange
-            : undefined,
-      }),
-    [queryContext, mode, horizon, customRange]
+  const geoOptions = React.useMemo(
+    () => ({
+      mode,
+      horizon,
+      customRange:
+        mode === "historical" && horizon === "custom"
+          ? customRange
+          : undefined,
+    }),
+    [mode, horizon, customRange]
   );
+  const snapshot = useGeoForecastQuery(queryContext, geoOptions);
 
   const selectedWilaya: WilayaGeoForecast | null = React.useMemo(
     () =>

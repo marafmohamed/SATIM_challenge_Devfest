@@ -11,6 +11,8 @@ import { AiButton } from "@/components/ui/ai-button";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { API_BASE_URL, requestDemoToken } from "@/lib/demo-accounts";
+import { useAlertsQuery, useEventsQuery } from "@/lib/api/hooks";
+import { IS_API_MODE } from "@/lib/api/config";
 import { DEMO_STEPS, dataSource, getDemoStepMeta, resolveEventTitle, type AlertItem, type ChannelId, type DataQueryContext, type DemoStepId } from "@/lib/data";
 import { PAYMENT_TIME_ZONE } from "@/lib/payment-time";
 
@@ -38,18 +40,30 @@ export function AlertsHistory({
   const start = Date.parse(current.nowIso) - PERIODS[period] * DAY_MS;
   const phases = DEMO_STEPS.slice(0, current.order + 1);
 
+  const liveAlerts = useAlertsQuery(context);
+  const liveEvents = useEventsQuery(context);
+
   const records = new Map<string, { alert: AlertItem; firstSeen: DemoStepId }>();
-  for (const phase of phases) {
-    for (const alert of dataSource.getAlerts({ ...context, demoStep: phase.id })) {
+  if (IS_API_MODE) {
+    for (const alert of liveAlerts) {
       if (selectedChannels.length > 0 && !selectedChannels.includes(alert.channel)) {
         continue;
       }
-      records.set(alert.id, { alert, firstSeen: records.get(alert.id)?.firstSeen ?? phase.id });
+      records.set(alert.id, { alert, firstSeen: through });
+    }
+  } else {
+    for (const phase of phases) {
+      for (const alert of dataSource.getAlerts({ ...context, demoStep: phase.id })) {
+        if (selectedChannels.length > 0 && !selectedChannels.includes(alert.channel)) {
+          continue;
+        }
+        records.set(alert.id, { alert, firstSeen: records.get(alert.id)?.firstSeen ?? phase.id });
+      }
     }
   }
   const entries = [...records.values()].filter(({ firstSeen }) =>
     Date.parse(getDemoStepMeta(firstSeen).nowIso) >= start);
-  const scopedEvents = dataSource.getEvents(context);
+  const scopedEvents = liveEvents;
   const factors = new Map<string, { label: string; count: number }>();
   for (const { alert } of entries) {
     const event = scopedEvents.find((item) => item.id === alert.eventId);

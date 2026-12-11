@@ -20,9 +20,8 @@ import {
   type LegacyColumnDef,
 } from "@tanstack/react-table/legacy";
 import { Link, useRouter } from "@/i18n/navigation";
+import { useEventsQuery, useForecastQuery } from "@/lib/api/hooks";
 import {
-  dataSource,
-  getDemoStepMeta,
   type ChannelId,
   type EventCategory,
   type ForecastPoint,
@@ -147,17 +146,11 @@ export function ForecastBreakdownView() {
   );
 
   const isHourly = true;
-  const hourly7d = React.useMemo(
-    () => dataSource.getOverviewForecast(scopedCtx, "7d"),
-    [scopedCtx]
-  );
-  const events = React.useMemo(
-    () => dataSource.getEvents(scopedCtx),
-    [scopedCtx]
-  );
+  const hourly7d = useForecastQuery(scopedCtx, "7d");
+  const events = useEventsQuery(scopedCtx);
 
   const activeSeries: ForecastPoint[] = React.useMemo(() => {
-    const nowMs = Date.parse(getDemoStepMeta(queryContext.demoStep).nowIso);
+    const nowMs = Date.parse(hourly7d.nowIso);
     const future = hourly7d.series.filter(
       (p) => Date.parse(p.timestamp) >= nowMs
     );
@@ -167,7 +160,7 @@ export function ForecastBreakdownView() {
     if (horizonMode === "1h") return source.slice(0, 2);
     if (horizonMode === "24h") return source.slice(0, 25);
     return source;
-  }, [hourly7d.series, queryContext.demoStep, horizonMode]);
+  }, [hourly7d.series, hourly7d.nowIso, horizonMode]);
 
   const categoryEvents = React.useMemo(
     () =>

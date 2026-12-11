@@ -31,7 +31,12 @@ import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { BANK_PAGE_ROUTES } from "@/lib/bank-routes";
-import { dataSource, isActiveAlert } from "@/lib/data";
+import {
+  useAlertsQuery,
+  useEventsQuery,
+  useForecastQuery,
+} from "@/lib/api/hooks";
+import { isActiveAlert } from "@/lib/data";
 import { PAYMENT_TIME_ZONE } from "@/lib/payment-time";
 import { cn } from "@/lib/utils";
 
@@ -70,18 +75,9 @@ export function OverviewView() {
   const alertsHref = isOperator ? "/alerts" : BANK_PAGE_ROUTES["/alerts"];
   const eventsHref = isOperator ? "/events" : BANK_PAGE_ROUTES["/events"];
 
-  const forecast1h = React.useMemo(
-    () => dataSource.getOverviewForecast(queryContext, "1h"),
-    [queryContext]
-  );
-  const forecast = React.useMemo(
-    () => dataSource.getOverviewForecast(queryContext, "24h"),
-    [queryContext]
-  );
-  const forecast7d = React.useMemo(
-    () => dataSource.getOverviewForecast(queryContext, "7d"),
-    [queryContext]
-  );
+  const forecast1h = useForecastQuery(queryContext, "1h");
+  const forecast = useForecastQuery(queryContext, "24h");
+  const forecast7d = useForecastQuery(queryContext, "7d");
 
   const horizonGlances = React.useMemo(
     () => [
@@ -104,21 +100,18 @@ export function OverviewView() {
     [forecast1h.summary, forecast.summary, forecast7d.summary]
   );
 
-  const events = React.useMemo(
-    () => dataSource.getEvents(queryContext),
-    [queryContext]
-  );
+  const events = useEventsQuery(queryContext);
+  const allAlerts = useAlertsQuery(queryContext);
   const activeAlerts = React.useMemo(
     () =>
-      dataSource
-        .getAlerts(queryContext)
+      allAlerts
         .filter((alert) => isActiveAlert(alert, isOperator ? undefined : forecast.nowIso))
         .sort(
           (a, b) =>
             PRIORITY[a.severity] - PRIORITY[b.severity] ||
             a.peakAt.localeCompare(b.peakAt)
         ),
-    [queryContext, isOperator, forecast.nowIso]
+    [allAlerts, isOperator, forecast.nowIso]
   );
 
   const featured = activeAlerts[0];

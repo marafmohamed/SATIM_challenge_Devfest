@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { apiFetch } from "@/lib/api/client";
+import { IS_API_MODE } from "@/lib/api/config";
 import {
   DEMO_STEPS,
   dataSource,
@@ -59,6 +61,9 @@ interface DemoReplayContextValue {
   pendingApprovalsCount: number;
   activeAlertsCount: number;
   hasHighAlert: boolean;
+  apiRevision: number;
+  activeReplayStep: DemoStepId | null;
+  bumpApiRevision: () => void;
 }
 
 const DemoReplayContext = React.createContext<DemoReplayContextValue | null>(
@@ -175,7 +180,18 @@ export function DemoReplayProvider({
   const [customAuditLogs, setCustomAuditLogs] = React.useState<AuditLogEntry[]>(
     []
   );
+  const [apiRevision, setApiRevision] = React.useState(0);
+  const [activeReplayStep, setActiveReplayStep] = React.useState<DemoStepId | null>(null);
+  const [apiCounts, setApiCounts] = React.useState<{
+    pendingApprovalsCount: number;
+    activeAlertsCount: number;
+    hasHighAlert: boolean;
+  } | null>(null);
   const [hydrated, setHydrated] = React.useState(false);
+
+  const bumpApiRevision = React.useCallback(() => {
+    setApiRevision((n) => n + 1);
+  }, []);
 
   React.useEffect(() => {
     try {
@@ -246,19 +262,24 @@ export function DemoReplayProvider({
 
   const setDemoStep = React.useCallback((step: DemoStepId) => {
     setDemoStepState(step);
+    if (IS_API_MODE) setActiveReplayStep(step);
   }, []);
 
   const stepBack = React.useCallback(() => {
     setDemoStepState((current) => {
       const idx = DEMO_STEPS.findIndex((s) => s.id === current);
-      return DEMO_STEPS[Math.max(0, idx - 1)].id;
+      const next = DEMO_STEPS[Math.max(0, idx - 1)].id;
+      if (IS_API_MODE) setActiveReplayStep(next);
+      return next;
     });
   }, []);
 
   const stepForward = React.useCallback(() => {
     setDemoStepState((current) => {
       const idx = DEMO_STEPS.findIndex((s) => s.id === current);
-      return DEMO_STEPS[Math.min(DEMO_STEPS.length - 1, idx + 1)].id;
+      const next = DEMO_STEPS[Math.min(DEMO_STEPS.length - 1, idx + 1)].id;
+      if (IS_API_MODE) setActiveReplayStep(next);
+      return next;
     });
   }, []);
 
@@ -289,6 +310,16 @@ export function DemoReplayProvider({
   const approveEvent = React.useCallback(
     (eventId: string) => {
       if (account.role !== "OPERATOR") return;
+      if (IS_API_MODE && token) {
+        void apiFetch(`/events/${eventId}/status`, {
+          method: "PATCH",
+          token,
+          body: { status: "approved" },
+        })
+          .then(() => bumpApiRevision())
+          .catch(() => {});
+        return;
+      }
       const currentEvents = dataSource.getEvents({
         ...queryContext,
         bankId: "all",
@@ -328,12 +359,22 @@ export function DemoReplayProvider({
         void updateServerEventStatus({ id: eventId, status: "approved", email: account.email, token }).catch(() => {});
       }
     },
-    [queryContext, account.email, account.role, token]
+    [queryContext, account.email, account.role, token, bumpApiRevision]
   );
 
   const rejectEvent = React.useCallback(
     (eventId: string, comment: string) => {
-      if (account.role !== "OPERATOR") return;
+      if (account.role !== "OPERATOR" || !comment.trim()) return;
+      if (IS_API_MODE && token) {
+        void apiFetch(`/events/${eventId}/status`, {
+          method: "PATCH",
+          token,
+          body: { status: "rejected", comment: comment.trim() },
+        })
+          .then(() => bumpApiRevision())
+          .catch(() => {});
+        return;
+      }
       const currentEvents = dataSource.getEvents({
         ...queryContext,
         bankId: "all",
@@ -372,7 +413,7 @@ export function DemoReplayProvider({
         void updateServerEventStatus({ id: eventId, status: "rejected", comment, email: account.email, token }).catch(() => {});
       }
     },
-    [queryContext, account.email, account.role, token]
+    [queryContext, account.email, account.role, token, bumpApiRevision]
   );
 
   const createEvent = React.useCallback(
@@ -395,6 +436,17 @@ export function DemoReplayProvider({
         createdAt: nowIso,
       });
 
+      if (IS_API_MODE && token) {
+        void apiFetch("/events", {
+          method: "POST",
+          token,
+          body: input,
+        })
+          .then(() => bumpApiRevision())
+          .catch(() => {});
+        return created;
+      }
+
       setCreatedEvents((prev) => [created, ...prev]);
       setCustomAuditLogs((prev) => [
         createdAuditEntry(created, account.email, account.role, nowIso),
@@ -403,7 +455,7 @@ export function DemoReplayProvider({
 
       return created;
     },
-    [account.bankId, account.email, account.role]
+    [account.bankId, account.email, account.role, token, bumpApiRevision]
   );
 
   const ingestServerEvent = React.useCallback(
@@ -427,6 +479,10 @@ export function DemoReplayProvider({
         createdAt: event.createdAt,
         source: "api",
       });
+      if (IS_API_MODE) {
+        bumpApiRevision();
+        return item;
+      }
       const isNew = !createdEvents.some((existing) => existing.id === item.id);
 
       setCreatedEvents((prev) =>
@@ -442,12 +498,21 @@ export function DemoReplayProvider({
       }
       return item;
     },
-    [createdEvents, account.email, account.role]
+    [createdEvents, account.email, account.role, bumpApiRevision]
   );
 
   const acknowledgeAlert = React.useCallback(
     (alertId: string) => {
       if (account.role !== "OPERATOR") return;
+      if (IS_API_MODE && token) {
+        void apiFetch(`/alerts/${alertId}/ack`, {
+          method: "PATCH",
+          token,
+        })
+          .then(() => bumpApiRevision())
+          .catch(() => {});
+        return;
+      }
       const currentAlerts = dataSource.getAlerts({
         ...queryContext,
         bankId: "all",
@@ -476,12 +541,22 @@ export function DemoReplayProvider({
         ...prev,
       ]);
     },
-    [queryContext, account.email, account.role]
+    [queryContext, account.email, account.role, token, bumpApiRevision]
   );
 
   const updateThreshold = React.useCallback(
     (channel: ChannelId, absoluteVolume: number, surgePct: number) => {
       if (account.role !== "OPERATOR") return;
+      if (IS_API_MODE && token) {
+        void apiFetch(`/alerts/thresholds/${channel}`, {
+          method: "PUT",
+          token,
+          body: { absoluteVolume, surgePct },
+        })
+          .then(() => bumpApiRevision())
+          .catch(() => {});
+        return;
+      }
       const current = dataSource
         .getThresholds(queryContext)
         .find((t) => t.channel === channel);
@@ -514,11 +589,21 @@ export function DemoReplayProvider({
         ...prev,
       ]);
     },
-    [queryContext, account.email, account.role]
+    [queryContext, account.email, account.role, token, bumpApiRevision]
   );
 
   const resetDemo = React.useCallback(() => {
     if (account.role !== "OPERATOR") return;
+    if (IS_API_MODE && token) {
+      setActiveReplayStep(null);
+      void apiFetch("/demo/reset", {
+        method: "POST",
+        token,
+      })
+        .then(() => bumpApiRevision())
+        .catch(() => {});
+      return;
+    }
     setDemoStepState("day_m7");
     setApprovedEventIds([]);
     setRejectedEvents({});
@@ -526,9 +611,34 @@ export function DemoReplayProvider({
     setAcknowledgedAlertIds([]);
     setThresholdOverrides({});
     setCustomAuditLogs([]);
-  }, [account.role]);
+  }, [account.role, token, bumpApiRevision]);
+
+  React.useEffect(() => {
+    if (!IS_API_MODE || !token) {
+      setApiCounts(null);
+      return;
+    }
+    const controller = new AbortController();
+    const qs = activeReplayStep ? `?demoStep=${activeReplayStep}` : "";
+    apiFetch<{
+      alerts: { activeCount: number; highCount: number };
+      events: { pendingCount: number };
+    }>(`/dashboard/overview${qs}`, { token, signal: controller.signal })
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setApiCounts({
+            pendingApprovalsCount: res.events?.pendingCount ?? 0,
+            activeAlertsCount: res.alerts?.activeCount ?? 0,
+            hasHighAlert: (res.alerts?.highCount ?? 0) > 0,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [token, apiRevision, activeReplayStep, account.email]);
 
   const liveCounts = React.useMemo(() => {
+    if (IS_API_MODE && apiCounts) return apiCounts;
     const events = dataSource.getEvents(queryContext);
     const alerts = dataSource.getAlerts(queryContext);
     const bankNow = account.bankId ? getDemoStepMeta(queryContext.demoStep).nowIso : undefined;
@@ -540,7 +650,7 @@ export function DemoReplayProvider({
       activeAlertsCount: activeAlerts.length,
       hasHighAlert: activeAlerts.some((a) => a.severity === "high"),
     };
-  }, [account.bankId, queryContext]);
+  }, [account.bankId, queryContext, apiCounts]);
 
   const value = React.useMemo<DemoReplayContextValue>(
     () => ({
@@ -559,6 +669,9 @@ export function DemoReplayProvider({
       resetDemo,
       queryContext,
       ...liveCounts,
+      apiRevision,
+      activeReplayStep,
+      bumpApiRevision,
     }),
     [
       demoStep,
@@ -576,6 +689,9 @@ export function DemoReplayProvider({
       resetDemo,
       queryContext,
       liveCounts,
+      apiRevision,
+      activeReplayStep,
+      bumpApiRevision,
     ]
   );
 

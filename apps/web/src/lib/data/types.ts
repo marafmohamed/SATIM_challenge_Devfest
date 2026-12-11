@@ -1,5 +1,6 @@
 export type ChannelId = "cards" | "mobile" | "internet" | "pos" | "atm";
 export type ChannelFilter = "all" | ChannelId;
+export type BankId = "bank_a" | "bank_b" | "bank_c" | "bank_d" | "bank_e";
 export type BankFilter = "all" | "bank_a" | "bank_b";
 export type ForecastHorizon = "1h" | "24h" | "7d";
 
@@ -60,7 +61,7 @@ export interface EventItem {
   confidence: EventConfidence;
   visibility: EventVisibility;
   status: EventStatus;
-  bankId: "bank_a" | "bank_b" | null;
+  bankId: BankId | null;
   createdBy: string;
   estimatedLiftPct: number;
   liftRangeLowPct: number;
@@ -192,6 +193,7 @@ export interface EventImpactDetail {
   channelSummaries: EventImpactChannelSummary[];
   peakComposition: PeakComposition;
   factors: DriverFactor[];
+  isHypothetical?: boolean;
 }
 
 export type AlertSeverity = "high" | "medium" | "low";
@@ -204,7 +206,7 @@ export interface AlertItem {
   severity: AlertSeverity;
   horizon: ForecastHorizon;
   channel: ChannelId;
-  bankId: "bank_a" | "bank_b" | null;
+  bankId: BankId | null;
   eventId: string;
   eventTitleKey: string;
   peakAt: string;
@@ -218,6 +220,9 @@ export interface AlertItem {
   upperBound: number;
   reasonKey: string;
   suggestedActionKey: string;
+  customReason?: string;
+  customSuggestedAction?: string;
+  customEventTitle?: string;
   status: AlertStatus;
   acknowledgedBy?: string;
   acknowledgedAt?: string;
@@ -248,7 +253,7 @@ export interface AuditLogEntry {
   targetEventId?: string;
   targetKey?: string;
   targetChannel?: ChannelId;
-  bankId: "bank_a" | "bank_b" | null;
+  bankId: BankId | null;
   comment?: string;
   commentKey?: string;
   beforeValue?: string;

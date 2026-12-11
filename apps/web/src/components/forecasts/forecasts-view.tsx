@@ -15,8 +15,13 @@ import {
 import type { EChartsCoreOption } from "echarts/core";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import {
-  dataSource,
-  getDemoStepMeta,
+  useEventImpactQuery,
+  useEventsQuery,
+  useForecastQuery,
+  useModelMetricsQuery,
+  useTimelineQuery,
+} from "@/lib/api/hooks";
+import {
   resolveEventTitle,
   type ChannelId,
   type EventItem,
@@ -182,18 +187,12 @@ export function ForecastsView() {
     [queryContext, selectedChannels, selectedBanks, isOperator, account.bankId]
   );
 
-  // Full multi-year daily historical timeline (2024–2026) for History & Model quality tabs
-  const fullTimeline = React.useMemo(
-    () => dataSource.getTimelineSeries(scopedCtx),
-    [scopedCtx]
-  );
+  // Full multi-year daily historical timeline (2025–2026) for History & Model quality tabs
+  const fullTimeline = useTimelineQuery(scopedCtx, "2025-01-01");
 
-  // Symmetric 14-day hourly window (-7d .. Now .. +7d, 337 hourly points) for Forecast tab
-  const nowIso = getDemoStepMeta(queryContext.demoStep).nowIso;
-  const hourly7d = React.useMemo(
-    () => dataSource.getOverviewForecast(scopedCtx, "7d"),
-    [scopedCtx]
-  );
+  // Hourly window (past 24h .. Now .. +7d) for Forecast tab
+  const hourly7d = useForecastQuery(scopedCtx, "7d");
+  const nowIso = hourly7d.nowIso;
 
   const forecastHourlyWindow: ForecastPoint[] = hourly7d.series;
   const maxHourlyIdx = Math.max(1, forecastHourlyWindow.length - 1);
@@ -365,22 +364,18 @@ export function ForecastsView() {
     };
   }, [availableYears, activeHistoryYear, activeHistoryMonth, historicalTimeline]);
 
-  const events = React.useMemo(
-    () => dataSource.getEvents(scopedCtx),
+  const events = useEventsQuery(scopedCtx);
+  const allScopedEventsCtx = React.useMemo(
+    () => ({ ...scopedCtx, channel: "all" as const, channels: undefined }),
     [scopedCtx]
   );
+  const allUnfilteredChannelEvents = useEventsQuery(allScopedEventsCtx);
 
   // Split authorized events cleanly into Upcoming vs Past relative to nowIso
   const { upcomingImpactEvents, pastImpactEvents, allImpactEvents } =
     React.useMemo(() => {
       const nowMs = Date.parse(nowIso);
-      const all = dataSource
-        .getEvents({
-          ...scopedCtx,
-          channel: "all",
-          channels: undefined,
-        })
-        .filter((evt) => !evt.sharedOnly);
+      const all = allUnfilteredChannelEvents.filter((evt) => !evt.sharedOnly);
 
       const upcoming = all
         .filter((evt) => Date.parse(evt.endAt) >= nowMs)
@@ -400,7 +395,7 @@ export function ForecastsView() {
         pastImpactEvents: past,
         allImpactEvents: [...upcoming, ...past],
       };
-    }, [scopedCtx, nowIso]);
+    }, [allUnfilteredChannelEvents, nowIso]);
 
   const [impactTimeScope, setImpactTimeScope] =
     React.useState<ImpactTimeScope>("upcoming");
@@ -418,16 +413,15 @@ export function ForecastsView() {
     ? selectedImpactEventId
     : (scopedImpactList[0]?.id ?? allImpactEvents[0]?.id ?? "");
 
-  const activeImpact = React.useMemo(
-    () =>
-      impactEventId
-        ? dataSource.getEventImpact(
-            scopedCtx,
-            impactEventId,
-            selectedImpactChannel ?? undefined
-          )
-        : null,
-    [scopedCtx, impactEventId, selectedImpactChannel]
+  const activeImpactEventObj = React.useMemo(
+    () => allImpactEvents.find((e) => e.id === impactEventId) ?? null,
+    [allImpactEvents, impactEventId]
+  );
+
+  const activeImpact = useEventImpactQuery(
+    scopedCtx,
+    activeImpactEventObj,
+    selectedImpactChannel ?? undefined
   );
 
   function handleImpactTimeScopeChange(next: ImpactTimeScope) {
@@ -509,11 +503,13 @@ export function ForecastsView() {
   );
 
   // Model quality metrics dynamically synced to History filters, Year/Month & Scrubber
-  const qualityMetrics = React.useMemo(() => {
-    const sDate = slicedHistoryTimeline[0]?.date;
-    const eDate = slicedHistoryTimeline[slicedHistoryTimeline.length - 1]?.date;
-    return dataSource.getModelMetrics(scopedCtx, sDate, eDate);
-  }, [scopedCtx, slicedHistoryTimeline]);
+  const historyStartDate = slicedHistoryTimeline[0]?.date;
+  const historyEndDate = slicedHistoryTimeline[slicedHistoryTimeline.length - 1]?.date;
+  const qualityMetrics = useModelMetricsQuery(
+    scopedCtx,
+    historyStartDate,
+    historyEndDate
+  );
 
   const historyMetrics: BareMetricItem[] = React.useMemo(() => {
     const totalObserved = slicedHistorySeries.reduce(
