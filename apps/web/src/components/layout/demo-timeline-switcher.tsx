@@ -18,6 +18,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
+import { ConfirmAction } from "@/components/ui/confirm-action";
 import { cn } from "@/lib/utils";
 
 /**
@@ -28,10 +29,13 @@ import { cn } from "@/lib/utils";
 export function DemoTimelineSwitcher() {
   const t = useTranslations("demo");
   const tToasts = useTranslations("common.toasts");
+  const confirmation = useTranslations("common.confirmations");
   const { account } = useDemoSession();
   const { demoStep, setDemoStep, stepBack, stepForward, resetDemo } =
     useDemoReplay();
   const [open, setOpen] = React.useState(false);
+  const [confirmReset, setConfirmReset] = React.useState(false);
+  const timelineButton = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -49,9 +53,11 @@ export function DemoTimelineSwitcher() {
   }, [stepBack, stepForward]);
 
   return (
+    <>
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
+          ref={timelineButton}
           type="button"
           className="flex w-full items-center gap-2 rounded-md border border-sidebar-border bg-sidebar-accent/40 px-2.5 py-2 text-left text-xs text-slate-300 transition-colors hover:bg-sidebar-accent hover:text-white focus-visible:outline-2 focus-visible:outline-sidebar-ring"
         >
@@ -70,6 +76,9 @@ export function DemoTimelineSwitcher() {
       </PopoverTrigger>
 
       <PopoverContent
+        onCloseAutoFocus={(event) => {
+          if (confirmReset) event.preventDefault();
+        }}
         side="top"
         align="start"
         sideOffset={8}
@@ -137,9 +146,8 @@ export function DemoTimelineSwitcher() {
             variant="ghost"
             size="sm"
             onClick={() => {
-              resetDemo();
-              toast(tToasts("demoReset"));
               setOpen(false);
+              setConfirmReset(true);
             }}
             className="h-8 w-full justify-start gap-2 px-2 text-xs text-slate-300 hover:bg-sidebar-accent hover:text-white"
           >
@@ -149,5 +157,19 @@ export function DemoTimelineSwitcher() {
         </div>}
       </PopoverContent>
     </Popover>
+    <ConfirmAction
+      open={confirmReset && account.role === "OPERATOR"}
+      onOpenChange={setConfirmReset}
+      returnFocus={timelineButton}
+      title={confirmation("resetTitle")}
+      description={confirmation("resetDescription")}
+      confirmLabel={t("reset")}
+      destructive
+      onConfirm={() => {
+        resetDemo();
+        toast(tToasts("demoReset"));
+      }}
+    />
+    </>
   );
 }

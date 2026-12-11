@@ -27,6 +27,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmAction } from "@/components/ui/confirm-action";
+import { ConfirmEventApproval } from "@/components/console/confirm-event-approval";
 import { Textarea } from "@/components/ui/textarea";
 import {
   dataSource,
@@ -112,6 +114,7 @@ export function EventSheet({
   const { account } = useDemoSession();
 
   const [inlineRejectOpen, setInlineRejectOpen] = React.useState(false);
+  const rejectTrigger = React.useRef<HTMLButtonElement | null>(null);
   const [inlineRejectReason, setInlineRejectReason] = React.useState("");
 
   React.useEffect(() => {
@@ -642,12 +645,19 @@ export function EventSheet({
           )}
 
           {/* Inline reject box (when opened outside EventsView) */}
-          {inlineRejectOpen && (
-            <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface-subtle/50 p-3">
-              <label
-                htmlFor="event-dialog-reject-reason"
-                className="text-xs font-medium text-foreground"
-              >
+          <ConfirmAction
+            open={inlineRejectOpen}
+            onOpenChange={setInlineRejectOpen}
+            returnFocus={rejectTrigger}
+            title={tApprovals("rejectDialogTitle")}
+            description={tApprovals("rejectDialogDesc", { title: resolveEventTitle(event, tEvents) })}
+            confirmLabel={tApprovals("rejectConfirm")}
+            onConfirm={handleConfirmInlineReject}
+            disabled={!inlineRejectReason.trim()}
+            destructive
+          >
+            <div className="flex flex-col gap-2">
+              <label htmlFor="event-dialog-reject-reason" className="text-sm font-medium">
                 {tApprovals("rejectCommentLabel")}
               </label>
               <Textarea
@@ -655,30 +665,11 @@ export function EventSheet({
                 value={inlineRejectReason}
                 onChange={(e) => setInlineRejectReason(e.target.value)}
                 placeholder={tApprovals("rejectCommentPlaceholder")}
-                rows={2}
-                className="bg-card text-xs"
+                rows={3}
+                required
               />
-              <div className="flex justify-end gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setInlineRejectOpen(false)}
-                >
-                  {tApprovals("cancel")}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="destructive"
-                  disabled={!inlineRejectReason.trim()}
-                  onClick={handleConfirmInlineReject}
-                >
-                  {tApprovals("rejectConfirm")}
-                </Button>
-              </div>
             </div>
-          )}
+          </ConfirmAction>
 
           {/* Collapsible Audit History */}
           {!event.sharedOnly && (
@@ -753,7 +744,7 @@ export function EventSheet({
         {/* Footer actions */}
         {(isPendingOperator ||
           (event.status === "approved" && !event.sharedOnly && isOperator)) &&
-          !inlineRejectOpen && (
+          (
             <DialogFooter>
               {isPendingOperator ? (
                 <>
@@ -762,20 +753,28 @@ export function EventSheet({
                     size="sm"
                     variant="outline"
                     className="gap-1.5 bg-card shadow-none"
-                    onClick={handleRejectClick}
+                    onClick={(click) => {
+                      rejectTrigger.current = click.currentTarget;
+                      handleRejectClick();
+                    }}
                   >
                     <XMarkIcon aria-hidden="true" className="size-4" />
                     {tApprovals("rejectShort")}
                   </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="gap-1.5 bg-status-ok text-white hover:bg-emerald-700"
-                    onClick={handleApprove}
-                  >
-                    <CheckIcon aria-hidden="true" className="size-4" />
-                    {tApprovals("approveShort")}
-                  </Button>
+                  <ConfirmEventApproval
+                    eventTitle={resolveEventTitle(event, tEvents)}
+                    onConfirm={handleApprove}
+                    trigger={
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="gap-1.5 bg-status-ok text-white hover:bg-emerald-700"
+                      >
+                        <CheckIcon aria-hidden="true" className="size-4" />
+                        {tApprovals("approveShort")}
+                      </Button>
+                    }
+                  />
                 </>
               ) : (
                 <Button

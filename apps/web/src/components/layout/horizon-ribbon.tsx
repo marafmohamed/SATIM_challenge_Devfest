@@ -10,6 +10,8 @@ import {
 } from "@heroicons/react/20/solid";
 import { DEMO_STEPS } from "@/lib/data";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
+import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { ConfirmAction } from "@/components/ui/confirm-action";
 import {
   Tooltip,
   TooltipContent,
@@ -21,10 +23,14 @@ export function HorizonRibbon() {
   const t = useTranslations("demo");
   const tToasts = useTranslations("common.toasts");
   const tTopbar = useTranslations("topbar");
+  const confirmation = useTranslations("common.confirmations");
+  const { account } = useDemoSession();
   const { demoStep, setDemoStep, stepBack, stepForward, resetDemo } =
     useDemoReplay();
 
   const currentIdx = DEMO_STEPS.findIndex((s) => s.id === demoStep);
+  const [confirmReset, setConfirmReset] = React.useState(false);
+  const resetButton = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -121,14 +127,12 @@ export function HorizonRibbon() {
         <ChevronRightIcon className="size-4" />
       </button>
 
-      <Tooltip>
+      {account.role === "OPERATOR" && <Tooltip>
         <TooltipTrigger asChild>
           <button
+            ref={resetButton}
             type="button"
-            onClick={() => {
-              resetDemo();
-              toast(tToasts("demoReset"));
-            }}
+            onClick={() => setConfirmReset(true)}
             aria-label={t("reset")}
             className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
@@ -136,7 +140,20 @@ export function HorizonRibbon() {
           </button>
         </TooltipTrigger>
         <TooltipContent side="bottom">{t("reset")}</TooltipContent>
-      </Tooltip>
+      </Tooltip>}
+      <ConfirmAction
+        open={confirmReset && account.role === "OPERATOR"}
+        onOpenChange={setConfirmReset}
+        returnFocus={resetButton}
+        title={confirmation("resetTitle")}
+        description={confirmation("resetDescription")}
+        confirmLabel={t("reset")}
+        destructive
+        onConfirm={() => {
+          resetDemo();
+          toast(tToasts("demoReset"));
+        }}
+      />
     </div>
   );
 }

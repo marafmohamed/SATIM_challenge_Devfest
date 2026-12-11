@@ -209,6 +209,22 @@
       "medium": "Moyenne",
       "low": "Faible"
     },
+    "confirmations": {
+      "cancel": "Annuler",
+      "acknowledgeTitle": "Acquitter cette alerte ?",
+      "acknowledgeDescription": "Le pic prévu pour le canal {channel} le {time} passera dans les alertes acquittées. Votre compte et l’heure de l’acquittement seront enregistrés.",
+      "thresholdTitle": "Enregistrer ces seuils ?",
+      "thresholdDescription": "Les nouveaux seuils serviront à détecter les pics de volume attendus pour le canal {channel}.",
+      "valueChange": "{before} à {after}",
+      "approveTitle": "Approuver cet événement ?",
+      "approveDescription": "« {event} » sera publié dans le calendrier partagé et pourra être pris en compte dans les prochaines prévisions.",
+      "publishTitle": "Publier cet événement ?",
+      "publishDescription": "« {event} » apparaîtra dans le calendrier partagé.",
+      "submitTitle": "Soumettre cet événement pour validation ?",
+      "submitDescription": "SATIM examinera « {event} » avant sa publication dans le calendrier partagé.",
+      "resetTitle": "Réinitialiser la démo ?",
+      "resetDescription": "La simulation reviendra à J−7. Les événements créés pendant la démo, les décisions, les acquittements et les modifications de seuils seront effacés."
+    },
     "actions": {
       "close": "Fermer",
       "acknowledge": "Acquitter",

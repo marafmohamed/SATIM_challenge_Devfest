@@ -26,6 +26,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmAlertAcknowledgement } from "./confirm-alert-acknowledgement";
 import { CategoryIcon, ChannelIcon } from "@/components/console/icons";
 import { SeverityDot } from "@/components/console/status-badges";
 import { ThresholdBar } from "@/components/console/threshold-bar";
@@ -224,19 +225,25 @@ export function AlertDetailDialog({
             </Link>
           </Button>
           {active && isOperator && (
-            <Button
-              type="button"
-              size="sm"
-              className="gap-1.5 bg-status-ok text-xs text-white hover:bg-emerald-700"
-              onClick={() => {
+            <ConfirmAlertAcknowledgement
+              channel={channel}
+              time={format.dateTime(new Date(alert.peakAt), PEAK_TIME_FORMAT)}
+              trigger={
+                <Button
+                  type="button"
+                  size="sm"
+                  className="gap-1.5 bg-status-ok text-xs text-white hover:bg-emerald-700"
+                >
+                  <CheckIcon aria-hidden="true" className="size-4" />
+                  {common("actions.acknowledge")}
+                </Button>
+              }
+              onConfirm={() => {
                 acknowledgeAlert(alert.id);
                 toast.success(common("toasts.alertAcknowledged"));
                 onOpenChange(false);
               }}
-            >
-              <CheckIcon aria-hidden="true" className="size-4" />
-              {common("actions.acknowledge")}
-            </Button>
+            />
           )}
         </DialogFooter>
       </DialogContent>

@@ -38,14 +38,8 @@ import { PAYMENT_TIME_ZONE, paymentDate } from "@/lib/payment-time";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ConfirmAction } from "@/components/ui/confirm-action";
+import { ConfirmEventApproval } from "@/components/console/confirm-event-approval";
 import {
   Empty,
   EmptyDescription,
@@ -179,6 +173,7 @@ export function EventsView({
     null
   );
   const [rejectComment, setRejectComment] = React.useState("");
+  const rejectTrigger = React.useRef<HTMLButtonElement | null>(null);
 
   const scopedCtx = React.useMemo(
     () => ({
@@ -899,7 +894,8 @@ export function EventsView({
                           variant="outline"
                           size="sm"
                           className="gap-1.5 bg-card shadow-none"
-                          onClick={() => {
+                          onClick={(event) => {
+                            rejectTrigger.current = event.currentTarget;
                             setRejectTarget(evt);
                             setRejectComment("");
                           }}
@@ -907,15 +903,20 @@ export function EventsView({
                           <XMarkIcon aria-hidden="true" className="size-4" />
                           {t("approvals.rejectShort")}
                         </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          className="gap-1.5 bg-status-ok text-white hover:bg-emerald-700"
-                          onClick={() => handleApprove(evt)}
-                        >
-                          <CheckIcon aria-hidden="true" className="size-4" />
-                          {t("approvals.approveShort")}
-                        </Button>
+                        <ConfirmEventApproval
+                          eventTitle={title}
+                          onConfirm={() => handleApprove(evt)}
+                          trigger={
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="gap-1.5 bg-status-ok text-white hover:bg-emerald-700"
+                            >
+                              <CheckIcon aria-hidden="true" className="size-4" />
+                              {t("approvals.approveShort")}
+                            </Button>
+                          }
+                        />
                       </div>
                     </li>
                   );
@@ -926,60 +927,36 @@ export function EventsView({
         )}
       </Tabs>
 
-      {/* Reject event dialog with required comment */}
-      <Dialog
+      <ConfirmAction
         open={rejectTarget !== null}
+        returnFocus={rejectTrigger}
         onOpenChange={(open) => {
           if (!open) {
             setRejectTarget(null);
             setRejectComment("");
           }
         }}
+        title={t("approvals.rejectDialogTitle")}
+        description={rejectTarget
+          ? t("approvals.rejectDialogDesc", { title: resolveEventTitle(rejectTarget, tEvents) })
+          : ""}
+        confirmLabel={t("approvals.rejectConfirm")}
+        onConfirm={handleConfirmReject}
+        disabled={!rejectComment.trim()}
+        destructive
       >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("approvals.rejectDialogTitle")}</DialogTitle>
-            <DialogDescription>
-              {rejectTarget
-                ? t("approvals.rejectDialogDesc", {
-                    title: resolveEventTitle(rejectTarget, tEvents),
-                  })
-                : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-2 py-2">
-            <Label htmlFor="reject-reason" className="text-xs font-medium">
-              {t("approvals.rejectCommentLabel")}
-            </Label>
-            <Textarea
-              id="reject-reason"
-              value={rejectComment}
-              onChange={(e) => setRejectComment(e.target.value)}
-              placeholder={t("approvals.rejectCommentPlaceholder")}
-              rows={3}
-              className="bg-card text-sm"
-            />
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setRejectTarget(null);
-                setRejectComment("");
-              }}
-            >
-              {t("approvals.cancel")}
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={!rejectComment.trim()}
-              onClick={handleConfirmReject}
-            >
-              {t("approvals.rejectConfirm")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="reject-reason">{t("approvals.rejectCommentLabel")}</Label>
+          <Textarea
+            id="reject-reason"
+            value={rejectComment}
+            onChange={(e) => setRejectComment(e.target.value)}
+            placeholder={t("approvals.rejectCommentPlaceholder")}
+            rows={3}
+            required
+          />
+        </div>
+      </ConfirmAction>
 
       <NewEventSheet
         open={newSheetOpen}

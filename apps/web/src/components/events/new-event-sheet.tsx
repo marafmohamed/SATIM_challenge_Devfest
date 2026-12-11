@@ -18,6 +18,7 @@ import { SeverityDot } from "@/components/console/status-badges";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { Button } from "@/components/ui/button";
+import { ConfirmAction } from "@/components/ui/confirm-action";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
@@ -262,6 +263,7 @@ export function NewEventSheet({
 }: NewEventSheetProps) {
   const t = useTranslations("pages.events.form");
   const common = useTranslations("common");
+  const confirmation = useTranslations("common.confirmations");
   const tBank = useTranslations("pages.bankSpace");
   const locale = useLocale();
   const { account, token } = useDemoSession();
@@ -275,6 +277,8 @@ export function NewEventSheet({
   const [draftText, setDraftText] = React.useState("");
   const [draftNotice, setDraftNotice] = React.useState<{ message: string; failed?: boolean } | null>(null);
   const [isDrafting, setIsDrafting] = React.useState(false);
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
+  const submitButton = React.useRef<HTMLButtonElement>(null);
   const pendingDraft = React.useRef<AbortController | null>(null);
   const isSubmitting = React.useRef(false);
   // The conversation with the agent, kept until the event is submitted, the sheet closes, or the user starts over.
@@ -326,6 +330,7 @@ export function NewEventSheet({
 
   function handleOpenChange(next: boolean) {
     if (!next) {
+      setConfirmOpen(false);
       pendingDraft.current?.abort();
       pendingDraft.current = null;
       setConversation([]);
@@ -426,8 +431,7 @@ export function NewEventSheet({
     }
   }
 
-  function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
+  function submitEvent(needsConfirmation: boolean) {
     if (isDrafting || isSubmitting.current) return;
     const { title, description, category, channels, expectedImpact, confidence } = fields;
     if (!title.trim() || channels.length === 0) {
@@ -438,6 +442,12 @@ export function NewEventSheet({
     const schedule = getEventWindow(fields, paymentDate(new Date()));
     if (schedule.error) {
       setError(t(schedule.error));
+      return;
+    }
+
+    if (needsConfirmation && (isOperator || visibility === "global")) {
+      setError(null);
+      setConfirmOpen(true);
       return;
     }
 
@@ -515,7 +525,10 @@ export function NewEventSheet({
           {isOperator && <SheetDescription id={`${id}-sheet-description`} className="text-xs">{t("subtitleOperator")}</SheetDescription>}
         </SheetHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-1 flex-col justify-between">
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          submitEvent(true);
+        }} className="flex flex-1 flex-col justify-between">
           <FieldGroup className="px-4 py-4 sm:px-6">
             <Collapsible className="rounded-lg border border-border bg-surface-subtle">
               <CollapsibleTrigger asChild>
@@ -696,11 +709,20 @@ export function NewEventSheet({
 
           <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3 sm:px-6">
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>{t("cancel")}</Button>
-            <Button type="submit" className="star-action" disabled={isDrafting || hasScheduleError}>
+            <Button ref={submitButton} type="submit" className="star-action" disabled={isDrafting || hasScheduleError}>
               {isOperator ? t("submitOperator") : visibility === "org_private" ? tBank("savePrivate") : tBank("submitForReview")}
             </Button>
           </div>
         </form>
+        <ConfirmAction
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          returnFocus={submitButton}
+          title={confirmation(isOperator ? "publishTitle" : "submitTitle")}
+          description={confirmation(isOperator ? "publishDescription" : "submitDescription", { event: fields.title.trim() })}
+          confirmLabel={isOperator ? t("submitOperator") : tBank("submitForReview")}
+          onConfirm={() => submitEvent(false)}
+        />
       </SheetContent>
     </Sheet>
   );

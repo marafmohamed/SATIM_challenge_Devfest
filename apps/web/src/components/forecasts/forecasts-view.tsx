@@ -27,6 +27,7 @@ import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { useAiAssistant } from "@/components/layout/ai-assistant-sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
+import { ConfirmEventApproval } from "@/components/console/confirm-event-approval";
 import {
   Select,
   SelectContent,
@@ -1450,10 +1451,17 @@ export function ForecastsView() {
                     <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                       {activeImpact.event.status === "pending_approval" &&
                         isOperator && (
-                          <Button
-                            size="sm"
-                            className="h-8 bg-status-ok px-2.5 text-xs text-white hover:bg-emerald-700"
-                            onClick={() => {
+                          <ConfirmEventApproval
+                            eventTitle={resolveEventTitle(activeImpact.event, tEvents)}
+                            trigger={
+                              <Button
+                                size="sm"
+                                className="h-8 bg-status-ok px-2.5 text-xs text-white hover:bg-emerald-700"
+                              >
+                                {tCommon("actions.approveEvent")}
+                              </Button>
+                            }
+                            onConfirm={() => {
                               approveEvent(activeImpact.event.id);
                               toast.success(tCommon("toasts.eventApproved"), {
                                 action: {
@@ -1470,9 +1478,7 @@ export function ForecastsView() {
                                 },
                               });
                             }}
-                          >
-                            {tCommon("actions.approveEvent")}
-                          </Button>
+                          />
                         )}
                       {Date.parse(activeImpact.event.endAt) >=
                         Date.parse(nowIso) && (

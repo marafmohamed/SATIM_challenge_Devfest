@@ -27,6 +27,8 @@ import {
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { Button } from "@/components/ui/button";
+import { ConfirmAction } from "@/components/ui/confirm-action";
+import { ConfirmAlertAcknowledgement } from "./confirm-alert-acknowledgement";
 import {
   Empty,
   EmptyDescription,
@@ -90,6 +92,7 @@ const FILTER_TRIGGER_CLASS =
 export function AlertsView() {
   const t = useTranslations("pages.alerts");
   const common = useTranslations("common");
+  const confirmation = useTranslations("common.confirmations");
   const eventsCopy = useTranslations("eventsData");
   const tBank = useTranslations("pages.bankSpace");
   const format = useFormatter();
@@ -298,19 +301,14 @@ export function AlertsView() {
     setDraftSurge(String(row.surgePct));
   }
 
+  const nextVolume = Math.round(Number(draftVolume));
+  const nextSurge = Number(draftSurge);
+  const canSaveThreshold = Number.isFinite(nextVolume) && nextVolume > 0 &&
+    Number.isFinite(nextSurge) && nextSurge > 0;
+
   function saveEdit() {
-    if (!editingChannel) return;
-    const vol = Math.round(Number(draftVolume));
-    const surge = Number(draftSurge);
-    if (
-      !Number.isFinite(vol) ||
-      vol <= 0 ||
-      !Number.isFinite(surge) ||
-      surge <= 0
-    ) {
-      return;
-    }
-    updateThreshold(editingChannel, vol, surge);
+    if (!editingChannel || !canSaveThreshold) return;
+    updateThreshold(editingChannel, nextVolume, nextSurge);
     toast.success(common("toasts.thresholdSaved"));
     setEditingChannel(null);
   }
@@ -455,17 +453,23 @@ export function AlertsView() {
               </Link>
             </Button>
             {active && isOperator && (
-              <Button
-                size="sm"
-                className="gap-1.5 bg-status-ok text-xs text-white hover:bg-emerald-700"
-                onClick={() => {
+              <ConfirmAlertAcknowledgement
+                channel={channel}
+                time={format.dateTime(new Date(alert.peakAt), PEAK_TIME_FORMAT)}
+                trigger={
+                  <Button
+                    size="sm"
+                    className="gap-1.5 bg-status-ok text-xs text-white hover:bg-emerald-700"
+                  >
+                    <CheckIcon aria-hidden="true" className="size-4" />
+                    {common("actions.acknowledge")}
+                  </Button>
+                }
+                onConfirm={() => {
                   acknowledgeAlert(alert.id);
                   toast.success(common("toasts.alertAcknowledged"));
                 }}
-              >
-                <CheckIcon aria-hidden="true" className="size-4" />
-                {common("actions.acknowledge")}
-              </Button>
+              />
             )}
           </div>
         </div>
@@ -776,17 +780,31 @@ export function AlertsView() {
                               >
                                 {t("thresholds.cancel")}
                               </Button>
-                              <Button
-                                size="sm"
-                                className="star-action gap-1.5 text-xs"
-                                onClick={saveEdit}
+                              <ConfirmAction
+                                title={confirmation("thresholdTitle")}
+                                description={confirmation("thresholdDescription", {
+                                  channel: common(`channels.${row.channel}`),
+                                })}
+                                confirmLabel={t("thresholds.save")}
+                                trigger={<Button size="sm" disabled={!canSaveThreshold}>{t("thresholds.save")}</Button>}
+                                onConfirm={saveEdit}
                               >
-                                <CheckIcon
-                                  aria-hidden="true"
-                                  className="size-4"
-                                />
-                                {t("thresholds.save")}
-                              </Button>
+                                {canSaveThreshold && (
+                                  <dl className="flex flex-col gap-2 rounded-md border border-border bg-surface-subtle px-3 py-3 text-sm tabular-nums">
+                                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                                      <dt className="text-muted-foreground">{t("thresholds.volume")}</dt>
+                                      <dd>{confirmation("valueChange", { before: format.number(row.absoluteVolume), after: format.number(nextVolume) })}</dd>
+                                    </div>
+                                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                                      <dt className="text-muted-foreground">{t("thresholds.surge")}</dt>
+                                      <dd>{confirmation("valueChange", {
+                                        before: format.number(row.surgePct / 100, { style: "percent" }),
+                                        after: format.number(nextSurge / 100, { style: "percent", maximumFractionDigits: 2 }),
+                                      })}</dd>
+                                    </div>
+                                  </dl>
+                                )}
+                              </ConfirmAction>
                             </div>
                           ) : (
                             <Button

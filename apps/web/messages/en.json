@@ -209,6 +209,22 @@
       "medium": "Medium",
       "low": "Low"
     },
+    "confirmations": {
+      "cancel": "Cancel",
+      "acknowledgeTitle": "Acknowledge this alert?",
+      "acknowledgeDescription": "The {channel} peak expected on {time} will move to Acknowledged. Your account and the review time will be recorded.",
+      "thresholdTitle": "Save these thresholds?",
+      "thresholdDescription": "The new limits will be used to detect expected volume peaks for {channel}.",
+      "valueChange": "{before} to {after}",
+      "approveTitle": "Approve this event?",
+      "approveDescription": "“{event}” will be published on the shared calendar and eligible for future forecasts.",
+      "publishTitle": "Publish this event?",
+      "publishDescription": "“{event}” will appear on the shared calendar.",
+      "submitTitle": "Submit this event for review?",
+      "submitDescription": "SATIM will review “{event}” before it can appear on the shared calendar.",
+      "resetTitle": "Reset the demo?",
+      "resetDescription": "The replay will return to Day −7. Events created during the demo, review decisions, alert acknowledgements, and threshold changes will be cleared."
+    },
     "actions": {
       "close": "Close",
       "acknowledge": "Acknowledge",
