@@ -271,6 +271,9 @@
   "eventSheet": {
     "confidence": "Event confidence",
     "estimatedEffect": "Estimated volume impact",
+    "largestHourlyIncrease": "Largest estimated hourly increase",
+    "linkedAlerts": "Active peak alerts",
+    "viewAlert": "View full alert",
     "rangeNote": "Range {low}% to +{high}% · estimate, not proven causation",
     "rangeCompact": "+{low}% to +{high}% range",
     "viewImpact": "View impact",
@@ -527,6 +530,7 @@
         "legendEstimated": "Estimated",
         "legendProposed": "Proposed / pending",
         "legendPeak": "Expected volume peak",
+        "eventWithAlert": "{event}, expected volume peak",
         "legendLoad": "Higher expected load",
         "legendHoliday": "Holiday",
         "legendScheduled": "Scheduled cycle"
@@ -556,7 +560,10 @@
         "startTime": "Start time",
         "endDate": "End date",
         "endTime": "End time",
-        "invalidEventDates": "The end time must be after the start time.",
+        "invalidEventDates": "Enter a valid start and end date and time.",
+        "startDatePast": "Choose today or a later start date.",
+        "endDateBeforeStart": "Choose an end date on or after the start date.",
+        "endTimeAfterStart": "The end time must be after the start time.",
         "eventSaveFailed": "Could not save the event. Try again.",
         "channels": "Affected channels",
         "impact": "Expected impact",
@@ -564,7 +571,6 @@
         "visibility": "Visibility",
         "visibilityGlobal": "Network calendar",
         "visibilityPrivate": "Bank only",
-        "visibilityPrivateHint": "Only your bank can see this event.",
         "draft": {
           "title": "Draft with AI",
           "label": "Describe the event",
@@ -588,6 +594,60 @@
       "governanceNoteUser": "Bank User mode: read-only access to approved national events and your bank's calendar."
     },
     "alerts": {
+      "details": "Details",
+      "detailsFor": "Details for {channel}",
+      "contextTitle": "Alert context",
+      "peakTime": "Expected peak time",
+      "triggerLabel": {
+        "volume": "Volume threshold reached",
+        "surge": "Surge threshold reached",
+        "both": "Volume and surge thresholds reached"
+      },
+      "triggerSummary": {
+        "volume": "The forecast of {forecast} reached the configured volume limit of {threshold}.",
+        "surge": "The forecast was {surge} above usual volume and reached the configured rise of {surgeThreshold}.",
+        "both": "The forecast of {forecast} reached the volume limit of {threshold}. Its {surge} rise above usual volume also reached the configured rise of {surgeThreshold}."
+      },
+      "explanation": {
+        "generate": "Explain with AI",
+        "loading": "Generating explanation…",
+        "retry": "Retry AI explanation",
+        "generated": "AI-generated from this alert’s forecast and trigger.",
+        "fallback": "AI is unavailable. This explanation uses the forecast and alert rules.",
+        "detection": "How it was detected",
+        "trigger": "What triggered it",
+        "uncertainty": "What the range means",
+        "firstCheck": "What to verify first",
+        "fallbackDetection": "The forecast flagged an expected peak for {channel} in the {horizon} horizon.",
+        "fallbackUncertainty": "The model’s 80% prediction range spans {low} to {high} and {relation, select, above {lies above} below {lies below} other {overlaps}} the plotted threshold. Actual volume can fall outside this range."
+      },
+      "history": {
+        "title": "Alert history",
+        "source": "Demo alerts are counted at first detection. Date ranges end at the current replay time.",
+        "periodLabel": "Alert history period",
+        "periods": {
+          "24h": "Last 24h",
+          "7d": "Last 7 days",
+          "30d": "Last 30 days"
+        },
+        "priority": { "high": "High", "medium": "Medium", "low": "Low" },
+        "detected": "First detected",
+        "empty": "No alerts first detected in this period.",
+        "received": "{count, plural, one {alert received} other {alerts received}}",
+        "chartTitle": "Alerts received by detection date and priority",
+        "factors": "Likely drivers",
+        "unknownFactor": "No linked event",
+        "analyze": "Analyze history with AI",
+        "loading": "Analyzing alerts…",
+        "retry": "Retry AI analysis",
+        "unavailable": "AI is unavailable. This summary uses the visible alert records.",
+        "fallbackAssessment": "{count, plural, one {# alert was received} other {# alerts were received}}, including {high, number} high priority.",
+        "assessment": "Alert activity",
+        "drivers": "Likely drivers",
+        "nextCheck": "What to verify",
+        "evidenceLimit": "Alert history describes expected payment volumes. System health requires technical metrics."
+      },
+      "eventContext": "The forecast includes the estimated impact of <eventLink>{title}</eventLink>.",
       "horizon": "{duration} horizon",
       "priorityLevel": "{level, select, high {High priority} medium {Medium priority} low {Low priority} other {}}",
       "title": "Expected volume peak alerts",
@@ -603,14 +663,21 @@
         "thresholds": "Thresholds"
       },
       "filters": {
+        "priority": "Alert priority",
+        "category": "Related event category",
+        "allCategories": "All categories",
+        "horizon": "Forecast horizon",
         "allSeverities": "All priorities",
         "allHorizons": "All horizons"
       },
       "bar": {
         "forecast": "{volume} forecast",
         "threshold": "{threshold} threshold",
-        "over": "+{pct}% above threshold",
-        "range": "80% range: {low} – {high}"
+        "over": "{pct} above threshold",
+        "under": "{pct} below threshold",
+        "at": "At threshold",
+        "above": "Above threshold",
+        "range": "80% prediction range: {low} – {high}"
       },
       "ackedBy": "Acknowledged by {email} · {time}",
       "thresholds": {

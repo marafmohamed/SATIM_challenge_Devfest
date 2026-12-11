@@ -79,6 +79,7 @@ export interface ForecastPoint {
   baseline?: number;
   withoutEvent?: number;
   threshold: number;
+  thresholdRules?: { absoluteVolume: number; surgeVolume: number; surgePct: number };
   isPeak: boolean;
   eventId?: string;
 }
@@ -193,6 +194,7 @@ export interface EventImpactDetail {
 
 export type AlertSeverity = "high" | "medium" | "low";
 export type AlertStatus = "active" | "acknowledged";
+export type AlertTrigger = "volume" | "surge" | "both";
 
 export interface AlertItem {
   id: string;
@@ -206,6 +208,9 @@ export interface AlertItem {
   peakAt: string;
   forecastVolume: number;
   thresholdValue: number;
+  trigger: AlertTrigger;
+  absoluteThresholdValue: number;
+  surgeThresholdPct: number;
   surgePct: number;
   lowerBound: number;
   upperBound: number;

@@ -57,6 +57,7 @@ import {
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
+import { BANK_PAGE_ROUTES } from "@/lib/bank-routes";
 
 type HorizonMode = "1h" | "24h" | "7d" | "custom";
 const PAGE_SIZE = 12;
@@ -221,7 +222,8 @@ export function ForecastBreakdownView() {
         params.set("banks", selectedBanks.join(","));
       }
       if (focusTs) params.set("focus", focusTs);
-      return `/forecasts?${params.toString()}`;
+      const path = isOperator ? "/forecasts" : BANK_PAGE_ROUTES["/forecasts"];
+      return `${path}?${params.toString()}`;
     },
     [horizonMode, selectedChannels, isOperator, selectedBanks]
   );

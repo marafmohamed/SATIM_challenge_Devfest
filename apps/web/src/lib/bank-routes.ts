@@ -3,6 +3,7 @@ export const BANK_OVERVIEW = "/bank-space";
 export const BANK_PAGE_ROUTES = {
   "/": BANK_OVERVIEW,
   "/forecasts": `${BANK_OVERVIEW}/forecasts`,
+  "/forecasts/breakdown": `${BANK_OVERVIEW}/forecasts/breakdown`,
   "/events": `${BANK_OVERVIEW}/events`,
   "/alerts": `${BANK_OVERVIEW}/alerts`,
 } as const;

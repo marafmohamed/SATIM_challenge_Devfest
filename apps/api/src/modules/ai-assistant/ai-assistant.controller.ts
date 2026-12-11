@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard';
+import type { AuthenticatedRequest } from '../auth/auth.types';
 import {
   AiAssistantService,
   type SupportedLocale,
@@ -22,11 +23,14 @@ export class AiAssistantController {
 
   @Post('summarize-alert')
   @UseGuards(AuthGuard)
-  summarizeAlert(@Body() body: { alertId?: string; locale?: SupportedLocale }) {
-    return this.aiAssistant.summarizeAlert(
-      body?.alertId ?? '',
-      body?.locale ?? 'en',
-    );
+  summarizeAlert(@Body() body: unknown, @Req() request: AuthenticatedRequest) {
+    return this.aiAssistant.summarizeAlert(body, request.tenantScope!);
+  }
+
+  @Post('analyze-alert-history')
+  @UseGuards(AuthGuard)
+  analyzeAlertHistory(@Body() body: unknown, @Req() request: AuthenticatedRequest) {
+    return this.aiAssistant.analyzeAlertHistory(body, request.tenantScope!);
   }
 
   @Post('ask')

@@ -734,7 +734,7 @@ function buildHourlyPoints(
       : undefined;
     const spread = bank === "all" && horizon === "1h" ? 0.06 : 0.095;
     const baseline = Math.round(base * (1 + n * 0.05));
-    let threshold = hourlyThreshold;
+    let thresholdRules: ForecastPoint["thresholdRules"];
     if (bank !== "all" && singleChannel) {
       const rule =
         ctx.thresholdOverrides?.[singleChannel] ??
@@ -743,16 +743,21 @@ function buildHourlyPoints(
       const absoluteCutoff =
         hourlyThreshold *
         (rule.absoluteVolume / DEFAULT_THRESHOLDS[singleChannel].absoluteVolume);
-      threshold = Math.round(
-        Math.min(absoluteCutoff, baseline * (1 + rule.surgePct / 100))
-      );
+      thresholdRules = {
+        absoluteVolume: Math.round(absoluteCutoff),
+        surgeVolume: Math.round(baseline * (1 + rule.surgePct / 100)),
+        surgePct: rule.surgePct,
+      };
     }
+    const threshold = thresholdRules
+      ? Math.min(thresholdRules.absoluteVolume, thresholdRules.surgeVolume)
+      : hourlyThreshold;
 
     series.push({
       timestamp: ts.toISOString(), actual, forecast,
       lowerBound: Math.round(forecast * (1 - spread)),
       upperBound: Math.round(forecast * (1 + spread)),
-      baseline, threshold, eventId,
+      baseline, threshold, thresholdRules, eventId,
       isPeak: bank === "all" ? forecast >= threshold : forecast > threshold,
     });
   }
@@ -864,6 +869,10 @@ function buildOverviewForecast(
   };
 }
 
+function alertTrigger(volume: boolean, surge: boolean): AlertItem["trigger"] {
+  return volume && surge ? "both" : volume ? "volume" : "surge";
+}
+
 function buildAlerts(ctx: DataQueryContext): AlertItem[] {
   const stepOrder = getDemoStepMeta(ctx.demoStep).order;
   const aadlOn = isAadlApproved(ctx);
@@ -880,13 +889,15 @@ function buildAlerts(ctx: DataQueryContext): AlertItem[] {
   const mobileThrBase =
     ctx.thresholdOverrides?.mobile?.absoluteVolume ??
     DEFAULT_THRESHOLDS.mobile.absoluteVolume;
+  const internetSurgeThreshold = ctx.thresholdOverrides?.internet?.surgePct ?? DEFAULT_THRESHOLDS.internet.surgePct;
+  const mobileSurgeThreshold = ctx.thresholdOverrides?.mobile?.surgePct ?? DEFAULT_THRESHOLDS.mobile.surgePct;
 
   if (aadlOn && stepOrder >= 2) {
     const id = "alert-aadl-internet";
     const acked = ctx.acknowledgedAlertIds.includes(id);
     const vol = Math.round(2_240_000 * bankScale);
     const thr = Math.round(internetThrBase * bankScale);
-    if (bank !== "all" || vol >= thr || 38 >= (ctx.thresholdOverrides?.internet?.surgePct ?? DEFAULT_THRESHOLDS.internet.surgePct)) {
+    if (bank !== "all" || vol >= thr || 38 >= internetSurgeThreshold) {
       alerts.push({
         id,
         type: "expected_volume_peak",
@@ -899,6 +910,9 @@ function buildAlerts(ctx: DataQueryContext): AlertItem[] {
         peakAt: "2026-12-17T14:00:00Z",
         forecastVolume: vol,
         thresholdValue: thr,
+        absoluteThresholdValue: thr,
+        surgeThresholdPct: internetSurgeThreshold,
+        trigger: alertTrigger(vol >= thr, 38 >= internetSurgeThreshold),
         surgePct: 38,
         lowerBound: Math.round(vol * 0.9),
         upperBound: Math.round(vol * 1.11),
@@ -916,7 +930,7 @@ function buildAlerts(ctx: DataQueryContext): AlertItem[] {
   const paydayAcked = ctx.acknowledgedAlertIds.includes(paydayId);
   const mobileVol = Math.round(1_420_000 * bankScale);
   const mobileThr = Math.round(mobileThrBase * bankScale);
-  if (bank !== "all" || mobileVol >= mobileThr || 21 >= (ctx.thresholdOverrides?.mobile?.surgePct ?? DEFAULT_THRESHOLDS.mobile.surgePct)) {
+  if (bank !== "all" || mobileVol >= mobileThr || 21 >= mobileSurgeThreshold) {
     alerts.push({
       id: paydayId,
       type: "expected_volume_peak",
@@ -929,6 +943,9 @@ function buildAlerts(ctx: DataQueryContext): AlertItem[] {
       peakAt: bank === "all" ? "2026-12-20T11:00:00Z" : "2026-12-20T12:00:00Z",
       forecastVolume: mobileVol,
       thresholdValue: mobileThr,
+      absoluteThresholdValue: mobileThr,
+      surgeThresholdPct: mobileSurgeThreshold,
+      trigger: alertTrigger(mobileVol >= mobileThr, 21 >= mobileSurgeThreshold),
       surgePct: 21,
       lowerBound: Math.round(mobileVol * 0.92),
       upperBound: Math.round(mobileVol * 1.09),
@@ -953,12 +970,16 @@ function buildAlerts(ctx: DataQueryContext): AlertItem[] {
     const peakMs = Date.parse(alert.peakAt);
     const point = buildHourlyPoints({ ...ctx, channel: alert.channel }, alert.horizon)
       .find((item) => Date.parse(item.timestamp) === peakMs);
-    if (!point?.isPeak) return [];
+    if (!point?.isPeak || !point.thresholdRules) return [];
+    const { absoluteVolume, surgeVolume, surgePct } = point.thresholdRules;
     return [{
       ...alert,
       bankId: bank,
       forecastVolume: point.forecast,
       thresholdValue: point.threshold,
+      absoluteThresholdValue: absoluteVolume,
+      surgeThresholdPct: surgePct,
+      trigger: alertTrigger(point.forecast > absoluteVolume, point.forecast > surgeVolume),
       lowerBound: point.lowerBound,
       upperBound: point.upperBound,
       surgePct: point.baseline ? Math.round((point.forecast / point.baseline - 1) * 100) : 0,

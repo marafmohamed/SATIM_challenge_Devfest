@@ -7,10 +7,11 @@ import { resolveEventTitle, type EventItem } from "@/lib/data";
 import { CategoryIcon } from "./icons";
 import { StatusBadge } from "./status-badges";
 
-export function EventRow({ event, onSelect, timestamp }: {
+export function EventRow({ event, onSelect, timestamp, hasPeakAlert }: {
   event: EventItem;
   onSelect: () => void;
   timestamp?: string;
+  hasPeakAlert?: boolean;
 }) {
   const format = useFormatter();
   const tEvents = useTranslations("eventsData");
@@ -40,8 +41,14 @@ export function EventRow({ event, onSelect, timestamp }: {
           {" · "}
           {t(`banks.${event.bankId ?? "global"}`)}
         </span>
-        <span className="mt-1.5 block">
+        <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
           <StatusBadge status={event.status} />
+          {hasPeakAlert && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-dark">
+              <span className="size-1.5 rounded-full bg-brand-primary" aria-hidden="true" />
+              {t("status.expectedPeak")}
+            </span>
+          )}
         </span>
       </span>
       <ArrowRightIcon

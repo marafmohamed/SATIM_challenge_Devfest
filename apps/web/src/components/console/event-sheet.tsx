@@ -13,7 +13,12 @@ import {
 } from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import {
   Dialog,
   DialogContent,
@@ -24,14 +29,24 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  dataSource,
+  getDemoStepMeta,
+  isActiveAlert,
   resolveEventDescription,
   resolveEventTitle,
+  type EventImpactDetail,
   type EventItem,
 } from "@/lib/data";
+import { BANK_PAGE_ROUTES } from "@/lib/bank-routes";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { CategoryIcon } from "./icons";
-import { ChannelPill, ConfidenceMark, StatusBadge } from "./status-badges";
+import {
+  ChannelPill,
+  ConfidenceMark,
+  SeverityDot,
+  StatusBadge,
+} from "./status-badges";
 import { ExpandableText } from "./expandable-text";
 import { PAYMENT_TIME_ZONE, paymentDate } from "@/lib/payment-time";
 import { cn } from "@/lib/utils";
@@ -54,6 +69,25 @@ interface EventSheetProps {
   onRequestReject?: (event: EventItem) => void;
 }
 
+function getImpactComparison(impact: EventImpactDetail) {
+  const start = Date.parse(impact.event.startAt);
+  const end = Date.parse(impact.event.endAt);
+  let comparison:
+    | { timestamp: string; forecast: number; baseline: number }
+    | undefined;
+  let largestIncrease = -Infinity;
+
+  for (const { timestamp, forecast, withoutEvent } of impact.series) {
+    const time = Date.parse(timestamp);
+    if (withoutEvent === undefined || time < start || time >= end) continue;
+    const increase = forecast - withoutEvent;
+    if (increase <= largestIncrease) continue;
+    largestIncrease = increase;
+    comparison = { timestamp, forecast, baseline: withoutEvent };
+  }
+  return comparison;
+}
+
 export function EventSheet({
   event,
   open,
@@ -69,16 +103,17 @@ export function EventSheet({
   const tCommon = useTranslations("common");
   const tSheet = useTranslations("eventSheet");
   const tBank = useTranslations("pages.bankSpace");
+  const tAlerts = useTranslations("pages.alerts");
+  const tAlertContent = useTranslations("alertsData");
   const tApprovals = useTranslations("pages.events.approvals");
   const format = useFormatter();
   const router = useRouter();
-  const { approveEvent, rejectEvent } = useDemoReplay();
+  const { queryContext, approveEvent, rejectEvent } = useDemoReplay();
   const { account } = useDemoSession();
 
   const [inlineRejectOpen, setInlineRejectOpen] = React.useState(false);
   const [inlineRejectReason, setInlineRejectReason] = React.useState("");
 
-  // Reset inline reject state whenever dialog closes or switches event
   React.useEffect(() => {
     setInlineRejectOpen(false);
     setInlineRejectReason("");
@@ -86,6 +121,22 @@ export function EventSheet({
 
   const isOperator = account.role === "OPERATOR";
   const canCreate = account.role !== "BANK_USER";
+  const showImpact =
+    !event?.sharedOnly && (isOperator || event?.status === "approved");
+
+  const impact = React.useMemo(() => {
+    if (!event || !showImpact || isOperator) return null;
+    return dataSource.getEventImpact(queryContext, event.id);
+  }, [event, isOperator, queryContext, showImpact]);
+
+  const linkedAlerts = React.useMemo(() => {
+    if (!event || isOperator) return [];
+    const nowIso = getDemoStepMeta(queryContext.demoStep).nowIso;
+    return dataSource
+      .getAlerts(queryContext)
+      .filter((alert) => alert.eventId === event.id && isActiveAlert(alert, nowIso))
+      .sort((a, b) => a.peakAt.localeCompare(b.peakAt));
+  }, [event, isOperator, queryContext]);
 
   if (!event && !dateKey) return null;
 
@@ -164,7 +215,11 @@ export function EventSheet({
                         className="flex w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-surface-subtle/60 focus-visible:outline-2 focus-visible:outline-ring"
                       >
                         <div className="flex min-w-0 items-center gap-3">
-                          <CategoryIcon category={item.category} colored className="size-4.5 shrink-0" />
+                          <CategoryIcon
+                            category={item.category}
+                            colored
+                            className="size-4.5 shrink-0"
+                          />
                           <div className="min-w-0">
                             <p className="truncate text-sm font-medium text-foreground">
                               {resolveEventTitle(item, tEvents)}
@@ -249,8 +304,6 @@ export function EventSheet({
   // Mode 2: Single Event Overview Dialog
   if (!event) return null;
 
-  const showImpact =
-    !event.sharedOnly && (isOperator || event.status === "approved");
   const start = new Date(event.startAt);
   const end = new Date(event.endAt);
   const spansDays = paymentDate(start) !== paymentDate(end);
@@ -263,6 +316,20 @@ export function EventSheet({
           (item) => item.action === "rejected" || item.action === "approved"
         )
       : undefined;
+  const comparison =
+    !isOperator && impact && linkedAlerts.length === 0
+      ? getImpactComparison(impact)
+      : undefined;
+
+  const formatHour = (timestamp: string) =>
+    format.dateTime(new Date(timestamp), {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: PAYMENT_TIME_ZONE,
+    });
 
   const isPendingOperator =
     event.status === "pending_approval" && isOperator;
@@ -335,10 +402,7 @@ export function EventSheet({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        aria-describedby={undefined}
-        className="sm:max-w-xl"
-      >
+      <DialogContent aria-describedby={undefined} className="sm:max-w-xl">
         <div className="flex max-h-[78dvh] flex-col gap-4 overflow-y-auto pr-0.5">
           {/* Optional back link when opened from a multi-event calendar day */}
           {dateKey && dayEvents.length > 1 && onBackToDay && (
@@ -435,47 +499,146 @@ export function EventSheet({
             </div>
           )}
 
-          {/* Slim impact summary strip (replaces squished inline chart) */}
+          {/* Slim impact summary strip */}
           {showImpact && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/80 bg-surface-subtle/60 px-4 py-3">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-[11px] font-medium text-muted-foreground">
-                  {tSheet("estimatedEffect")}
-                </span>
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <span
-                    className={cn(
-                      "text-xl font-bold tabular-nums",
-                      isHighLift ? "text-brand-primary" : "text-foreground"
-                    )}
-                  >
-                    +{event.estimatedLiftPct}%
+            <div className="flex flex-col gap-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/80 bg-surface-subtle/60 px-4 py-3">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    {tSheet("estimatedEffect")}
                   </span>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {tSheet("rangeCompact", {
-                      low: event.liftRangeLowPct,
-                      high: event.liftRangeHighPct,
-                    })}
-                  </span>
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span
+                      className={cn(
+                        "text-xl font-bold tabular-nums",
+                        isHighLift ? "text-brand-primary" : "text-foreground"
+                      )}
+                    >
+                      +{event.estimatedLiftPct}%
+                    </span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {tSheet("rangeCompact", {
+                        low: event.liftRangeLowPct,
+                        high: event.liftRangeHighPct,
+                      })}
+                    </span>
+                  </div>
                 </div>
+
+                {isOperator && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="gap-1.5 bg-card text-xs shadow-none"
+                    onClick={() => {
+                      onOpenChange(false);
+                      router.push(`/forecasts?tab=impact&event=${event.id}`);
+                    }}
+                  >
+                    {tSheet("viewImpact")}
+                    <ArrowRightIcon aria-hidden="true" className="size-3.5" />
+                  </Button>
+                )}
               </div>
 
-              {isOperator && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="gap-1.5 bg-card text-xs shadow-none"
-                  onClick={() => {
-                    onOpenChange(false);
-                    router.push(`/forecasts?tab=impact&event=${event.id}`);
-                  }}
-                >
-                  {tSheet("viewImpact")}
-                  <ArrowRightIcon aria-hidden="true" className="size-3.5" />
-                </Button>
+              {/* Bank-role hourly comparison when no active linked alerts */}
+              {impact && comparison && (
+                <div className="rounded-lg border border-border/80 bg-surface-subtle/40 px-4 py-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <p className="text-xs font-medium text-foreground">
+                      {tSheet("largestHourlyIncrease")}
+                    </p>
+                    <p className="flex items-baseline gap-1.5 text-xs text-muted-foreground">
+                      <span>{tCommon(`channels.${impact.primaryChannel}`)}</span>
+                      <span>·</span>
+                      <time dateTime={comparison.timestamp} className="tabular-nums">
+                        {formatHour(comparison.timestamp)}
+                      </time>
+                    </p>
+                  </div>
+                  <dl className="mt-2.5 grid grid-cols-2 gap-3 border-t border-border/70 pt-2.5">
+                    <div>
+                      <dt className="text-[11px] text-muted-foreground">
+                        {tCommon("chart.withoutEvent")}
+                      </dt>
+                      <dd className="mt-0.5 text-sm font-semibold text-foreground tabular-nums">
+                        {format.number(comparison.baseline)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-muted-foreground">
+                        {tCommon("chart.withEvent")}
+                      </dt>
+                      <dd className="mt-0.5 text-sm font-semibold text-foreground tabular-nums">
+                        {format.number(comparison.forecast)}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
               )}
             </div>
+          )}
+
+          {/* Bank-role linked active peak alerts */}
+          {linkedAlerts.length > 0 && (
+            <section className="flex flex-col gap-2">
+              <h3 className="text-xs font-semibold text-foreground">
+                {tSheet("linkedAlerts")}
+              </h3>
+              <div className="divide-y divide-border rounded-lg border border-border">
+                {linkedAlerts.map((alert) => (
+                  <Collapsible key={alert.id} className="px-3">
+                    <CollapsibleTrigger className="group/peak flex w-full items-start justify-between gap-3 rounded-sm py-2.5 text-left focus-visible:outline-2 focus-visible:outline-ring">
+                      <span className="flex min-w-0 flex-col gap-0.5">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold">
+                          {tCommon(`channels.${alert.channel}`)}
+                          <span className="inline-flex items-center gap-1.5 font-medium">
+                            <SeverityDot severity={alert.severity} />
+                            {tAlerts("priorityLevel", { level: alert.severity })}
+                          </span>
+                        </span>
+                        <time
+                          dateTime={alert.peakAt}
+                          className="text-xs text-muted-foreground tabular-nums"
+                        >
+                          {formatHour(alert.peakAt)}
+                        </time>
+                        <span className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
+                          <span>
+                            {tAlerts("bar.forecast", {
+                              volume: format.number(alert.forecastVolume),
+                            })}
+                          </span>
+                          <span>
+                            {tAlerts("bar.threshold", {
+                              threshold: format.number(alert.thresholdValue),
+                            })}
+                          </span>
+                        </span>
+                      </span>
+                      <ChevronDownIcon
+                        aria-hidden="true"
+                        className="mt-0.5 size-4 shrink-0 text-muted-foreground motion-safe:transition-transform group-aria-expanded/peak:rotate-180"
+                      />
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="flex flex-col items-start gap-2 border-t border-border py-2.5">
+                      <p className="text-xs leading-relaxed text-foreground">
+                        {tAlertContent(alert.suggestedActionKey)}
+                      </p>
+                      <Button asChild variant="outline" size="sm">
+                        <Link
+                          href={`${BANK_PAGE_ROUTES["/alerts"]}#${alert.id}`}
+                          onClick={() => onOpenChange(false)}
+                        >
+                          {tSheet("viewAlert")}
+                        </Link>
+                      </Button>
+                    </CollapsibleContent>
+                  </Collapsible>
+                ))}
+              </div>
+            </section>
           )}
 
           {/* Inline reject box (when opened outside EventsView) */}
@@ -588,7 +751,8 @@ export function EventSheet({
         </div>
 
         {/* Footer actions */}
-        {(isPendingOperator || (event.status === "approved" && !event.sharedOnly)) &&
+        {(isPendingOperator ||
+          (event.status === "approved" && !event.sharedOnly && isOperator)) &&
           !inlineRejectOpen && (
             <DialogFooter>
               {isPendingOperator ? (

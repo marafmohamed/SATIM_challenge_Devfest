@@ -38,7 +38,8 @@ import { EventRow } from "@/components/console/event-row";
 
 interface EventsCalendarProps {
   events: EventItem[];
-  timeline: DailyTimelinePoint[];
+  timeline?: DailyTimelinePoint[];
+  activeAlertEventIds?: ReadonlySet<string>;
   nowIso: string;
   onSelectEvent: (eventId: string) => void;
   onSelectDate?: (dateKey: string) => void;
@@ -60,6 +61,7 @@ function exclusiveCalendarEnd(endAt: string) {
 export function EventsCalendar({
   events,
   timeline,
+  activeAlertEventIds,
   nowIso,
   onSelectEvent,
   onSelectDate,
@@ -90,7 +92,7 @@ export function EventsCalendar({
       baseYear + 1,
       activeYear,
     ]);
-    for (const pt of timeline) {
+    for (const pt of timeline ?? []) {
       const y = Number(pt.date.slice(0, 4));
       if (Number.isFinite(y)) years.add(y);
     }
@@ -123,7 +125,7 @@ export function EventsCalendar({
   // Map YYYY-MM-DD -> load tier so day cells subtly act as a volume load map
   const loadByDate = React.useMemo(() => {
     const map = new Map<string, "high" | "med">();
-    for (const pt of timeline) {
+    for (const pt of timeline ?? []) {
       if (pt.isPeak) {
         map.set(pt.date, "high");
       } else if (pt.forecast >= pt.threshold * 0.84) {
@@ -161,24 +163,29 @@ export function EventsCalendar({
   function renderEventContent(arg: EventDisplayInfo) {
     const evt = arg.event.extendedProps.item as EventItem | undefined;
     if (!evt) return null;
+    const hasPeak = activeAlertEventIds?.has(evt.id) ?? evt.linkedToPeak;
+    const peakLabel = activeAlertEventIds?.has(evt.id)
+      ? t("eventWithAlert", { event: arg.event.title })
+      : arg.event.title;
 
     const isPending = evt.status === "pending_approval";
     const isProposed = evt.confidence === "proposed" || isPending;
 
     const chipStyle = isProposed
       ? "border-dashed border-amber-400/90 bg-amber-50 text-amber-950"
-      : evt.linkedToPeak
+      : hasPeak
         ? "border-brand-primary/40 bg-white text-foreground shadow-2xs"
         : "border-border/90 bg-white text-foreground";
 
     return (
       <div
+        title={activeAlertEventIds ? peakLabel : undefined}
         className={cn(
           "flex min-h-5 w-full cursor-pointer items-center justify-center gap-1 overflow-hidden rounded-sm border px-0.5 text-[11px] leading-tight font-medium transition-colors hover:border-foreground/35 sm:justify-start sm:px-1.5",
           chipStyle
         )}
       >
-        {evt.linkedToPeak && (
+        {hasPeak && (
           <span
             aria-hidden="true"
             className="hidden size-1.5 shrink-0 rounded-full bg-brand-primary sm:block"
@@ -189,7 +196,13 @@ export function EventsCalendar({
           colored
           className="size-3 shrink-0"
         />
-        <span className="hidden truncate sm:inline">{arg.event.title}</span>
+        <span
+          aria-hidden={activeAlertEventIds ? true : undefined}
+          className="hidden truncate sm:inline"
+        >
+          {arg.event.title}
+        </span>
+        {activeAlertEventIds && <span className="sr-only">{peakLabel}</span>}
         <ConfidenceMark
           confidence={evt.confidence}
           className="ml-auto hidden shrink-0 lg:inline-block"
@@ -324,8 +337,10 @@ export function EventsCalendar({
           eventColor="transparent"
           eventContent={renderEventContent}
           eventDidMount={(info) => {
-            info.el.title = info.event.title;
-            info.el.setAttribute("aria-label", info.event.title);
+            if (!activeAlertEventIds) {
+              info.el.title = info.event.title;
+              info.el.setAttribute("aria-label", info.event.title);
+            }
           }}
           eventClick={(info) => {
             info.jsEvent.preventDefault();
@@ -349,6 +364,7 @@ export function EventsCalendar({
             <EventRow
               key={event.id}
               event={event}
+              hasPeakAlert={activeAlertEventIds?.has(event.id)}
               onSelect={() => onSelectEvent(event.id)}
             />
           ))}
@@ -375,10 +391,12 @@ export function EventsCalendar({
           <span className="size-2.5 rounded-xs border border-dashed border-amber-400 bg-amber-50" />
           {t("legendProposed")}
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="size-3 rounded-xs bg-brand-tint ring-1 ring-brand-primary/25" />
-          {t("legendLoad")}
-        </span>
+        {timeline && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-3 rounded-xs bg-brand-tint ring-1 ring-brand-primary/25" />
+            {t("legendLoad")}
+          </span>
+        )}
       </div>
     </section>
   );

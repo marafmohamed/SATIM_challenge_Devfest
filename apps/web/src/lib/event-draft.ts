@@ -1,5 +1,6 @@
+import { parseISO } from "date-fns";
 import { API_BASE_URL, requestDemoToken } from "@/lib/demo-accounts";
-import { paymentDate, paymentTime } from "@/lib/payment-time";
+import { PAYMENT_TIME_OFFSET, paymentDate, paymentTime } from "@/lib/payment-time";
 import type { ChannelId, EventCategory, EventConfidence, EventImpact } from "@/lib/data/types";
 
 export const EVENT_CATEGORIES = [
@@ -25,7 +26,7 @@ export interface EventDraftFields {
   description: string;
 }
 
-function readDraftFields(value: unknown): Partial<EventDraftFields> {
+export function readDraftFields(value: unknown): Partial<EventDraftFields> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const data = value as Record<string, unknown>;
   const fields: Partial<EventDraftFields> = {};
@@ -50,8 +51,8 @@ function readDraftFields(value: unknown): Partial<EventDraftFields> {
     ["endAt", "endDate", "endTime"],
   ] as const) {
     const raw = data[key];
-    if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:\d{2})$/.test(raw)) continue;
-    const timestamp = new Date(raw);
+    if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?$/.test(raw)) continue;
+    const timestamp = parseISO(/(?:Z|[+-]\d{2}:\d{2})$/.test(raw) ? raw : `${raw}${PAYMENT_TIME_OFFSET}`);
     if (Number.isNaN(timestamp.getTime())) continue;
     fields[dateField] = paymentDate(timestamp);
     fields[timeField] = paymentTime(timestamp);

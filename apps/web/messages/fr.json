@@ -247,7 +247,7 @@
     "paydayMobileAction": "Contrôler la profondeur des files passerelle Mobile avant l'ouverture matinale."
   },
   "aiAssistant": {
-    "buttonLabel": "Ask AI",
+    "buttonLabel": "Demander à l’IA",
     "title": "Assistant IA Prévisions",
     "subtitle": "Copilote lecture seule · validation humaine requise",
     "intro": "Posez une question sur les pics attendus, les facteurs explicatifs, la précision du modèle, ou décrivez un événement en texte libre pour le pré-remplir.",
@@ -271,6 +271,9 @@
   "eventSheet": {
     "confidence": "Confiance dans l’événement",
     "estimatedEffect": "Impact estimé sur le volume",
+    "largestHourlyIncrease": "Plus forte hausse horaire estimée",
+    "linkedAlerts": "Alertes de pic actives",
+    "viewAlert": "Voir l’alerte complète",
     "rangeNote": "Fourchette +{low} % à +{high} % · estimation, non causalité prouvée",
     "rangeCompact": "Fourchette +{low} % à +{high} %",
     "viewImpact": "Voir l'impact",
@@ -527,6 +530,7 @@
         "legendEstimated": "Estimé",
         "legendProposed": "Proposé / en attente",
         "legendPeak": "Pic de volume attendu",
+        "eventWithAlert": "{event}, pic de volume attendu",
         "legendLoad": "Charge prévue élevée",
         "legendHoliday": "Férié / Fête",
         "legendScheduled": "Cycle programmé"
@@ -556,7 +560,10 @@
         "startTime": "Heure de début",
         "endDate": "Date de fin",
         "endTime": "Heure de fin",
-        "invalidEventDates": "La date et l’heure de fin doivent suivre celles du début.",
+        "invalidEventDates": "Saisissez des dates et heures de début et de fin valides.",
+        "startDatePast": "Choisissez aujourd’hui ou une date de début ultérieure.",
+        "endDateBeforeStart": "Choisissez une date de fin à partir de la date de début.",
+        "endTimeAfterStart": "L’heure de fin doit être postérieure à l’heure de début.",
         "eventSaveFailed": "Impossible d’enregistrer l’événement. Réessayez.",
         "channels": "Canaux concernés",
         "impact": "Impact attendu",
@@ -564,7 +571,6 @@
         "visibility": "Visibilité",
         "visibilityGlobal": "Calendrier réseau",
         "visibilityPrivate": "Banque uniquement",
-        "visibilityPrivateHint": "Seule votre banque peut voir cet événement.",
         "draft": {
           "title": "Brouillon avec l’IA",
           "label": "Décrivez l’événement",
@@ -588,6 +594,60 @@
       "governanceNoteUser": "Mode Utilisateur Banque : consultation en lecture seule du calendrier national et de votre banque."
     },
     "alerts": {
+      "details": "Détails",
+      "detailsFor": "Détails pour {channel}",
+      "contextTitle": "Contexte de l’alerte",
+      "peakTime": "Heure du pic attendu",
+      "triggerLabel": {
+        "volume": "Seuil de volume atteint",
+        "surge": "Seuil de hausse atteint",
+        "both": "Seuils de volume et de hausse atteints"
+      },
+      "triggerSummary": {
+        "volume": "La prévision de {forecast} atteint le seuil de volume fixé à {threshold}.",
+        "surge": "La prévision dépasse de {surge} le volume habituel et atteint le seuil de hausse fixé à {surgeThreshold}.",
+        "both": "La prévision de {forecast} atteint le seuil de volume fixé à {threshold}. La hausse de {surge} par rapport au volume habituel atteint aussi le seuil de {surgeThreshold}."
+      },
+      "explanation": {
+        "generate": "Expliquer avec l’IA",
+        "loading": "Génération de l’explication…",
+        "retry": "Réessayer avec l’IA",
+        "generated": "Explication générée par l’IA à partir de la prévision et du déclencheur.",
+        "fallback": "L’IA est indisponible. Cette explication repose sur la prévision et les règles d’alerte.",
+        "detection": "Comment le pic a été détecté",
+        "trigger": "Ce qui a déclenché l’alerte",
+        "uncertainty": "Ce que signifie l’intervalle",
+        "firstCheck": "Quoi vérifier en premier",
+        "fallbackDetection": "La prévision signale un pic attendu pour le canal {channel} à l’horizon {horizon}.",
+        "fallbackUncertainty": "L’intervalle de prévision à 80 % va de {low} à {high}. Il {relation, select, above {se situe au-dessus du seuil affiché} below {se situe en dessous du seuil affiché} other {recoupe le seuil affiché}}. Le volume réel peut se situer en dehors de cet intervalle."
+      },
+      "history": {
+        "title": "Historique des alertes",
+        "source": "Les alertes de simulation sont comptées à leur première détection. Les périodes se terminent à l’heure de simulation actuelle.",
+        "periodLabel": "Période de l’historique des alertes",
+        "periods": {
+          "24h": "24 dernières heures",
+          "7d": "7 derniers jours",
+          "30d": "30 derniers jours"
+        },
+        "priority": { "high": "Élevée", "medium": "Moyenne", "low": "Faible" },
+        "detected": "Première détection",
+        "empty": "Aucune première détection sur cette période.",
+        "received": "{count, plural, one {alerte reçue} other {alertes reçues}}",
+        "chartTitle": "Alertes reçues par date de détection et par priorité",
+        "factors": "Facteurs probables",
+        "unknownFactor": "Aucun événement associé",
+        "analyze": "Analyser l’historique avec l’IA",
+        "loading": "Analyse des alertes…",
+        "retry": "Relancer l’analyse IA",
+        "unavailable": "L’IA est indisponible. Ce résumé repose sur les alertes visibles.",
+        "fallbackAssessment": "{count, plural, one {# alerte a été reçue} other {# alertes ont été reçues}}, dont {high, number} de priorité élevée.",
+        "assessment": "Activité des alertes",
+        "drivers": "Facteurs probables",
+        "nextCheck": "Points à vérifier",
+        "evidenceLimit": "L’historique décrit les volumes de paiement attendus. L’état du système nécessite des métriques techniques."
+      },
+      "eventContext": "La hausse prévue est associée à l’événement <eventLink>{title}</eventLink>.",
       "horizon": "Horizon {duration}",
       "priorityLevel": "{level, select, high {Priorité élevée} medium {Priorité moyenne} low {Priorité faible} other {}}",
       "empty": "Aucune alerte ne correspond à ces filtres.",
@@ -603,14 +663,21 @@
         "thresholds": "Seuils"
       },
       "filters": {
+        "priority": "Priorité de l’alerte",
+        "category": "Catégorie de l’événement associé",
+        "allCategories": "Toutes les catégories",
+        "horizon": "Horizon de prévision",
         "allSeverities": "Toutes les priorités",
         "allHorizons": "Tous les horizons"
       },
       "bar": {
         "forecast": "{volume} prévu",
         "threshold": "seuil {threshold}",
-        "over": "+{pct} % au-dessus du seuil",
-        "range": "Intervalle 80 % : {low} – {high}"
+        "over": "{pct} au-dessus du seuil",
+        "under": "{pct} sous le seuil",
+        "at": "Au seuil",
+        "above": "Au-dessus du seuil",
+        "range": "Intervalle de prévision à 80 % : {low} – {high}"
       },
       "ackedBy": "Acquittée par {email} · {time}",
       "thresholds": {

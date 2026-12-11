@@ -85,10 +85,15 @@ Controlled by `AI_ASSISTANT_ENABLED=true|false`. Returns `503` or clean fallback
 | Method | Endpoint | Body | Response |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/ai/draft-event` | `{ text: string, locale: "en" \| "fr" }` | `{ draft: Partial<EventDto>, requiresHumanApproval: true, provider: string, model?: string, note?: string }` |
-| `POST` | `/api/ai/summarize-alert` | `{ alertId: string, locale: "en" \| "fr" }` | `{ summary: string, keyFactors: string[] }` |
+| `POST` | `/api/ai/summarize-alert` | `{ alertId, bankId, locale, horizon, trigger, forecastVolume, thresholdValue, absoluteThresholdValue, surgePct, surgeThresholdPct, lowerBound, upperBound }` | `{ alertId, explanation: { detection, trigger, uncertainty, firstCheck }, provider, model }` |
+| `POST` | `/api/ai/analyze-alert-history` | `{ locale, through, period?: "24h" \| "7d" \| "30d", alerts: [{ alertId, bankId, severity, trigger, firstSeen }] }` | `{ analysis: { assessment, drivers, nextCheck }, provider, model }` |
 | `POST` | `/api/ai/ask` | `{ question: string, locale: "en" \| "fr" }` | `{ answer: string, groundedIn: string[] }` |
 
 Event drafts can include a title, description, category, channels, expected impact, confidence, and complete ISO 8601 timestamps with offsets. The caller reviews the suggested fields and chooses event visibility before submitting separately. With the assistant enabled and the model unconfigured, the draft copies the prompt to the description and returns a localized note.
+
+Alert explanations currently accept a synthetic replay snapshot because the live alerts endpoint is pending. The authenticated endpoint allows only known demo alert IDs. It checks bank scope against the signed-in account and provides the channel, estimated event factor, and verification context from server-owned demo metadata. The snapshot supplies the selected replay measurements and rule (`volume`, `surge`, or `both`). If generation is unavailable, the frontend labels and shows an explanation from the visible forecast and alert rules. For live data, resolve the alert and its evidence server-side by ID.
+
+Alert history analysis uses the same demo ID and scope checks. The request contains unique replay alerts in the selected period and the replay phase that ends the period. The assistant summarizes notice volumes, associated factors, and a verification check from the allowed records in read-only mode. The alert history is reconstructed with the current demo rules until persisted alert history is available.
 
 ## 6. ML Service Boundary (`services/ml` — Flexible for AI Grid)
 Keep the NestJS ↔ ML boundary minimal so `services/ml` can run locally in Docker or remotely on AI Grid via `ML_SERVICE_URL`:

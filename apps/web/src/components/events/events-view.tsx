@@ -26,6 +26,7 @@ import {
 import {
   dataSource,
   getDemoStepMeta,
+  isActiveAlert,
   resolveEventDescription,
   resolveEventTitle,
   type ChannelId,
@@ -193,11 +194,27 @@ export function EventsView({
     () => dataSource.getEvents(scopedCtx),
     [scopedCtx]
   );
+  const nowIso = getDemoStepMeta(queryContext.demoStep).nowIso;
 
   const timeline = React.useMemo(
-    () => dataSource.getTimelineSeries(scopedCtx),
-    [scopedCtx]
+    () => (isOperator ? dataSource.getTimelineSeries(scopedCtx) : undefined),
+    [isOperator, scopedCtx]
   );
+
+  const activeAlertEventIds = React.useMemo(() => {
+    if (isOperator) return undefined;
+    const alerts = dataSource.getAlerts(scopedCtx);
+    return new Set(
+      alerts
+        .filter(
+          (alert) =>
+            isActiveAlert(alert, nowIso) &&
+            (selectedChannels.length === 0 ||
+              selectedChannels.includes(alert.channel))
+        )
+        .map((alert) => alert.eventId)
+    );
+  }, [isOperator, nowIso, scopedCtx, selectedChannels]);
 
   const filteredEvents = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -347,7 +364,11 @@ export function EventsView({
           const evt = row.original;
           return (
             <div className="flex items-center gap-2.5">
-              <CategoryIcon category={evt.category} colored className="size-4.5 shrink-0" />
+              <CategoryIcon
+                category={evt.category}
+                colored
+                className="size-4.5 shrink-0"
+              />
               <div className="min-w-0">
                 <p className="truncate font-medium text-foreground">
                   {resolveEventTitle(evt, tEvents)}
@@ -613,8 +634,9 @@ export function EventsView({
           <EventsCalendar
             events={filteredEvents}
             timeline={timeline}
+            activeAlertEventIds={activeAlertEventIds}
             mobileAgenda={!isOperator}
-            nowIso={getDemoStepMeta(queryContext.demoStep).nowIso}
+            nowIso={nowIso}
             onSelectEvent={handleCalendarEventClick}
             onSelectDate={handleCalendarDateClick}
             toolbarFilters={
@@ -800,7 +822,11 @@ export function EventsView({
                     >
                       {/* Left: Category icon + scannable overview */}
                       <div className="flex min-w-0 flex-1 items-center gap-3.5">
-                        <CategoryIcon category={evt.category} colored className="size-5 shrink-0" />
+                        <CategoryIcon
+                          category={evt.category}
+                          colored
+                          className="size-5 shrink-0"
+                        />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <button

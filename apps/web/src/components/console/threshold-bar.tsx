@@ -1,96 +1,46 @@
 "use client";
 
-import * as React from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 
-interface ThresholdBarProps {
+export function ThresholdBar({ forecastVolume, thresholdValue, className }: {
   forecastVolume: number;
   thresholdValue: number;
-  lowerBound?: number;
-  upperBound?: number;
   className?: string;
-}
-
-/**
- * Horizontal comparison bar: forecast volume vs configured threshold.
- * Shows ink fill up to the threshold tick and SATIM red overflow above it.
- */
-export function ThresholdBar({
-  forecastVolume,
-  thresholdValue,
-  lowerBound,
-  upperBound,
-  className,
-}: ThresholdBarProps) {
+}) {
   const t = useTranslations("pages.alerts.bar");
   const format = useFormatter();
-
-  const maxScale = Math.max(forecastVolume, thresholdValue) * 1.15;
-  const thresholdPct = Math.min(
-    92,
-    Math.max(10, (thresholdValue / Math.max(1, maxScale)) * 100)
-  );
-  const forecastPct = Math.min(
-    100,
-    (forecastVolume / Math.max(1, maxScale)) * 100
-  );
-  const baseFillPct = Math.min(forecastPct, thresholdPct);
-  const overflowPct = Math.max(0, forecastPct - thresholdPct);
-  const overPct = Math.round(
-    ((forecastVolume - thresholdValue) / Math.max(1, thresholdValue)) * 100
-  );
-
-  const compact = (val: number) =>
-    format.number(val, { notation: "compact", maximumFractionDigits: 2 });
+  const scale = Math.max(forecastVolume, thresholdValue, 1) * 1.1;
+  const cutoff = (thresholdValue / scale) * 100;
+  const forecast = (forecastVolume / scale) * 100;
+  const excess = Math.max(0, forecast - cutoff);
+  const change = thresholdValue > 0
+    ? (forecastVolume - thresholdValue) / thresholdValue
+    : undefined;
+  const status = forecastVolume === thresholdValue
+    ? t("at")
+    : change === undefined
+      ? t("above")
+      : t(change > 0 ? "over" : "under", {
+          pct: format.number(Math.abs(change), { style: "percent", maximumFractionDigits: 1 }),
+        });
 
   return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs tabular-nums">
-        <div className="flex flex-wrap items-baseline gap-2">
-          <span className="font-semibold text-foreground">
-            {t("forecast", { volume: compact(forecastVolume) })}
-          </span>
-          <span className="text-muted-foreground">
-            / {t("threshold", { threshold: compact(thresholdValue) })}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-baseline gap-3">
-          {lowerBound !== undefined && upperBound !== undefined && (
-            <span className="text-[11px] text-muted-foreground">
-              {t("range", {
-                low: compact(lowerBound),
-                high: compact(upperBound),
-              })}
-            </span>
-          )}
-          {overPct > 0 && (
-            <span className="font-semibold text-brand-primary">
-              {t("over", { pct: overPct })}
-            </span>
-          )}
-        </div>
+    <div className={cn("flex min-w-0 flex-col gap-2 tabular-nums", className)}>
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <span className="text-sm font-semibold">{t("forecast", { volume: format.number(forecastVolume) })}</span>
+        <span className="text-xs text-muted-foreground">{t("threshold", { threshold: format.number(thresholdValue) })}</span>
       </div>
-
-      {/* Track */}
-      <div className="relative h-2 w-full overflow-hidden rounded-full bg-surface-subtle ring-1 ring-border/70">
-        <div
-          style={{ width: `${baseFillPct}%` }}
-          className="absolute inset-y-0 left-0 bg-accent-blue transition-all duration-300"
-        />
-        {overflowPct > 0 && (
-          <div
-            style={{ left: `${thresholdPct}%`, width: `${overflowPct}%` }}
-            className="absolute inset-y-0 bg-brand-primary transition-all duration-300"
-          />
+      <div aria-hidden="true" className="relative h-2 overflow-hidden rounded-full bg-muted ring-1 ring-inset ring-border">
+        <div className="absolute inset-y-0 left-0 bg-accent-blue" style={{ width: `${Math.min(forecast, cutoff)}%` }} />
+        {excess > 0 && (
+          <div className="absolute inset-y-0 bg-brand-primary" style={{ left: `${cutoff}%`, width: `${excess}%` }} />
         )}
-        {/* Threshold marker tick */}
-        <span
-          aria-hidden="true"
-          style={{ left: `${thresholdPct}%` }}
-          className="absolute inset-y-0 w-0.5 bg-foreground"
-        />
+        <span className="absolute inset-y-0 w-0.5 bg-foreground" style={{ left: `${cutoff}%` }} />
       </div>
+      <p className={cn("text-xs font-medium", excess > 0 ? "text-brand-dark" : "text-muted-foreground")}>
+        {status}
+      </p>
     </div>
   );
 }
