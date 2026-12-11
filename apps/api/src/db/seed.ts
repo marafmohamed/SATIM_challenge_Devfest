@@ -1,10 +1,12 @@
 import { resolve } from 'node:path';
 import { config as loadEnv } from 'dotenv';
 import { createHash } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from './schema';
+import { seedOverview } from './seed-overview';
+import { seedReplay } from './seed-replay';
 
 loadEnv();
 loadEnv({ path: resolve(process.cwd(), '../../.env') });
@@ -25,6 +27,11 @@ async function seed(): Promise<void> {
 
   try {
     const passwordHash = hashPassword(DEMO_PASSWORD);
+
+    await db.insert(schema.banks).values([
+      { id: 'bank_a', name: 'Bank A' },
+      { id: 'bank_b', name: 'Bank B' },
+    ]).onConflictDoNothing({ target: schema.banks.id });
 
     const demoUsers: (typeof schema.users.$inferInsert)[] = [
       {
@@ -110,16 +117,25 @@ async function seed(): Promise<void> {
       },
     ];
 
+    await db.insert(schema.paymentChannels)
+      .values(defaultThresholds.map(({ channel }) => ({ code: channel })))
+      .onConflictDoNothing({ target: schema.paymentChannels.code });
+
     for (const threshold of defaultThresholds) {
       await db
         .insert(schema.alertThresholds)
         .values(threshold)
-        .onConflictDoNothing({ target: schema.alertThresholds.channel });
+        .onConflictDoNothing({
+          target: [schema.alertThresholds.channel, schema.alertThresholds.windowHours],
+        });
     }
 
-    const existingEvents = await db.select().from(schema.events);
-    if (existingEvents.length === 0) {
-      const [aadlEvent, paydayEvent, bankBPrivateEvent] = await db
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`LOCK TABLE ${schema.events} IN SHARE ROW EXCLUSIVE MODE`);
+      const [existingEvent] = await tx.select({ id: schema.events.id }).from(schema.events).limit(1);
+      if (existingEvent) return;
+
+      const [aadlEvent, paydayEvent, bankBPrivateEvent] = await tx
         .insert(schema.events)
         .values([
           {
@@ -170,7 +186,7 @@ async function seed(): Promise<void> {
         ])
         .returning();
 
-      await db.insert(schema.eventHistory).values([
+      const history = await tx.insert(schema.eventHistory).values([
         {
           eventId: aadlEvent.id,
           action: 'created',
@@ -198,9 +214,53 @@ async function seed(): Promise<void> {
           newStatus: 'org_private',
           comment: 'Stored as private Bank B calendar entry.',
         },
-      ]);
+      ]).returning();
 
-      await db.insert(schema.alerts).values([
+      const seededEvents = [aadlEvent, paydayEvent, bankBPrivateEvent];
+      const bankByEvent = new Map(seededEvents.map((event) => [event.id, event.bankId]));
+      const actorIdByEmail = new Map(
+        (await tx.select({ id: schema.users.id, email: schema.users.email }).from(schema.users))
+          .map((user) => [user.email, user.id]),
+      );
+
+      await tx.insert(schema.eventVersions).values(
+        seededEvents.map((event) => ({
+          eventId: event.id,
+          version: 1,
+          recordedAt: event.updatedAt,
+          eligibleAt: event.status === 'approved' ? event.updatedAt : null,
+          snapshot: {
+            title: event.title,
+            category: event.category,
+            start_at: event.startAt.toISOString(),
+            end_at: event.endAt.toISOString(),
+            channels: event.channels,
+            expected_impact: event.expectedImpact,
+            confidence: event.confidence,
+            visibility: event.visibility,
+            status: event.status,
+            bank_id: event.bankId,
+            description: event.description,
+          },
+        })),
+      );
+
+      await tx.insert(schema.auditEntries).values(
+        history.map((entry) => ({
+          action: 'event_created',
+          targetType: 'event',
+          targetId: entry.eventId,
+          bankId: bankByEvent.get(entry.eventId),
+          actorId: actorIdByEmail.get(entry.actorEmail),
+          actorEmail: entry.actorEmail,
+          actorRole: entry.actorRole,
+          after: { status: entry.newStatus },
+          comment: entry.comment,
+          occurredAt: entry.createdAt,
+        })),
+      );
+
+      await tx.insert(schema.alerts).values([
         {
           type: 'expected_volume_peak',
           severity: 'high',
@@ -250,17 +310,11 @@ async function seed(): Promise<void> {
           status: 'active',
         },
       ]);
-    } else {
-      // Ensure operator account still exists for sanity
-      await db
-        .select()
-        .from(schema.users)
-        .where(eq(schema.users.email, 'operator@satim.demo'));
-    }
+    });
 
-    console.log(
-      'Database seeded successfully (5 demo accounts, thresholds, sample events, history, and alerts).',
-    );
+    await seedOverview(db);
+    await seedReplay(db);
+    console.log('Database seeded successfully, including the synthetic Overview snapshot.');
   } finally {
     await pool.end();
   }

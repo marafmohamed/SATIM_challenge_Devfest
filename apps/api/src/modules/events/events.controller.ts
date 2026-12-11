@@ -1,66 +1,69 @@
 import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  Patch,
-  Post,
-  Query,
-  Req,
-  UseGuards,
+  BadRequestException, Body, Controller, Get, Headers, Param, Patch, Post, Query, Req, UseGuards,
 } from '@nestjs/common';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { DatabaseService } from '../../db/database.service';
 import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.types';
-import { Roles } from '../auth/roles.decorator';
-import { RolesGuard } from '../auth/roles.guard';
 import { TenantIsolationGuard } from '../auth/tenant-isolation.guard';
-import { EventsService } from './events.service';
+import { readContext, tenant, uuid } from '../read-context';
+import { EventReadService } from './event-read.service';
+import { EventWriteService } from './event-write.service';
+import { eventWindow } from './events.service';
 import {
-  CreateEventSchema,
-  ListEventsQuerySchema,
-  SetEventStatusSchema,
-  type CreateEventInput,
-  type ListEventsQuery,
-  type SetEventStatusInput,
+  CreateEventSchema, ListEventsQuerySchema, SetEventStatusSchema,
+  type CreateEventInput, type ListEventsQuery, type SetEventStatusInput,
 } from './events.schemas';
 
-/** Event calendar & governance (API_CONTRACT §3). */
 @Controller('events')
 @UseGuards(AuthGuard, TenantIsolationGuard)
 export class EventsController {
-  constructor(private readonly events: EventsService) {}
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly reads: EventReadService,
+    private readonly writes: EventWriteService,
+  ) {}
 
   @Get()
   list(
     @Req() request: AuthenticatedRequest,
     @Query(new ZodValidationPipe(ListEventsQuerySchema)) query: ListEventsQuery,
+    @Query('demoStep') step?: unknown,
   ) {
-    return this.events.list(request.user!, request.tenantScope!, query);
+    const { scope } = tenant(request);
+    return this.reads.list(this.database.db, scope, readContext(step), { ...query, ...eventWindow(query) });
+  }
+
+  @Get(':id/history')
+  history(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Query('demoStep') step?: unknown) {
+    return this.reads.history(this.database.db, tenant(request).scope, readContext(step), uuid(id, 'id'));
+  }
+
+  @Get(':id')
+  detail(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Query('demoStep') step?: unknown) {
+    return this.reads.detail(this.database.db, tenant(request).scope, readContext(step), uuid(id, 'id'));
   }
 
   @Post()
   async create(
     @Req() request: AuthenticatedRequest,
     @Body(new ZodValidationPipe(CreateEventSchema)) body: CreateEventInput,
+    @Headers('idempotency-key') key?: string,
+    @Query('demoStep') step?: unknown,
   ) {
-    const { event } = await this.events.create(request.user!, body, { origin: 'human' });
+    if (step !== undefined) throw new BadRequestException('Replay phases are read-only.');
+    const { event } = await this.writes.declare(tenant(request).user, body, { origin: 'human', key });
     return event;
   }
 
   @Patch(':id/status')
-  @UseGuards(RolesGuard)
-  @Roles('OPERATOR')
-  setStatus(
-    @Req() request: AuthenticatedRequest,
-    @Param('id') id: string,
+  review(
+    @Req() request: AuthenticatedRequest, @Param('id') id: string,
     @Body(new ZodValidationPipe(SetEventStatusSchema)) body: SetEventStatusInput,
+    @Query('demoStep') step?: unknown,
   ) {
-    return this.events.setStatus(request.user!, id, body);
-  }
-
-  @Get(':id/history')
-  history(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
-    return this.events.history(request.user!, id);
+    if (step !== undefined) throw new BadRequestException('Replay phases are read-only.');
+    const { scope, user } = tenant(request);
+    return this.writes.review(scope, user, uuid(id, 'id'), body);
   }
 }

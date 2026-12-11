@@ -1,6 +1,8 @@
 # API_CONTRACT.md — Shared Service Contract
 
-Keep this file updated whenever an endpoint path or payload changes across `apps/web`, `apps/api`, or `services/ml`.
+Keep this file updated whenever an endpoint path, payload, or shared persistence model changes across `apps/web`, `apps/api`, or `services/ml`.
+
+Migration `0002_forecast_persistence` adds the forecast and audit tables. Migration `0003_overview_workflows` adds declaration retry keys, committed forecast refresh requests, and isolation for the synthetic replay. Existing threshold settings use 24-hour volumes, while forecast-linked peaks use hourly rules. See the [living backend guide](BACKEND_SCAFFOLD.md#database-schema).
 
 ## 1. Auth & Tenant Context
 For the hackathon prototype, keep auth lightweight (JWT or session cookie). Roles: `OPERATOR` | `BANK_ADMIN` | `BANK_USER`.
@@ -19,26 +21,49 @@ Seeded demo accounts:
 | `POST` | `/api/auth/login` | Authenticate demo user; returns `{ token, user: { id, email, role, bankId, name } }` |
 | `GET` | `/api/auth/me` | Return current authenticated user & tenant scope |
 
+### Overview
+
+`GET /api/dashboard/overview` serves both Overview routes. Send a Bearer token. An operator can use `?bankId=bank_a` to narrow the snapshot. Bank accounts use their own bank and receive 403 for a peer-bank request. Invalid query values receive 400 and an unknown bank requested by the operator receives 404. Responses use `Cache-Control: no-store`. Use `demoStep=day_m7|day_m6|day_m5|day_m1|event_day` on the Overview, Events, Forecasts, and Alerts reads below to select the same immutable synthetic scenario. Omit it for the current-clock data.
+
+| Field | Response |
+| --- | --- |
+| `scope`, `asOf`, `demoStep` | `scope: { type, bankId, bankName, canDeclareEvents, canApproveEvents }`, the ISO timestamp used for the snapshot, and the selected replay phase or null. Replay snapshots are read-only. |
+| `forecast` | `{ availability, forecastStart, runIds, horizons, timeline, thresholdValue }`. A horizon row carries `horizon`, `totalForecast`, `deltaPct`, `coveredHours`, and `targetHours`. Timeline rows carry `timestamp`, `actual`, `forecast`, `lowerBound`, `upperBound`, `runIds`, `isPeak`, and `eventIds`. Volume units are hourly authorization counts. |
+| `alerts` | `{ activeCount, highCount, featured }`. The featured peak includes forecast and threshold evidence and `forecastRef: { runId, bankId, channel, timestamp, horizon, href }`. The reference identifies the exact saved forecast bucket. |
+| `events` | `{ pendingCount, pendingBankIds, topPending, latestOwnUpdate, nextUpcoming, defaultEvent, calendar, chartItems }`. `calendar` contains `from`, `to`, and visible events intersecting the Algiers month. `chartItems` resolves the timeline's event IDs across calendar boundaries. |
+| `recommendedCheck` | `{ kind, alertId, eventId }`, with kind `alert`, `pending_review`, or `none`. |
+| `eventDayComparison` | On `event_day`, `{ localDate, metric: "wape", errorPct, matchedHours, expectedHours }`. Uses only completed Algiers-day hours with matching forecasts issued before the hour and actual observations. Error is null when the observed denominator is zero. Other phases return null. |
+
+`null` denotes unavailable numerical values. The snapshot returns a horizon total when every target hour has complete coverage of the scoped bank and channel series. A measured zero is valid. Aggregate uncertainty and a chart-level threshold are currently unavailable. Active peak counts use saved, forecast-linked alerts. Operators see unacknowledged peaks. Banks see their own unacknowledged peaks until the target hour ends. Legacy alerts without a saved forecast point remain in storage.
+
+The two Overview pages and their badges continue using frontend mocks until the project owner requests the live-data switch.
+
 ## 2. Forecasts & Metrics
 All endpoints automatically enforce tenant isolation (`bankId` filter for `BANK_ADMIN` / `BANK_USER`; optional `bankId` filter for `OPERATOR`).
 
 | Method | Endpoint | Query / Body | Response Shape |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/forecasts` | `?horizon=1h\|24h\|7d&channel=all\|internet\|atm\|pos\|mobile\|cards&bankId=` | `{ horizon, series: [{ timestamp, actual?, forecast, lowerBound, upperBound, isPeak }], summary: { totalForecast, deltaPct, peakTimestamp, peakVolume } }` |
-| `GET` | `/api/forecasts/metrics` | `?bankId=` | `{ modelName, baselineName, mape, baselineMape, peakDetectionRate, falseAlarmRate, lastEvaluatedAt }` |
-| `POST` | `/api/forecasts/recalculate` | `{ reason?: string }` | Triggers ML recalculation (e.g., after an event is approved) and refreshes alerts |
+| `GET` | `/api/forecasts` | `horizon` defaults to `24h`. Optional `channel` and `bankId`. | `{ horizon, asOf, forecastStart, availability, runIds, thresholdValue, series, summary }` with hourly forecast, actual, and peak markers. Single-series ranges come from persisted points. |
+| `GET` | `/api/forecasts` | Provide both `runId` and offset-bearing `focus`, plus optional `horizon`. | `{ runId, bankId, channel, issuedAt, horizon, series, focusPoint }`. Hidden or missing runs and buckets return 404. A conflicting channel returns 400. |
+| `GET` | `/api/forecasts/event-impact` | `eventId`, optional `channel` and `bankId`. | `{ eventId, items, largestIncrease, liftInterval }`. Items contain paired hourly forecasts, run and event version, signed difference, and percent lift when the baseline is positive. Hidden events and shared-only projections return 404. |
+| `GET` | `/api/forecasts/metrics` | `?bankId=` | Planned held-out model quality and baseline comparison. |
+| `POST` | `/api/forecasts/recalculate` | `{ reason?: string }` | Planned ML adapter and refresh execution. Event decisions already persist refresh requests transactionally. |
 
 ## 3. Event Calendar & Governance
-Implemented in `apps/api/src/modules/events` (`EventsService` is the single source of status and tenant rules for REST and AI agent tools). Bodies are validated with zod; invalid payloads return `400 { message, fields }`.
+
+The REST controller and agent tools share event reads and transactional writes in `apps/api/src/modules/events`. The agent submits through the signed-in user's permissions. Agent declarations cannot publish directly. REST payloads use Zod validation.
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/api/events` | List events visible to caller. Banks: own bank's events + `global` approved events (never another bank's private/pending events). Operator: all except `org_private` (optional `bankId`). Filters: `from`, `to` (ISO date or datetime), `status`, `category`, `channel`. |
-| `POST` | `/api/events` | Declare a new event (`BANK_ADMIN` or `OPERATOR`; `BANK_USER` → `403`). Body: `EventDto` fields without `id`, `status`, `bankId`, `createdBy` (`startAt`/`endAt` ISO 8601 with offset; `visibility` defaults to `global`). Banks get `pending_approval` (or `org_private`); a human Operator creates `approved`. `bankId` always comes from the token. Rejects `endAt <= startAt` and start dates in the past (Africa/Algiers). |
-| `PATCH` | `/api/events/:id/status` | **Operator only:** Approve or reject a `pending_approval` event (`{ status: "approved" \| "rejected", comment? }`; `comment` required to reject; `409` if already decided). Logs an `event_history` entry. Forecast refresh is pending the forecasts module. |
-| `GET` | `/api/events/:id/history` | Audit trail (`[{ id, eventId, action, actorEmail, actorRole, previousStatus, newStatus, comment, createdAt }]`), same visibility rules as the list (`404` otherwise). |
+| `GET` | `/api/events` | Returns an array of calendar previews scoped to the caller. Filters include `from`, `to`, `status`, `category`, and `channel`. Algiers dates and offset-bearing timestamps are accepted. |
+| `GET` | `/api/events/:id` | Returns event details, available version, and permitted actions. Shared calendar excerpts omit author, description, and version. Hidden and missing records return 404. |
+| `POST` | `/api/events` | Declares as a bank admin or operator. Returns 201 and an event DTO with its version. An optional `Idempotency-Key` makes retries safe. Reusing a key with different input returns 409. |
+| `PATCH` | `/api/events/:id/status` | Operator approves or rejects with `{ status, comment?, expectedVersion? }` and receives the updated event and version. Rejection requires a comment. With `expectedVersion`, identical retries succeed and conflicting or stale decisions return 409. |
+| `GET` | `/api/events/:id/history` | Returns an array with actors, timestamps, transitions, and permitted comments. Hidden or shared-only history returns 404. |
 
-The Declare event sheet submits the reviewed form (typed by hand or filled by the AI agent) to `POST /api/events` and adds the returned event to its local demo replay store. If the API is unreachable (network error, `404`, `5xx`), it falls back to the browser-only save. Operator decisions on API-backed events are synced with `PATCH /api/events/:id/status`.
+Submit title, category, dates, channels, expected impact, confidence, visibility, and optional description. The server derives the author, bank, and status. Invalid dates or channels return 400. Supplying `demoStep` to a write returns 400.
+
+The Declare event sheet submits the reviewed form to the Events API and adds the saved event to its local demo replay store. When the API is unavailable, it keeps the browser-only save. Operator decisions on API-backed events sync through the same status endpoint. The Overview views continue reading mock data.
 
 **Event Payload (`EventDto`):**
 ```json
@@ -62,9 +87,10 @@ The Declare event sheet submits the reviewed form (typed by hand or filled by th
 ## 4. Alerts & Thresholds
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/api/alerts` | List active/recent alerts scoped to caller (`?severity=high\|medium\|low&status=active\|acknowledged`). |
-| `PATCH` | `/api/alerts/:id/ack` | Mark an alert as acknowledged by a human operator. |
-| `GET` / `PUT` | `/api/alerts/thresholds` | **Operator only:** Read or update absolute volume threshold and percentage-increase threshold. |
+| `GET` | `/api/alerts` | Returns `{ items, total }` for authorized forecast-linked peaks. Optional filters `severity`, `status`, and `eventId`. Active counts match Overview for the same scope and reference time. |
+| `GET` | `/api/alerts/:id` | Returns a saved peak with its forecast evidence, including after the peak hour ends. Hidden or missing alerts return 404. |
+| `PATCH` | `/api/alerts/:id/ack` | Planned operator acknowledgement. |
+| `GET` / `PUT` | `/api/alerts/thresholds` | Planned operator threshold management. |
 
 **Alert Payload (`AlertDto`):**
 ```json

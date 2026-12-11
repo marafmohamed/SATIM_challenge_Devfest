@@ -3,6 +3,8 @@ import { drizzle, NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from './schema';
 
+export type DatabaseReader = Pick<NodePgDatabase<typeof schema>, 'select' | 'selectDistinctOn'>;
+
 @Injectable()
 export class DatabaseService implements OnModuleDestroy {
   private readonly pool: Pool;

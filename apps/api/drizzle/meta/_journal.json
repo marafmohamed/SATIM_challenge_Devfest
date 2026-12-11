@@ -15,6 +15,20 @@
       "when": 1797005770541,
       "tag": "0001_agent_runs",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797007399892,
+      "tag": "0002_forecast_persistence",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797011589004,
+      "tag": "0003_overview_workflows",
+      "breakpoints": true
     }
   ]
 }

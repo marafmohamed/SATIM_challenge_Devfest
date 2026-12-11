@@ -1,5 +1,6 @@
 import {
   CanActivate,
+  BadRequestException,
   ExecutionContext,
   ForbiddenException,
   Injectable,
@@ -26,6 +27,12 @@ export class TenantIsolationGuard implements CanActivate {
       throw new UnauthorizedException('Authentication required before tenant check.');
     }
 
+    if (request.query?.bankId !== undefined && (
+      typeof request.query.bankId !== 'string' || !request.query.bankId.trim()
+      || request.query.bankId.trim().length > 64
+    )) {
+      throw new BadRequestException('Provide one valid bankId.');
+    }
     const queryBankId =
       typeof request.query?.bankId === 'string' && request.query.bankId.trim() !== ''
         ? request.query.bankId.trim()

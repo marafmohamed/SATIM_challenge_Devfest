@@ -3,6 +3,8 @@ import { EventsDeclareSkill } from './events-declare.skill';
 import { EventsCreateTool, EventsListTool } from './events.agent-tools';
 import { EventsController } from './events.controller';
 import { EventsService } from './events.service';
+import { EventReadService } from './event-read.service';
+import { EventWriteService } from './event-write.service';
 
 /**
  * Core event calendar & governance. The agent tools and skill declared here
@@ -10,7 +12,7 @@ import { EventsService } from './events.service';
  */
 @Module({
   controllers: [EventsController],
-  providers: [EventsService, EventsCreateTool, EventsListTool, EventsDeclareSkill],
-  exports: [EventsService],
+  providers: [EventReadService, EventWriteService, EventsService, EventsCreateTool, EventsListTool, EventsDeclareSkill],
+  exports: [EventsService, EventReadService],
 })
 export class EventsModule {}

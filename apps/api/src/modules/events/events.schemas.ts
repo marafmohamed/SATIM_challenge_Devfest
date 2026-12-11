@@ -51,6 +51,7 @@ export type ListEventsQuery = z.output<typeof ListEventsQuerySchema> & { limit?:
 export const SetEventStatusSchema = z.object({
   status: z.enum(['approved', 'rejected']),
   comment: z.string().trim().max(1000).optional(),
+  expectedVersion: z.number().int().positive().optional(),
 });
 export type SetEventStatusInput = z.output<typeof SetEventStatusSchema>;
 

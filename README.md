@@ -23,7 +23,7 @@ Electronic payment volume forecasting, event governance, and early peak alerting
    ```bash
    cp .env.example .env
    ```
-2. Start PostgreSQL, the NestJS API (auto-pushes Drizzle schema and seeds demo data), and the Next.js frontend:
+2. Start PostgreSQL, the NestJS API, and the Next.js frontend. The API applies versioned migrations and seeds demo data. If you have a volume initialized by an earlier `db:push`, follow the one-time [legacy upgrade steps](docs/BACKEND_SCAFFOLD.md#database-migrations) first.
    ```bash
    docker compose up --build
    ```
@@ -54,9 +54,9 @@ cp .env.example .env
 npm run install:all
 ```
 
-### 4. Push Schema & Seed Demo Accounts
+### 4. Migrate Schema & Seed Demo Accounts
 ```bash
-npm run db:push
+npm run db:migrate
 npm run db:seed
 ```
 
@@ -96,7 +96,7 @@ Default password for all demo accounts: `demo1234` (configurable via `DEMO_ACCOU
 ```bash
 npm run typecheck          # Typecheck apps/api and apps/web
 npm run build              # Production build for apps/api and apps/web
-npm run db:push            # Apply Drizzle schema to PostgreSQL
+npm run db:migrate         # Apply checked-in Drizzle migrations to PostgreSQL
 npm run db:seed            # Seed demo accounts, thresholds, events, and alerts
 npm run skills:sync        # Sync .agents/skills -> .claude/skills
 ```

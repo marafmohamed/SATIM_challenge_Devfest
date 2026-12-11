@@ -1,0 +1,33 @@
+import { sql } from 'drizzle-orm';
+import { check, index, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
+
+export type UserRole = 'OPERATOR' | 'BANK_ADMIN' | 'BANK_USER';
+
+export const banks = pgTable('banks', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  name: varchar('name', { length: 120 }).notNull(),
+});
+
+export const paymentChannels = pgTable('payment_channels', {
+  code: varchar('code', { length: 32 }).primaryKey(),
+});
+
+export const users = pgTable('users', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  email: varchar('email', { length: 255 }).notNull().unique(),
+  passwordHash: varchar('password_hash', { length: 255 }).notNull(),
+  name: varchar('name', { length: 120 }).notNull(),
+  role: varchar('role', { length: 32 }).$type<UserRole>().notNull(),
+  bankId: varchar('bank_id', { length: 64 }).references(() => banks.id),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+}, (table) => [
+  index('users_bank_idx').on(table.bankId),
+  check('users_role_scope_check', sql`
+    (${table.role} = 'OPERATOR' AND ${table.bankId} IS NULL)
+    OR (${table.role} IN ('BANK_ADMIN', 'BANK_USER') AND ${table.bankId} IS NOT NULL)
+  `),
+]);
+
+export type UserRecord = typeof users.$inferSelect;

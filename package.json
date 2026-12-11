@@ -13,6 +13,7 @@
     "typecheck:api": "npm --prefix apps/api run typecheck",
     "typecheck": "npm run typecheck:api && npm run typecheck:web",
     "db:generate": "npm --prefix apps/api run db:generate",
+    "db:migrate": "npm --prefix apps/api run db:migrate",
     "db:push": "npm --prefix apps/api run db:push",
     "db:seed": "npm --prefix apps/api run db:seed",
     "skills:sync": "node scripts/sync-skills.mjs",
