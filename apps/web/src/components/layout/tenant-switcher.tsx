@@ -16,13 +16,15 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { DEMO_ACCOUNTS } from "@/lib/demo-accounts";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { useRouter } from "@/i18n/navigation";
 
 const WORKSPACES = [null, "bank_a", "bank_b"] as const;
 
 export function TenantSwitcher({ onNavigate }: { onNavigate?: () => void }) {
   const t = useTranslations("tenant");
   const tBanks = useTranslations("common.banks");
-  const { account, switchAccount, isSwitching } = useDemoSession();
+  const { account } = useDemoSession();
+  const router = useRouter();
   const workspaceName = (bankId: (typeof WORKSPACES)[number]) =>
     bankId ? tBanks(bankId) : t("satimWorkspace");
   const workspace = workspaceName(account.bankId);
@@ -34,7 +36,6 @@ export function TenantSwitcher({ onNavigate }: { onNavigate?: () => void }) {
         <Button
           type="button"
           variant="outline"
-          disabled={isSwitching}
           aria-label={t("switcherButton", { workspace, role })}
           className="h-auto w-full justify-start gap-2.5 rounded-md border-sidebar-border bg-sidebar-accent/50 px-2.5 py-2 text-left text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-expanded:bg-sidebar-accent aria-expanded:text-sidebar-accent-foreground"
         >
@@ -75,7 +76,7 @@ export function TenantSwitcher({ onNavigate }: { onNavigate?: () => void }) {
           onValueChange={(email) => {
             const target = DEMO_ACCOUNTS.find((item) => item.email === email);
             if (!target || target.email === account.email) return;
-            void switchAccount(email);
+            router.push(`/login?account=${encodeURIComponent(target.labelKey)}`);
             onNavigate?.();
           }}
         >
