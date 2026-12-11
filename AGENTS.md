@@ -1,74 +1,51 @@
-# AGENTS.md
+# AGENTS.md — Transaction Forecast (DevFest Algiers 2026)
 
-Shared instructions for every coding agent on this repo (Claude Code, Codex,
-GitHub Copilot, OpenCode, Cursor). `CLAUDE.md` and
-`.github/copilot-instructions.md` only point here, so edit this file.
+Read `docs/PROJECT.md`, `DESIGN.md`, and `docs/API_CONTRACT.md` before making changes.
 
-## Project
+## 1. Hackathon Mindset & Working Rules
+- **Working features first:** This is a 3-day hackathon prototype, not a production banking system. Prioritize working end-to-end flows and live demo reliability over heavy abstractions, premature scalability, or boilerplate.
+- **No invented features:** Do not add unrequested features, extra pages, or speculative settings. Focus on a clear, polished UX for the requested scope.
+- **Pragmatic verification:** Run quick builds, typechecks, or targeted tests to verify your own work, but do not spend heavy time writing exhaustive test suites—especially for non-crucial code.
+- **Use existing libraries:** Never reinvent UI primitives, tables, icons, i18n, or charts from scratch. Build clean, reusable components on top of established libraries to move fast.
+- **Iterative UI:** `DESIGN.md` is a living guide that will evolve across the hackathon. Follow it for consistency, and update it if the team intentionally shifts a visual pattern.
+- **Demo polish vs. understatement:** When implementing a feature and deciding between underselling or slightly overselling the presentation, lean slightly toward a flashier, higher-impact demo presentation without going overboard or violating domain accuracy guardrails.
 
-Transaction Forecast, DevFest Algiers 2026, Challenge 04 (SATIM). A platform
-that forecasts electronic payment volumes at +1h, +24h and +168h, manages an
-event calendar with bank-declared events, raises alerts, and isolates each
-bank's data. The full brief is in the challenge PDFs; read them before
-designing a feature.
+## 2. Team & Git Workflow (4 Devs + AI Agents on `main`)
+- **All development is AI-assisted** across 4 developers working simultaneously and pushing directly to `main`.
+- **Conflict resolution:** Expect occasional merge conflicts on `main`. When pulling or rebasing, resolve conflicts cleanly without silently dropping teammates' work, then verify the app still compiles.
+- **Keep edits scoped:** Touch only the files needed for your task. If you change a shared API payload or database table, update `docs/API_CONTRACT.md` in the same commit.
 
-## Stack
+## 3. Repository Structure & Tech Stack
+- `apps/web` — **Next.js** (App Router, TypeScript), Tailwind CSS, **shadcn/ui**, **Heroicons** (`@heroicons/react` — do not use Lucide), **ReactBits** (for lively KPI/status polish), **next-intl** (`en` and `fr` from Day 1), `@tanstack/react-table`, and a rich charting library (Apache ECharts or ApexCharts).
+- `apps/api` — **NestJS** (TypeScript), **Drizzle ORM**, **PostgreSQL**.
+- `apps/api/src/modules/ai-assistant` — **Featherless AI** integration, strictly decoupled (see Section 4).
+- `services/ml` — Python synthetic data generator + forecasting engine (compute via **AI Grid**; keep integration flexible behind a simple HTTP or file/DB boundary).
+- `docs/` — `PROJECT.md`, `API_CONTRACT.md`, and `design-references/` (visual reference screenshots).
+- **Docker & Docker Compose** — Containerize Postgres, API, and Web for fast local onboarding and jury deployment.
 
-- `frontend`: Next.js (App Router, TypeScript) with shadcn/ui and Tailwind
-- `backend`: NestJS (TypeScript)
-- Database: PostgreSQL
-- Folder layout and commands: to be filled in once the apps are scaffolded.
+## 4. Critical Architecture & Domain Guardrails
+- **Decoupled AI Assistant (Featherless AI):**
+  - Keep all Featherless AI logic inside `apps/api/src/modules/ai-assistant` behind an `LlmProvider` interface and an `AI_ASSISTANT_ENABLED` env flag.
+  - Core features (dashboard, forecasts, calendar, alerts, approvals) must work 100% if this module is disabled or removed.
+  - **Human-in-the-loop:** The AI assistant has read-only access to platform data and only returns structured drafts or plain-language summaries. It must **never** directly publish events or alter forecasts without explicit human approval.
+- **Strict Tenant Isolation & Simple Access Levels:**
+  - Support **1 Payment Operator (Central Admin / Ops)** and **2 simulated Member Banks (Bank A, Bank B)** with strict `bank_id` isolation—Bank A must never see Bank B's private events or bank-specific forecasts.
+  - Within the **Bank** role, keep a lightweight two-level access model: **Bank Admin** (primary hackathon focus, full access to all bank features—declaring/managing events, viewing bank forecasts, and alerts) and **Bank User** (same bank tenant and UI shell, simply gated to a smaller subset of actions such as read-only viewing or limited submissions). Do not build a complex RBAC/ACL engine.
+- **Accurate Operational Wording:**
+  - Label threshold breaches as **"Expected volume peak"** (never claim *"infrastructure overload"* unless technical capacity metrics are explicitly modeled).
+  - Present event impact on forecasts as an **estimate** with uncertainty, never as proven causation.
+- **Synthetic Data Only:** Never store or simulate personal data, cardholder IDs, or individual transaction records—work strictly with aggregated volumes.
+- **Bilingual (FR + EN):** Never hardcode visible UI strings in components. Add every label to both `messages/en.json` and `messages/fr.json` immediately.
 
-## Hard rules from the challenge (never break these)
+## 5. UI Copy & UX Discipline
+- **Direct sentences only:** Avoid redundant `heading + explanatory subtext` pairs when a single clear line conveys the idea.
+- **Confident typography:** Use large, clear type for primary KPIs, page titles, and peak alerts so key numbers read at a glance.
+- **Actionable alerts:** Every peak alert should connect **Channel + Event Type → Suggested Verification Action**.
 
-1. **Wording:** never describe a forecast as an infrastructure overload or
-   saturation unless it is compared against `capacity_tx_per_hour`.
-   Otherwise say "expected volume peak".
-2. **Bank isolation:** a bank never sees another bank's confidential data or
-   its `organisation_uniquement` events. Enforce this in the backend
-   (queries and guards), not only in the UI.
-3. **Three roles:** central administrator, bank administrator, bank user.
-4. **Event control:** a declared event never changes the global calendar
-   without the validation or visibility rule. Statuses: calendar events
-   `confirmé` / `estimé` / `proposé`; declared events `approuvé` / `rejeté`
-   / `en_attente`.
-5. **Traceability:** every event creation, modification and validation is
-   written to the audit log.
-6. **Estimates, not certainties:** forecasts and event effects are shown
-   with uncertainty. No critical operational decision is automated.
-7. **AI assistant:** it only receives synthetic platform data, answers only
-   from platform data, and never publishes an event or changes a forecast
-   without human validation.
-8. **Time:** timestamps are ISO 8601 in Africa/Algiers, fixed UTC+01:00, no
-   daylight saving (`YYYY-MM-DDTHH:MM:SS+01:00`).
-9. **Channels:** no volume before a channel's launch date, in data or
-   forecasts.
-10. **Data:** synthetic data only. No personal data, PANs or individual
-    transactions. The dataset (`student_pack_devFest*`) is gitignored and
-    must never be committed.
-
-## Skills
-
-Skills live in `.agents/skills/` (Codex, Copilot, OpenCode and Cursor read
-it). Claude Code reads a mirror in `.claude/skills/`. After editing any
-skill, run `node scripts/sync-skills.mjs`.
-
-| Skill | When to use it |
-|---|---|
-| `brainstorming` | Before building any new feature: agree on the design first |
-| `frontend-design` | Building or restyling any UI screen |
-| `shadcn` | Adding or composing shadcn/ui components |
-| `systematic-debugging` | Any bug or failing test: find the root cause before fixing |
-| `webapp-testing` | Playwright checks of the running app (full journey, bank isolation) |
-
-If your tool doesn't load skills automatically, open the skill's `SKILL.md`
-and follow it.
-
-## Working rules
-
-- Work directly. Do not dispatch subagents.
-- Keep changes small and focused; do not reformat unrelated code.
-- Never commit secrets (`.env*`), the dataset, or `node_modules`.
-- Commit messages: imperative mood, short subject line. Disclose AI tools
-  used (the submission requires it; list them in `README.md`).
-- Before the submission deadline, the last commit is tagged `final`.
+## 6. Demo Anchor
+Keep all core work aligned with the 5-step accelerated demo replay in `docs/PROJECT.md`:
+1. **Day -7:** Bank A declares an upcoming event (e.g., AADL installment campaign).
+2. **Day -6:** Operator reviews and approves the event.
+3. **Day -5:** Forecast updates to reflect the expected volume increase.
+4. **Day -1:** Threshold alert fires with explanation and suggested verification action.
+5. **Event Day:** Actual vs. forecast comparison displays model accuracy.

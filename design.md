@@ -1,0 +1,63 @@
+# DESIGN.md — Transaction Forecast
+
+> **Living Guide:** This design spec is a working guide for AI agents and will evolve iteratively throughout the hackathon. Check `docs/design-references/` for visual layout references before building new screens.
+
+## 1. Visual Theme & Atmosphere
+- **Identity:** Modern Algerian electronic-payment operations console inspired by SATIM's red-and-white visual identity.
+- **Feel:** Clean, sharp, and alive—calm high-clarity workspace for data and tables, paired with subtle motion and bold typography on KPIs, active alerts, and peak highlights so the app feels modern rather than flat.
+- **Primary mode:** High-contrast light workspace paired with a deep dark navigation sidebar (optional dark mode for Ops/TV Wall display).
+
+## 2. Color Palette & Roles
+| Role | Token | Hex | Usage |
+| :--- | :--- | :--- | :--- |
+| Primary Brand | `--brand-primary` | `#C8102E` | Primary CTAs, active indicators, critical peak markers |
+| Brand Dark | `--brand-dark` | `#9B1C1C` | Hover states, high-emphasis headers |
+| Brand Tint | `--brand-tint` | `#FEF2F2` | Subtle alert/peak callout backgrounds |
+| Sidebar Surface | `--sidebar-bg` | `#0B1324` | Fixed left navigation rail |
+| Canvas Background | `--bg-canvas` | `#FFFFFF` | Main workspace background |
+| Subtle Surface | `--bg-subtle` | `#F8FAFC` | Unified KPI strip, table header/zebra rows |
+| Border | `--border-default` | `#E2E8F0` | Crisp `1px` dividers and input borders |
+| Text Primary | `--text-primary` | `#0F172A` | Headings, KPI figures, body text |
+| Text Muted | `--text-muted` | `#475569` | Axis labels, timestamps, metadata |
+| Status Warning | `--status-warn` | `#D97706` | Medium-priority alerts, pending approvals |
+| Status Success | `--status-ok` | `#16A34A` | Approved events, normal system status |
+
+## 3. Typography Rules
+- **Font Family:** Clean geometric sans-serif (`Inter` or `Plus Jakarta Sans`) for UI; monospace (`JetBrains Mono`) only for technical IDs or timestamps.
+- **Large, confident scale:** Use generous sizing for page titles (`28px–32px`, `font-bold`) and hero KPI figures (`24px–32px`, `font-bold`, `tabular-nums`) so numbers read effortlessly from a distance.
+- **Copy rule:** Write direct, concise labels and sentences. Avoid `title + redundant subtext` pairs when one clear line communicates the meaning.
+
+## 4. Component Stylings
+- **Base primitives:** Build on `shadcn/ui` components (buttons, dialogs, drawers, tabs, selects, badges) styled with the tokens above.
+- **Icons:** Use **Heroicons** (`@heroicons/react`, outline for nav/actions, solid for status badges). Do not mix in Lucide icons.
+- **KPI Strip:** Prefer a single clean horizontal strip on `--bg-subtle` with generous spacing over noisy grids of heavy bordered cards.
+- **Charts:** Use Apache ECharts or ApexCharts with clean horizontal gridlines, clear solid (Actual) vs. dashed (Forecast) series, shaded peak zones, and rich floating tooltips.
+- **Alive touches (`ReactBits`):** Use selectively for KPI number counters, subtle entrance transitions, and live peak/status pulses. Keep tables, forms, and approval modals calm and distraction-free.
+
+## 5. Layout Principles
+- **App Shell:** Fixed dark left sidebar (`240px`) with a top Organization/Tenant switcher (`SATIM Operator`, `Bank A`, `Bank B`) and sectioned navigation; clean white main canvas on the right.
+- **Page Header:** Bold page title on the left; compact filter controls on the right (`Channel / Bank`, `Date Range`, `FR / EN` toggle).
+- **Sub-Navigation:** Clean underlined tabs directly below the title when a page has sub-views.
+- **Hero + Drill-Down Flow:** Place the main time-series chart with a top-right segmented horizon toggle (`1h | 24h | 7d`) above a drill-down table or event/alert list anchored directly underneath.
+
+## 6. Depth & Elevation
+- Keep the workspace mostly flat: rely on whitespace, subtle surface contrast (`#FFFFFF` vs `#F8FAFC`), and crisp `1px` borders.
+- Reserve soft shadows (`shadow-md` / `shadow-lg`) strictly for floating chart tooltips, dropdowns, modals, and drawers.
+
+## 7. Do's and Don'ts
+- **Do:** Use `tabular-nums` on every transaction volume, percentage, and timestamp.
+- **Do:** Keep SATIM crimson focused on primary actions, active states, and critical peaks so it carries real visual weight.
+- **Do:** Check `docs/design-references/` for spacing, density, and visual hierarchy cues.
+- **Don't:** Add decorative gradients, glassmorphism, neon glows, or unnecessary subtext under every heading.
+- **Don't:** Reinvent tables, dropdowns, date pickers, or tooltips when `shadcn/ui` or the chart library already provides them.
+- **Don't:** Hardcode English or French text—every visible string belongs in `next-intl` translation files.
+
+## 8. Responsive Behavior
+- **Primary target:** Desktop (`1280px–1920px`) and operations-room TV display (`1920px+`, larger KPIs and hidden sidebar toggle).
+- **Tablet/Small screens:** Collapse the left sidebar into a slide-over drawer and wrap KPI strip items cleanly into 2 columns.
+
+## 9. Agent Prompt Guide
+When creating or updating any screen:
+1. Reuse existing components from `apps/web/src/components` and `shadcn/ui` before creating new ones.
+2. Follow the App Shell + flat KPI strip + hero chart + drill-down table rhythm from `docs/design-references/`.
+3. Keep copy short and direct (no filler subtitles) and add keys to both `messages/en.json` and `messages/fr.json`.

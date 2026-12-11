@@ -1,0 +1,113 @@
+{
+  "brand": {
+    "name": "SATIM Forecast",
+    "console": "Payment Operations Console"
+  },
+  "nav": {
+    "sectionOperations": "Operations",
+    "sectionMemberSpace": "Member Space",
+    "overview": "Overview",
+    "forecasts": "Forecasts",
+    "events": "Calendar & Events",
+    "alerts": "Alerts",
+    "bankSpace": "Bank Space",
+    "openMenu": "Open navigation menu"
+  },
+  "tenant": {
+    "switcherLabel": "Active Workspace",
+    "switchRole": "Switch demo role",
+    "globalScope": "Consolidated Network",
+    "bankScope": "Isolated Tenant",
+    "apiConnected": "API synced",
+    "localDemo": "Demo preview",
+    "roles": {
+      "OPERATOR": "Operator",
+      "BANK_ADMIN": "Bank Admin",
+      "BANK_USER": "Bank User (Read-only)"
+    },
+    "accounts": {
+      "operator": "SATIM Operator",
+      "bankAAdmin": "Bank A — Admin",
+      "bankAUser": "Bank A — User",
+      "bankBAdmin": "Bank B — Admin",
+      "bankBUser": "Bank B — User"
+    }
+  },
+  "topbar": {
+    "languageToggle": "Switch language",
+    "scopeLabel": "Scope",
+    "demoReplay": "Demo Replay Ready"
+  },
+  "common": {
+    "horizon": {
+      "1h": "1h",
+      "24h": "24h",
+      "7d": "7d"
+    },
+    "status": {
+      "normal": "Normal",
+      "pendingApproval": "Pending approval",
+      "approved": "Approved",
+      "expectedPeak": "Expected volume peak",
+      "readOnly": "Read-only access"
+    },
+    "placeholderSlot": "Feature slot ready for parallel team integration"
+  },
+  "pages": {
+    "overview": {
+      "title": "Network Overview",
+      "kpi": {
+        "forecastVolume": "24h Estimated Volume",
+        "peakRisk": "Peak Status",
+        "pendingEvents": "Pending Bank Events",
+        "modelAccuracy": "Test MAPE vs Baseline"
+      },
+      "chartTitle": "Actual vs. Forecast Transaction Volume",
+      "chartNote": "Solid actuals, dashed forecast estimate, and shaded expected peak window will render here via ECharts.",
+      "replayTitle": "5-Step Accelerated Demo Flow",
+      "replaySteps": {
+        "step1": "Day -7 · Bank A declares AADL campaign",
+        "step2": "Day -6 · Operator approves event",
+        "step3": "Day -5 · Forecast reflects estimated surge",
+        "step4": "Day -1 · Expected volume peak alert fires",
+        "step5": "Event Day · Actual vs. forecast accuracy"
+      }
+    },
+    "forecasts": {
+      "title": "Volume Forecasts",
+      "chartTitle": "Multi-Horizon Forecast Series",
+      "chartNote": "Connect GET /api/forecasts to display uncertainty bands and peak markers across 1h, 24h, and 7d horizons.",
+      "benchmarkTitle": "Model vs. Baseline Evaluation",
+      "benchmarkNote": "Connect GET /api/forecasts/metrics to show MAPE, peak detection rate, and false-alarm rate."
+    },
+    "events": {
+      "title": "Event Calendar & Governance",
+      "declareAction": "Declare Event",
+      "tabs": {
+        "all": "All visible",
+        "pending": "Pending approval",
+        "approved": "Approved"
+      },
+      "tableNote": "Connect GET /api/events with @tanstack/react-table. Bank A and Bank B private events remain strictly isolated.",
+      "governanceNoteOperator": "Operator mode: review and approve or reject bank-declared events.",
+      "governanceNoteAdmin": "Bank Admin mode: declare events for your bank tenant and track approval status.",
+      "governanceNoteUser": "Bank User mode: read-only access to approved national events and your bank's calendar."
+    },
+    "alerts": {
+      "title": "Expected Volume Peak Alerts",
+      "sampleChannel": "Internet · Housing deadline",
+      "sampleTitle": "Expected volume peak — +38% estimated surge",
+      "sampleAction": "Suggested verification: freeze gateway deployments and verify 3DS/OTP capacity with acquiring bank.",
+      "listNote": "Connect GET /api/alerts and PATCH /api/alerts/:id/ack for live acknowledgement and Operator threshold settings."
+    },
+    "bankSpace": {
+      "title": "Member Bank Space",
+      "operatorNotice": "Currently viewing as SATIM Operator. Switch to Bank A or Bank B in the sidebar to test strict bank_id tenant isolation.",
+      "tenantLabel": "Tenant isolation active for",
+      "declarationsTitle": "Bank Event Declarations",
+      "declarationsNote": "Only events owned by this bank tenant and approved national calendar events appear here.",
+      "forecastsTitle": "Bank-Scoped Forecast Snapshot",
+      "forecastsNote": "Scoped automatically via TenantIsolationGuard on bank_id."
+    }
+  }
+}

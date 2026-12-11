@@ -1,18 +1,111 @@
-# SATIM_challenge_Devfest
+# SATIM Transaction Forecast
 
-Transaction Forecast: a platform for forecasting electronic payment volumes.
-DevFest Algiers 2026, Challenge 04 (SATIM, FinTech track).
+Electronic payment volume forecasting, event governance, and early peak alerting platform — built for **DevFest Algiers 2026** (Challenge 04, SATIM FinTech track).
 
-## Tech stack
+## Monorepo Structure
 
-- **Frontend:** Next.js with shadcn/ui
-- **Backend:** NestJS
-- **Database:** PostgreSQL
+```text
+.
+├── apps/
+│   ├── web/                # Next.js (App Router, TS), Tailwind CSS, shadcn/ui, Heroicons, next-intl (FR/EN), ECharts, TanStack Table
+│   └── api/                # NestJS (TS), Drizzle ORM, PostgreSQL, lightweight auth + bank_id tenant isolation, decoupled AI assistant stub
+├── services/
+│   └── ml/                 # Flexible Python FastAPI forecasting stub (local Docker or remote AI Grid via ML_SERVICE_URL)
+├── scripts/
+│   └── sync-skills.mjs     # Mirrors .agents/skills -> .claude/skills
+├── docker-compose.yml      # Postgres + API + Web (+ optional ml profile)
+└── .env.example            # Shared environment variables template
+```
 
-The setup instructions, architecture overview, data description, modelling
-choices and evaluation protocol will go here as the project takes shape.
+## Quick Start (Docker Compose)
 
-## AI tools used during development
+1. Create your local `.env` from the template:
+   ```bash
+   cp .env.example .env
+   ```
+2. Start PostgreSQL, the NestJS API (auto-pushes Drizzle schema and seeds demo data), and the Next.js frontend:
+   ```bash
+   docker compose up --build
+   ```
+   To also start the local Python ML stub alongside the stack (instead of pointing `ML_SERVICE_URL` to AI Grid):
+   ```bash
+   docker compose --profile ml up --build
+   ```
+3. Open the services:
+   - **Frontend (FR / EN):** `http://localhost:3000` (`/en` or `/fr`)
+   - **API Health:** `http://localhost:4000/api/health`
+   - **ML Stub (if enabled):** `http://localhost:8000/health`
 
-- Claude Code (Anthropic), OpenAI Codex, GitHub Copilot and OpenCode (fill in the models used), sharing the instructions in [AGENTS.md](AGENTS.md) and the skills listed in
-  [.agents/skills/README.md](.agents/skills/README.md).
+## Local Development (Without Full Docker)
+
+### 1. Start PostgreSQL
+Run PostgreSQL locally (or start only Postgres from Docker):
+```bash
+docker compose up -d postgres
+```
+
+### 2. Configure Environment
+```bash
+cp .env.example .env
+cp .env.example apps/api/.env
+```
+
+### 3. Install Dependencies
+```bash
+npm run install:all
+```
+
+### 4. Push Schema & Seed Demo Accounts
+```bash
+npm run db:push
+npm run db:seed
+```
+
+### 5. Run API & Web in Parallel (2 terminals)
+```bash
+# Terminal 1 — NestJS API on http://localhost:4000/api
+npm run dev:api
+
+# Terminal 2 — Next.js App on http://localhost:3000
+npm run dev:web
+```
+
+### 6. Optional: Run Python ML Stub Locally
+```bash
+cd services/ml
+python -m venv .venv
+# PowerShell: .venv\Scripts\Activate.ps1
+# bash/zsh:   source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app:app --host 0.0.0.0 --port 8000 --reload
+```
+
+## Seeded Demo Accounts
+
+Default password for all demo accounts: `demo1234` (configurable via `DEMO_ACCOUNT_PASSWORD`).
+
+| Email | Role | Tenant (`bank_id`) | Permissions |
+| :--- | :--- | :--- | :--- |
+| `operator@satim.demo` | `OPERATOR` | `null` (Global) | Consolidated views, approve/reject events, configure thresholds |
+| `ops@bank-a.demo` | `BANK_ADMIN` | `bank_a` | Declare/manage Bank A events, view Bank A forecasts & alerts |
+| `viewer@bank-a.demo` | `BANK_USER` | `bank_a` | Read-only Bank A forecasts, calendar, and alerts |
+| `ops@bank-b.demo` | `BANK_ADMIN` | `bank_b` | Isolated peer bank admin (cannot view Bank A data) |
+| `viewer@bank-b.demo` | `BANK_USER` | `bank_b` | Isolated peer bank read-only user |
+
+## Useful Verification Commands
+
+```bash
+npm run typecheck          # Typecheck apps/api and apps/web
+npm run build              # Production build for apps/api and apps/web
+npm run db:push            # Apply Drizzle schema to PostgreSQL
+npm run db:seed            # Seed demo accounts, thresholds, events, and alerts
+npm run skills:sync        # Sync .agents/skills -> .claude/skills
+```
+
+## Decoupled AI Assistant
+
+All Featherless AI integration lives inside `apps/api/src/modules/ai-assistant` behind an `LlmProvider` interface and `AI_ASSISTANT_ENABLED`. Core platform routes work 100% when `AI_ASSISTANT_ENABLED=false`.
+
+## AI Tools Used During Development
+
+Shared instructions live in [AGENTS.md](AGENTS.md) and team skills in [.agents/skills/README.md](.agents/skills/README.md).
