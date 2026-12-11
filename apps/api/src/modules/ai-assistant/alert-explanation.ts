@@ -160,16 +160,16 @@ export function isLiveAlertId(value: unknown): value is string {
   return typeof value === 'string' && UUID_PATTERN.test(value);
 }
 
-function algiersLabel(date: Date) {
+export function algiersLabel(date: Date) {
   return `${algiersWeekday(date)} ${algiersDate(date)} ${algiersTime(date)} (Algiers)`;
 }
 
-function readLocale(value: unknown): 'en' | 'fr' {
+export function readLocale(value: unknown): 'en' | 'fr' {
   if (value !== 'en' && value !== 'fr') throw new BadRequestException('Invalid locale.');
   return value;
 }
 
-function readDemoStep(value: unknown): string | undefined {
+export function readDemoStep(value: unknown): string | undefined {
   if (value === undefined || value === null || value === '') return undefined;
   if (typeof value !== 'string' || value.length > 32) throw new BadRequestException('Invalid demoStep.');
   return value;

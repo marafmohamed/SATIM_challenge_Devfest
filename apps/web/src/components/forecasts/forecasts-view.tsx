@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
   ArrowRightIcon,
@@ -31,6 +31,8 @@ import {
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { isSatimRole } from "@/lib/demo-accounts";
+import { IS_API_MODE } from "@/lib/api/config";
+import { fetchForecastSummary } from "@/lib/ai-summaries";
 import { useAiAssistant } from "@/components/layout/ai-assistant-sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -125,8 +127,9 @@ export function ForecastsView() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const { account } = useDemoSession();
-  const { queryContext, approveEvent } = useDemoReplay();
+  const { account, token } = useDemoSession();
+  const { queryContext, approveEvent, activeReplayStep } = useDemoReplay();
+  const locale = useLocale();
   const { openAssistant } = useAiAssistant();
   const isOperator = isSatimRole(account.role);
 
@@ -693,6 +696,50 @@ export function ForecastsView() {
     return tCommon(`channels.${best.channel}`);
   }, [scopedChannelMix, tCommon]);
 
+  // AI-written forecast summary (API mode). Only the scope and the window on screen
+  // are sent; the server reads the numbers. The sentence above stays until it arrives,
+  // and whenever the AI is off or fails.
+  const summaryRequest = React.useMemo(() => {
+    if (!IS_API_MODE || activeFuturePoints.length === 0) return null;
+    if (activeFuturePoints.some((p) => p.actual !== undefined)) return null;
+    const first = new Date(activeFuturePoints[0].timestamp);
+    const last = new Date(activeFuturePoints[activeFuturePoints.length - 1].timestamp);
+    return {
+      locale,
+      horizon: horizonMode,
+      from: first.toISOString(),
+      to: new Date(last.getTime() + 3_600_000).toISOString(),
+      channels: selectedChannels.length > 0 ? [...selectedChannels] : undefined,
+      bankIds: isOperator && selectedBanks.length > 0 ? [...selectedBanks] : undefined,
+      demoStep: activeReplayStep ?? undefined,
+    };
+  }, [activeFuturePoints, locale, horizonMode, selectedChannels, isOperator, selectedBanks, activeReplayStep]);
+  const summaryKey = summaryRequest ? JSON.stringify(summaryRequest) : null;
+  const [aiSummary, setAiSummary] = React.useState<{ key: string; text: string } | null>(null);
+  React.useEffect(() => {
+    if (!summaryRequest || !summaryKey) return;
+    const controller = new AbortController();
+    // Wait for the filters and the window scrubber to settle before asking.
+    const timer = window.setTimeout(() => {
+      fetchForecastSummary(summaryRequest, {
+        email: account.email,
+        token,
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]),
+      })
+        .then((text) => {
+          if (!controller.signal.aborted) setAiSummary({ key: summaryKey, text });
+        })
+        .catch(() => undefined);
+    }, 700);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+    // summaryKey captures every field of summaryRequest.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [summaryKey, account.email, token]);
+  const aiSummaryText = aiSummary && aiSummary.key === summaryKey ? aiSummary.text : null;
+
   const breakdownHref = React.useMemo(() => {
     const params = new URLSearchParams();
     params.set("horizon", horizonMode);
@@ -1111,7 +1158,7 @@ export function ForecastsView() {
                 </Button>
               </div>
               <p className="text-xs leading-relaxed text-foreground">
-                {peakStats.peaksInRange > 0
+                {aiSummaryText ?? (peakStats.peaksInRange > 0
                   ? t("aiSummaryPeak", {
                       scope: scopeSummaryLabel,
                       horizon: tCommon(`horizon.${horizonMode}`),
@@ -1130,7 +1177,7 @@ export function ForecastsView() {
                         maximumFractionDigits: 1,
                       }),
                       topChannel: topMixChannel,
-                    })}
+                    }))}
               </p>
             </section>
           </div>

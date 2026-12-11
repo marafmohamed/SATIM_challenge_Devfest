@@ -6,7 +6,7 @@ import {
   ChevronDownIcon,
   SparklesIcon,
 } from "@heroicons/react/20/solid";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import {
   resolveEventTitle,
@@ -15,6 +15,11 @@ import {
 } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import { AiButton } from "@/components/ui/ai-button";
+import { useDemoReplay } from "@/components/providers/demo-replay-provider";
+import { useDemoSession } from "@/components/providers/demo-session-provider";
+import { fetchAlertDetection } from "@/lib/ai-summaries";
+
+type AiDetection = { alertId: string; status: "loading" | "failed" } | { alertId: string; status: "ready"; text: string };
 
 interface AiRecommendedCheckProps {
   featuredAlert?: AlertItem;
@@ -51,6 +56,36 @@ export function AiRecommendedCheck({
   const eventsCopy = useTranslations("eventsData");
   const format = useFormatter();
   const [expanded, setExpanded] = React.useState(false);
+  const locale = useLocale();
+  const { account, token } = useDemoSession();
+  const { activeReplayStep } = useDemoReplay();
+  const [aiDetection, setAiDetection] = React.useState<AiDetection | null>(null);
+
+  // On "Why?", add the AI explanation of the featured alert (same source as the alert's
+  // "Explain with AI"). The evidence rows stay as they are; a failure adds nothing.
+  const alertKey = featuredAlert ? `${featuredAlert.id}:${locale}:${activeReplayStep ?? ""}` : null;
+  React.useEffect(() => {
+    if (!expanded || !featuredAlert || !alertKey) return;
+    if (aiDetection?.alertId === alertKey && aiDetection.status === "ready") return;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]);
+    setAiDetection({ alertId: alertKey, status: "loading" });
+    fetchAlertDetection(
+      featuredAlert,
+      { locale, demoStep: activeReplayStep ?? undefined },
+      { email: account.email, token, signal },
+    )
+      .then((text) => {
+        if (!controller.signal.aborted) setAiDetection({ alertId: alertKey, status: "ready", text });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setAiDetection({ alertId: alertKey, status: "failed" });
+      });
+    return () => controller.abort();
+    // aiDetection is read only to skip a repeat fetch for the same alert.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expanded, alertKey]);
+  const detection = aiDetection?.alertId === alertKey ? aiDetection : null;
 
   const compact = (value: number) =>
     format.number(value, { notation: "compact", maximumFractionDigits: 2 });
@@ -139,6 +174,7 @@ export function AiRecommendedCheck({
         {expanded && (featuredAlert || (isOperator && topPendingEvent)) && (
           <div className="flex flex-col gap-2 border-t border-border/70 pt-2.5">
             {featuredAlert ? (
+              <>
               <dl className="flex flex-col gap-1.5 text-xs">
                 <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-muted-foreground">
@@ -189,6 +225,18 @@ export function AiRecommendedCheck({
                   </div>
                 )}
               </dl>
+              {detection && detection.status !== "failed" && (
+                <div aria-live="polite" aria-busy={detection.status === "loading"} className="flex flex-col gap-0.5 text-xs">
+                  <span className="inline-flex items-center gap-1 font-semibold text-accent-blue">
+                    <SparklesIcon aria-hidden="true" className="size-3" />
+                    {t("aiExplainAi")}
+                  </span>
+                  <p className={cn("leading-relaxed", detection.status === "ready" ? "text-foreground" : "text-muted-foreground")}>
+                    {detection.status === "ready" ? detection.text : t("aiExplainLoading")}
+                  </p>
+                </div>
+              )}
+              </>
             ) : (
               topPendingEvent && (
                 <dl className="flex flex-col gap-1.5 text-xs">
