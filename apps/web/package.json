@@ -25,6 +25,8 @@
     "react": "19.1.0",
     "react-day-picker": "^10.0.2",
     "react-dom": "19.1.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "shadcn": "^4.24.1",
     "sonner": "^2.0.8",
     "temporal-polyfill": "^1.0.9",

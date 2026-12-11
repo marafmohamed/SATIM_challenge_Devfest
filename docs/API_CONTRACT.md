@@ -130,11 +130,22 @@ A generic, reusable agent: the LLM calls server **tools** under the signed-in us
 | Skill | Roles | Tools | Behaviour |
 | :--- | :--- | :--- | :--- |
 | `events.declare` | `BANK_ADMIN`, `OPERATOR` | none (propose only) | `context: { visibility?: "global" \| "org_private", currentDraft? }`, where `currentDraft` is the form as the user left it (sent from the second round on). **It never saves anything.** With a date and at least one channel it returns `proposed` with a complete `draft` (local `startDate`, `startTime`, `endDate`, `endTime`, defaults filled: 08:00–20:00 Algiers, `medium`, `estimated`, `other`). The draft fills the Declare event form; the user reviews it, edits it by hand or asks for changes in later rounds, then submits it with `POST /api/events` (§3). Otherwise it returns `needs_input` (partial `draft`, `missing`) or `answered` (questions, refusals, off-topic: `reply` only). The `proposed` reply is built by the server from the draft, plus one model sentence about what changed or what it declined. |
+| `assistant.chat` | all roles | `forecast_overview`, `alerts_active`, `event_impact`, `model_quality`, `events_search`, `events_history`, `knowledge_search`, `event_form_fill`, `event_form_close` (form tools: `BANK_ADMIN`, `OPERATOR`) | The navbar **Ask AI** assistant. `context: { page?: { id, params? }, snapshot?, eventForm?: { open, currentDraft? } }`. `page.id` is `overview \| forecasts \| forecasts_breakdown \| events \| alerts \| audit`. `snapshot` is the compact, already-scoped demo data on screen (`asOf`, `step`, `forecasts[]` per horizon with channel mix, `alerts[]` with localized reason and suggested action, `impacts[]`, `events[]`, `model`); the server re-applies the bank scope to every item. Read-only (`maxWrites: 0`). Returns `answered` with `reply`, optional `links` (pages to open, filtered by role) and `sources` (knowledge docs actually returned by `knowledge_search`). For declarations it returns `proposed` / `needs_input` with a `draft` that opens the Declare event form **next to the chat**; nothing is saved until the user submits that form. "Cancel" returns `formAction: "close"`. |
 
 | Tool | Kind | Roles | Notes |
 | :--- | :--- | :--- | :--- |
 | `events_create` | write | `BANK_ADMIN`, `OPERATOR` | Not used by any skill today. Calls `EventsService.create(…, { origin: "agent" })`; its schema has no `status` or `bankId`. An optional `note` (not saved) carries the model's one-sentence explanation of anything it declined. |
 | `events_list` | read | all | Tenant-scoped list, registered for future skills. |
+| `events_history` | read | all | Audit trail of one saved event, same visibility rules as `GET /api/events/:id/history`. |
+| `event_form_fill` | read | `BANK_ADMIN`, `OPERATOR` | Prepares a draft for the Declare form next to the chat (same normalizer as `events.declare`: defaults, channel guard, past-date check, keeps hand edits). Saves nothing. |
+| `event_form_close` | read | `BANK_ADMIN`, `OPERATOR` | Closes the form next to the chat and discards the draft. |
+| `forecast_overview`, `alerts_active`, `event_impact`, `model_quality` | read | all | Read the `assistant.chat` snapshot (bank scope re-checked, times given in Algiers time). They keep their interface when forecasts and alerts get API modules. |
+| `events_search` | read | all | Calendar events from the snapshot merged with saved events from Postgres (`EventsService.list`), tenant-scoped. |
+| `knowledge_search` | read | all | BM25 search over the knowledge base (below); top 3 sections. |
+
+`AgentRunResult` may also carry `links: [{ page, params? }]` (the web builds the URL, bank-space variant for bank roles), `sources: [{ id, title }]` and `formAction: "close"`.
+
+**Knowledge base (simple RAG):** `apps/api/knowledge/*.md`, one Markdown file per topic with front matter (`title`, `topic`, optional `page` for the page it describes). The API splits files on `##` headings and ranks sections with BM25 in memory (no embeddings, no extra dependency); the doc whose `page` matches the user's current page is injected into the `assistant.chat` prompt for "explain this page". Edit or add a file and restart the API to teach the assistant. `KNOWLEDGE_DIR` overrides the folder.
 
 **Statuses:** `completed` the task was done (a write tool succeeded); `proposed` a complete `draft` is ready for the user to review, edit and submit (nothing saved); `needs_input` details are missing (partial `draft`); `answered` the agent replied without acting; `failed` the model was unreachable.
 

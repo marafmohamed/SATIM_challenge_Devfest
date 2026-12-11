@@ -99,11 +99,27 @@ export interface AgentRunState {
  */
 export type AgentRunStatus = 'completed' | 'proposed' | 'needs_input' | 'answered' | 'failed';
 
+/** App pages a reply can link to. The web builds the URL (and the bank-space variant). */
+export const AGENT_PAGES = ['overview', 'forecasts', 'forecasts_breakdown', 'events', 'alerts', 'audit'] as const;
+export type AgentPage = (typeof AGENT_PAGES)[number];
+
+export interface AgentLink {
+  page: AgentPage;
+  /** Page filters (`channel`, `horizon`, `tab`, `status`, `event`, `focus`), validated by the skill. */
+  params?: Record<string, string>;
+}
+
 export interface AgentSkillOutcome {
   status: AgentRunStatus;
   reply: string;
   missing?: string[];
   draft?: Record<string, unknown>;
+  /** Pages the reply suggests opening (buttons in the UI). */
+  links?: AgentLink[];
+  /** Knowledge-base documents the reply is based on. */
+  sources?: { id: string; title: string }[];
+  /** `close`: the user cancelled the draft open next to the chat. */
+  formAction?: 'close';
 }
 
 export interface AgentSkill<
@@ -139,6 +155,12 @@ export interface AgentSkill<
    * write budget, `validateToolCall`).
    */
   fallbackToolCall?(state: AgentRunState, ctx: AgentContext): { name: string; arguments: Record<string, unknown> } | null;
+  /**
+   * Optional: checked when the model calls `finish`. Return an instruction to
+   * send the model back once (for example, it claims an action no tool
+   * performed); return null to accept the reply.
+   */
+  checkFinish?(args: Record<string, unknown>, state: AgentRunState, ctx: AgentContext): string | null;
   /** Deterministic outcome from what actually happened in the run. */
   finalize(state: AgentRunState, ctx: AgentContext): AgentSkillOutcome;
 }

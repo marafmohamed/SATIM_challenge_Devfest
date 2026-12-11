@@ -1,6 +1,12 @@
 import { Module } from '@nestjs/common';
 import { EventsDeclareSkill } from './events-declare.skill';
-import { EventsCreateTool, EventsListTool } from './events.agent-tools';
+import {
+  EventFormCloseTool,
+  EventFormFillTool,
+  EventsCreateTool,
+  EventsHistoryTool,
+  EventsListTool,
+} from './events.agent-tools';
 import { EventsController } from './events.controller';
 import { EventsService } from './events.service';
 
@@ -10,7 +16,15 @@ import { EventsService } from './events.service';
  */
 @Module({
   controllers: [EventsController],
-  providers: [EventsService, EventsCreateTool, EventsListTool, EventsDeclareSkill],
+  providers: [
+    EventsService,
+    EventsCreateTool,
+    EventsListTool,
+    EventsHistoryTool,
+    EventFormFillTool,
+    EventFormCloseTool,
+    EventsDeclareSkill,
+  ],
   exports: [EventsService],
 })
 export class EventsModule {}

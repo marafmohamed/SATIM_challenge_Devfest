@@ -8,17 +8,21 @@ import type {
 } from '../../common/agent/agent.contract';
 import { AgentToolProvider } from '../../common/agent/agent.decorators';
 import { isLocalDate, toAlgiersIso } from '../../common/algiers-time';
+import {
+  buildEventProposal,
+  resolveEventWindow,
+  sanitizeEventDraft,
+} from './events-draft';
 import { EventsService } from './events.service';
 import {
   CreateEventSchema,
   EVENT_STATUSES,
+  EventDraftPartialSchema,
   EventsCreateArgsSchema,
   type EventsCreateArgs,
 } from './events.schemas';
 
-/** Same default window as the Declare event form. */
-export const DEFAULT_START_TIME = '08:00';
-export const DEFAULT_END_TIME = '20:00';
+export { DEFAULT_END_TIME, DEFAULT_START_TIME, resolveEventWindow } from './events-draft';
 
 function invalid(message: string, fields: string[] = []): AgentToolResult {
   return { ok: false, summary: message, error: { code: 'invalid_args', message, fields } };
@@ -34,22 +38,6 @@ function fromHttpError(error: unknown): AgentToolResult {
           : status === 409 ? 'conflict'
             : 'error';
   return { ok: false, summary: error.message, error: { code, message: error.message } };
-}
-
-/** Builds ISO timestamps from Algiers local values, filling the form's default times. */
-export function resolveEventWindow(
-  args: Pick<EventsCreateArgs, 'startDate' | 'startTime' | 'endDate' | 'endTime'>,
-): { startAt: string; endAt: string } | { error: string; fields: string[] } {
-  const startDate = args.startDate;
-  const endDate = args.endDate ?? startDate;
-  if (!isLocalDate(startDate)) return { error: 'startDate is not a valid calendar date.', fields: ['startDate'] };
-  if (!isLocalDate(endDate)) return { error: 'endDate is not a valid calendar date.', fields: ['endDate'] };
-
-  const sameDay = endDate === startDate;
-  const startTime =
-    args.startTime ?? (sameDay && args.endTime && args.endTime <= DEFAULT_START_TIME ? '00:00' : DEFAULT_START_TIME);
-  const endTime = args.endTime ?? (sameDay && startTime >= DEFAULT_END_TIME ? '23:59' : DEFAULT_END_TIME);
-  return { startAt: toAlgiersIso(startDate, startTime), endAt: toAlgiersIso(endDate, endTime) };
 }
 
 @Injectable()
@@ -144,5 +132,123 @@ export class EventsListTool implements AgentTool<typeof EventsListArgsSchema> {
     } catch (error) {
       return fromHttpError(error);
     }
+  }
+}
+
+const EventsHistoryArgsSchema = z.object({
+  eventId: z.string().describe('The event id (uuid) from events_search or events_list.'),
+});
+
+@Injectable()
+@AgentToolProvider()
+export class EventsHistoryTool implements AgentTool<typeof EventsHistoryArgsSchema> {
+  readonly name = 'events_history';
+  readonly description =
+    'Audit trail of one saved event (created, approved, rejected, with who, when and the comment). Same visibility rules as the events list.';
+  readonly kind = 'read' as const;
+  readonly allowedRoles = ['OPERATOR', 'BANK_ADMIN', 'BANK_USER'] as const;
+  readonly inputSchema = EventsHistoryArgsSchema;
+
+  constructor(private readonly events: EventsService) {}
+
+  async execute(args: z.output<typeof EventsHistoryArgsSchema>, ctx: AgentContext): Promise<AgentToolResult> {
+    try {
+      const rows = await this.events.history(ctx.user, args.eventId.trim());
+      return {
+        ok: true,
+        summary: `${rows.length} history entr${rows.length === 1 ? 'y' : 'ies'}.`,
+        data: rows.map(({ action, actorEmail, actorRole, previousStatus, newStatus, comment, createdAt }) => ({
+          action, actorEmail, actorRole, previousStatus, newStatus, comment, createdAt,
+        })),
+      };
+    } catch (error) {
+      return fromHttpError(error);
+    }
+  }
+}
+
+/**
+ * The Declare event form opened next to a chat, as the user left it
+ * (`context.eventForm.currentDraft`). Hand edits win over earlier proposals.
+ */
+export function readEventFormDraft(ctx: AgentContext) {
+  const form = ctx.skillContext.eventForm as { currentDraft?: unknown } | undefined;
+  return sanitizeEventDraft(form?.currentDraft);
+}
+
+export const EventFormFillArgsSchema = EventDraftPartialSchema.extend({
+  note: z
+    .string()
+    .max(300)
+    .optional()
+    .describe('Only when updating an open form: one short sentence in the reply language saying what you changed. Omit for a first draft.'),
+});
+
+const RENAME_PATTERN = /\b(title|name|rename|call it|titre|nom|renomm\w*|appel\w*|intitul\w*)\b/i;
+const DESCRIBE_PATTERN = /\b(description|describe|décri\w*|decri\w*|note|détail\w*|detail\w*)\b/i;
+
+/** The deterministic proposal for one `event_form_fill` call (also rebuilt by skills in `finalize`). */
+export function eventFormProposal(args: Record<string, unknown>, ctx: AgentContext) {
+  const current = readEventFormDraft(ctx);
+  const proposed = sanitizeEventDraft(args);
+  const formOpen = Object.keys(current).length > 0;
+  // The user's own words in the open form (title, description) change only when they ask.
+  if (formOpen && current.title && !RENAME_PATTERN.test(ctx.input)) delete proposed.title;
+  if (formOpen && current.description && !DESCRIBE_PATTERN.test(ctx.input)) delete proposed.description;
+  return buildEventProposal({
+    current,
+    proposed,
+    userText: ctx.userText,
+    today: ctx.today,
+    locale: ctx.locale,
+    isOperator: ctx.user.role === 'OPERATOR',
+    // A note explains a change to an existing draft; the first proposal speaks for itself.
+    note: formOpen && typeof args.note === 'string' ? args.note : undefined,
+    placement: 'beside_chat',
+  });
+}
+
+@Injectable()
+@AgentToolProvider()
+export class EventFormFillTool implements AgentTool<typeof EventFormFillArgsSchema> {
+  readonly name = 'event_form_fill';
+  readonly description =
+    'Open or update the Declare event form next to the chat with the event the user describes. It saves nothing: the user reviews, edits and submits the form. Pass every field the user gave (and keep the current form values unless asked to change them). Dates and times are Africa/Algiers local values; omitted times use 08:00-20:00.';
+  /** Read-kind: it only prepares a draft for the user's form. */
+  readonly kind = 'read' as const;
+  readonly allowedRoles = ['OPERATOR', 'BANK_ADMIN'] as const;
+  readonly inputSchema = EventFormFillArgsSchema;
+
+  async execute(args: z.output<typeof EventFormFillArgsSchema>, ctx: AgentContext): Promise<AgentToolResult> {
+    const proposal = eventFormProposal(args as Record<string, unknown>, ctx);
+    if (proposal.kind === 'proposed') {
+      return {
+        ok: true,
+        summary: 'Draft shown in the form next to the chat. Not saved.',
+        data: { complete: true, draft: proposal.draft },
+      };
+    }
+    return {
+      ok: true,
+      summary: proposal.problem || `Draft shown in the form; still missing: ${proposal.missing.join(', ')}.`,
+      data: { complete: false, draft: proposal.draft, missing: proposal.missing, problem: proposal.problem || undefined },
+    };
+  }
+}
+
+const EventFormCloseArgsSchema = z.object({});
+
+@Injectable()
+@AgentToolProvider()
+export class EventFormCloseTool implements AgentTool<typeof EventFormCloseArgsSchema> {
+  readonly name = 'event_form_close';
+  readonly description =
+    'Close the Declare event form next to the chat and discard the draft, when the user says to cancel, discard or stop the declaration. Nothing was saved.';
+  readonly kind = 'read' as const;
+  readonly allowedRoles = ['OPERATOR', 'BANK_ADMIN'] as const;
+  readonly inputSchema = EventFormCloseArgsSchema;
+
+  async execute(): Promise<AgentToolResult> {
+    return { ok: true, summary: 'Form closed, draft discarded. Nothing was saved.' };
   }
 }
