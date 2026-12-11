@@ -652,6 +652,21 @@
         "peaksSummary": "{count, plural, =0 {Aucun pic attendu} =1 {1 pic attendu} other {# pics attendus}}",
         "topSurgingTitle": "Top 5 des wilayas en hausse",
         "topSurgingHint": "Cliquez une wilaya pour zoomer et inspecter",
+        "compare": {
+          "button": "Comparer",
+          "comparing": "Comparé",
+          "title": "Comparaison des wilayas",
+          "addWilaya": "Ajouter une wilaya…",
+          "clear": "Effacer",
+          "remove": "Retirer {name}",
+          "selectPrompt": "Sélectionnez de 2 à 4 wilayas sur la carte ou via la liste ci-dessus pour comparer leurs tendances et leur répartition par canal.",
+          "peakBadge": "Pic",
+          "topChannel": "Canal dominant",
+          "drivingEvent": "Événement lié",
+          "noEvent": "Demande habituelle",
+          "trendChartTitle": "Comparaison des tendances de volume",
+          "channelChartTitle": "Répartition par canal (%)"
+        },
         "controls": {
           "modeLabel": "Mode de données",
           "modeForecast": "Prévision",

@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { fr as frDateLocale, enUS as enDateLocale } from "date-fns/locale";
 import type { DateRange } from "react-day-picker";
 import {
+  ArrowsRightLeftIcon,
   CalendarDaysIcon,
   InformationCircleIcon,
   MagnifyingGlassPlusIcon,
@@ -43,6 +44,7 @@ import {
 } from "@/components/ui/tooltip";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { WilayaDetailPanel } from "@/components/forecasts/wilaya-detail-panel";
+import { WilayaComparePanel } from "@/components/forecasts/wilaya-compare-panel";
 import type { MapCameraCommand } from "@/components/forecasts/algeria-geo-map";
 import { cn } from "@/lib/utils";
 
@@ -147,6 +149,8 @@ export function GeoForecastView({
   const [rangePopoverOpen, setRangePopoverOpen] = React.useState(false);
 
   const [peaksOnly, setPeaksOnly] = React.useState(false);
+  const [compareMode, setCompareMode] = React.useState(false);
+  const [compareCodes, setCompareCodes] = React.useState<string[]>([]);
   const [magnifierEnabled, setMagnifierEnabled] = React.useState(false);
   const [selectedCode, setSelectedCode] = React.useState<string | null>(null);
   // Default view is North Focus (dense northern corridor)
@@ -281,8 +285,31 @@ export function GeoForecastView({
     [issueCamera]
   );
 
+  const comparedWilayas = React.useMemo(
+    () =>
+      compareCodes
+        .map((code) => snapshot.wilayas.find((w) => w.code === code))
+        .filter((w): w is WilayaGeoForecast => Boolean(w)),
+    [compareCodes, snapshot.wilayas]
+  );
+
+  const toggleCompareCode = React.useCallback((code: string) => {
+    setCompareCodes((prev) => {
+      if (prev.includes(code)) {
+        return prev.filter((c) => c !== code);
+      }
+      if (prev.length >= 4) {
+        return [...prev.slice(1), code];
+      }
+      return [...prev, code];
+    });
+  }, []);
+
   const handleFocusWilaya = React.useCallback(
     (wilaya: WilayaGeoForecast, panAndZoom: boolean) => {
+      if (compareMode) {
+        toggleCompareCode(wilaya.code);
+      }
       setSelectedCode(wilaya.code);
       if (panAndZoom) {
         issueCamera(
@@ -292,12 +319,19 @@ export function GeoForecastView({
         );
       }
     },
-    [issueCamera]
+    [compareMode, toggleCompareCode, issueCamera]
   );
 
-  const handleMapSelectCode = React.useCallback((code: string) => {
-    setSelectedCode((prev) => (prev === code ? null : code));
-  }, []);
+  const handleMapSelectCode = React.useCallback(
+    (code: string) => {
+      if (compareMode) {
+        toggleCompareCode(code);
+        return;
+      }
+      setSelectedCode((prev) => (prev === code ? null : code));
+    },
+    [compareMode, toggleCompareCode]
+  );
 
   const handleToggleChannelFromPanel = React.useCallback(
     (channel: ChannelId) => {
@@ -747,6 +781,35 @@ export function GeoForecastView({
               {snapshot.peakWilayaCount}
             </span>
           </button>
+
+          {/* Compare Wilayas Toggle */}
+          <button
+            type="button"
+            aria-pressed={compareMode}
+            onClick={() => {
+              setCompareMode((prev) => {
+                const next = !prev;
+                if (next && compareCodes.length === 0 && selectedCode) {
+                  setCompareCodes([selectedCode]);
+                }
+                return next;
+              });
+            }}
+            className={cn(
+              "inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+              compareMode || compareCodes.length > 0
+                ? "border-accent-blue/50 bg-accent-blue-tint text-accent-blue"
+                : "border-border/80 bg-card text-foreground hover:bg-surface-subtle"
+            )}
+          >
+            <ArrowsRightLeftIcon aria-hidden="true" className="size-3.5" />
+            <span>{t("compare.button")}</span>
+            {compareCodes.length > 0 && (
+              <span className="rounded-sm bg-accent-blue/15 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-accent-blue tabular-nums">
+                {compareCodes.length}
+              </span>
+            )}
+          </button>
         </div>
       </div>
 
@@ -819,6 +882,11 @@ export function GeoForecastView({
               onClose={() => setSelectedCode(null)}
               onSelectChannel={handleToggleChannelFromPanel}
               onOpenEvent={onOpenEvent}
+              isCompared={compareCodes.includes(selectedWilaya.code)}
+              onToggleCompare={(code) => {
+                toggleCompareCode(code);
+                setCompareMode(true);
+              }}
             />
           </div>
         )}
@@ -857,6 +925,23 @@ export function GeoForecastView({
             )}
           </SheetContent>
         </Sheet>
+      )}
+
+      {/* 2b. Wilaya Side-by-Side Comparison Panel (when Compare is active or wilayas pinned) */}
+      {(compareMode || comparedWilayas.length > 0) && (
+        <WilayaComparePanel
+          allWilayas={snapshot.wilayas}
+          comparedWilayas={comparedWilayas}
+          mode={mode}
+          horizon={horizon}
+          periodLabel={activePeriodLabel}
+          onAddWilaya={(code) => toggleCompareCode(code)}
+          onRemoveWilaya={(code) => toggleCompareCode(code)}
+          onClear={() => {
+            setCompareCodes([]);
+            setCompareMode(false);
+          }}
+        />
       )}
 
       {/* 3. High-Impact Strip Below the Map: Top 5 Surging Wilayas */}

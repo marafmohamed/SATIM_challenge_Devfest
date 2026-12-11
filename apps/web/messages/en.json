@@ -652,6 +652,21 @@
         "peaksSummary": "{count, plural, =0 {No expected peaks} one {1 expected peak} other {# expected peaks}}",
         "topSurgingTitle": "Top 5 surging wilayas",
         "topSurgingHint": "Click a wilaya to focus map and inspect",
+        "compare": {
+          "button": "Compare",
+          "comparing": "Comparing",
+          "title": "Wilaya comparison",
+          "addWilaya": "Add wilaya…",
+          "clear": "Clear",
+          "remove": "Remove {name}",
+          "selectPrompt": "Select 2 to 4 wilayas on the map or from the dropdown above to compare volume trends and channel mix side by side.",
+          "peakBadge": "Peak",
+          "topChannel": "Lead channel",
+          "drivingEvent": "Driving event",
+          "noEvent": "Baseline demand",
+          "trendChartTitle": "Volume trend comparison",
+          "channelChartTitle": "Channel mix share (%)"
+        },
         "controls": {
           "modeLabel": "Data mode",
           "modeForecast": "Forecast",
