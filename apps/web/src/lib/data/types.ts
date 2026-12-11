@@ -158,10 +158,36 @@ export interface DriverFactor {
   isPrimaryEvent: boolean;
 }
 
+export interface EventImpactChannelSummary {
+  channel: ChannelId;
+  peakWithEvent: number;
+  peakWithoutEvent: number;
+  threshold: number;
+  hoursAboveThreshold: number;
+  crossesThreshold: boolean;
+  liftPct: number;
+  liftRangeLowPct: number;
+  liftRangeHighPct: number;
+}
+
+export interface PeakComposition {
+  peakTimestamp: string;
+  usualVolume: number;
+  otherCalendarEffect: number;
+  selectedEventLift: number;
+  forecastWithEvent: number;
+  forecastWithoutEvent: number;
+  threshold: number;
+  hoursAboveThreshold: number;
+}
+
 export interface EventImpactDetail {
   event: EventItem;
   primaryChannel: ChannelId;
+  selectedChannel: ChannelId;
   series: ForecastPoint[];
+  channelSummaries: EventImpactChannelSummary[];
+  peakComposition: PeakComposition;
   factors: DriverFactor[];
 }
 
@@ -265,7 +291,8 @@ export interface ConsoleDataSource {
   getEvents(ctx: DataQueryContext): EventItem[];
   getEventImpact(
     ctx: DataQueryContext,
-    eventId: string
+    eventId: string,
+    channel?: ChannelId
   ): EventImpactDetail | null;
   getAlerts(ctx: DataQueryContext): AlertItem[];
   getThresholds(ctx: DataQueryContext): ChannelThreshold[];

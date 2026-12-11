@@ -201,7 +201,7 @@ export function AiAssistantProvider({
           }),
           action: {
             label: t("actionModelQuality"),
-            href: "/forecasts?tab=quality",
+            href: "/forecasts?tab=history",
           },
         };
       }

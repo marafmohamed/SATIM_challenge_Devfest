@@ -60,9 +60,11 @@ export function ConfidenceMark({
 
 export function StatusBadge({
   status,
+  compact = false,
   className,
 }: {
   status: EventStatus;
+  compact?: boolean;
   className?: string;
 }) {
   const t = useTranslations("common.status");
@@ -90,17 +92,19 @@ export function StatusBadge({
   };
 
   const style = config[status];
+  const label =
+    compact && status === "pending_approval" ? t("pending") : t(status);
 
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium",
+        "inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap",
         style.classes,
         className
       )}
     >
       {style.icon}
-      {t(status)}
+      {label}
     </span>
   );
 }

@@ -14,6 +14,7 @@ import {
   type EventItem,
   type ForecastPoint,
 } from "@/lib/data";
+import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import type { ChartZoomState } from "./chart-card";
 import { EChart } from "./echart";
@@ -21,15 +22,20 @@ import { EChart } from "./echart";
 export type ChartSeriesKey =
   | "actual"
   | "forecast"
+  | "uncertainty"
   | "baseline"
+  | "caughtPeak"
+  | "falseAlarm"
   | "withEvent"
   | "withoutEvent";
 
-export function useSeriesFocus() {
+export function useSeriesFocus(
+  initialHidden?: ReadonlyArray<ChartSeriesKey>
+) {
   const [hoveredSeries, setHoveredSeries] =
     React.useState<ChartSeriesKey | null>(null);
   const [hiddenSeries, setHiddenSeries] = React.useState<Set<ChartSeriesKey>>(
-    () => new Set()
+    () => new Set(initialHidden)
   );
 
   const toggleSeries = React.useCallback((key: ChartSeriesKey) => {
@@ -69,7 +75,8 @@ interface ForecastChartProps {
 const INK = "#0F172A";
 const SLATE = "#475569";
 const FORECAST_BLUE = "#2563EB";
-const FORECAST_BAND = "rgba(37, 99, 235, 0.11)";
+const FORECAST_BAND = "rgba(124, 58, 237, 0.11)";
+const UNCERTAINTY_PURPLE = "#7C3AED";
 const SATIM_RED = "#E1251B";
 const SATIM_TINT = "rgba(225, 37, 27, 0.09)";
 const WARN_AMBER = "#D97706";
@@ -87,6 +94,7 @@ export function ForecastChartLegend({
   showBaseline = false,
   showPeakZone = true,
   showUncertainty = true,
+  showQualityMarkers,
   hoveredSeries = null,
   onHoverSeries,
   hiddenSeries,
@@ -96,6 +104,7 @@ export function ForecastChartLegend({
   showBaseline?: boolean;
   showPeakZone?: boolean;
   showUncertainty?: boolean;
+  showQualityMarkers?: boolean;
   hoveredSeries?: ChartSeriesKey | null;
   onHoverSeries?: (key: ChartSeriesKey | null) => void;
   hiddenSeries?: ReadonlySet<ChartSeriesKey>;
@@ -103,6 +112,7 @@ export function ForecastChartLegend({
 }) {
   const t = useTranslations("common.chart");
   const interactive = Boolean(onHoverSeries || onToggleSeries);
+  const includeQualityMarkers = showQualityMarkers ?? showBaseline;
 
   function renderInteractiveItem(
     key: ChartSeriesKey,
@@ -111,7 +121,7 @@ export function ForecastChartLegend({
   ) {
     const isHidden = hiddenSeries?.has(key) ?? false;
     const isDimmed =
-      isHidden || (hoveredSeries !== null && hoveredSeries !== key);
+      !isHidden && hoveredSeries !== null && hoveredSeries !== key;
 
     if (!interactive) {
       return (
@@ -123,28 +133,37 @@ export function ForecastChartLegend({
     }
 
     return (
-      <button
-        type="button"
-        aria-pressed={!isHidden}
-        onMouseEnter={() => onHoverSeries?.(key)}
+      <label
+        onMouseEnter={() => {
+          if (!isHidden) onHoverSeries?.(key);
+        }}
         onMouseLeave={() => onHoverSeries?.(null)}
-        onFocus={() => onHoverSeries?.(key)}
-        onBlur={() => onHoverSeries?.(null)}
-        onClick={() => onToggleSeries?.(key)}
         className={cn(
-          "inline-flex cursor-pointer items-center gap-1.5 rounded-sm px-1 py-0.5 transition-opacity hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
-          isDimmed && "opacity-40",
-          isHidden && "line-through"
+          "inline-flex cursor-pointer select-none items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-all",
+          isHidden
+            ? "border-border/65 bg-transparent text-muted-foreground/65 hover:border-border hover:bg-surface-subtle/50 hover:text-muted-foreground"
+            : "border-border/80 bg-surface-subtle/40 text-foreground hover:border-border hover:bg-surface-subtle/80",
+          isDimmed && "opacity-45"
         )}
       >
-        {swatch}
-        {label}
-      </button>
+        <Checkbox
+          checked={!isHidden}
+          onCheckedChange={() => {
+            onHoverSeries?.(null);
+            onToggleSeries?.(key);
+          }}
+          className="size-3.5 rounded-[3px] border-slate-300 bg-card after:hidden data-checked:border-accent-blue data-checked:bg-accent-blue data-checked:text-white [&_[data-slot=checkbox-indicator]>svg]:size-3"
+        />
+        <span className={cn("inline-flex items-center", isHidden && "opacity-45")}>
+          {swatch}
+        </span>
+        <span className="font-medium leading-none">{label}</span>
+      </label>
     );
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
       {showActual &&
         renderInteractiveItem(
           "actual",
@@ -162,17 +181,46 @@ export function ForecastChartLegend({
           className="w-3.5 border-t-2 border-dashed border-accent-blue"
         />
       )}
-      {showUncertainty && (
-        <span className="inline-flex items-center gap-1.5">
+      {showBaseline &&
+        renderInteractiveItem(
+          "baseline",
+          t("baseline"),
           <span
             aria-hidden="true"
-            className="size-2.5 rounded-[2px] border border-accent-blue/25 bg-accent-blue/12"
+            className="w-3.5 border-t-2 border-dotted border-status-warn"
           />
-          {t("uncertainty")}
-        </span>
+        )}
+      {showUncertainty &&
+        renderInteractiveItem(
+          "uncertainty",
+          t("uncertainty"),
+          <span
+            aria-hidden="true"
+            className="size-2.5 rounded-[2px] border border-violet-500/45 bg-violet-500/20"
+          />
+        )}
+      {includeQualityMarkers && (
+        <>
+          {renderInteractiveItem(
+            "caughtPeak",
+            t("caughtPeak"),
+            <span
+              aria-hidden="true"
+              className="size-2 rounded-full bg-status-ok"
+            />
+          )}
+          {renderInteractiveItem(
+            "falseAlarm",
+            t("falseAlarm"),
+            <span
+              aria-hidden="true"
+              className="size-2 rotate-45 bg-status-warn"
+            />
+          )}
+        </>
       )}
       {showPeakZone && !showBaseline && (
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1.5 px-1.5 py-1 text-xs text-muted-foreground">
           <span
             aria-hidden="true"
             className="size-2.5 rounded-[2px] border border-brand-primary/35 bg-brand-tint"
@@ -180,42 +228,18 @@ export function ForecastChartLegend({
           {t("peakZone")}
         </span>
       )}
-      {showBaseline && (
-        <>
-          {renderInteractiveItem(
-            "baseline",
-            t("baseline"),
-            <span
-              aria-hidden="true"
-              className="w-3.5 border-t-2 border-dotted border-status-warn"
-            />
-          )}
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="size-2 rounded-full bg-status-ok"
-            />
-            {t("caughtPeak")}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="size-2 rotate-45 bg-status-warn"
-            />
-            {t("falseAlarm")}
-          </span>
-        </>
-      )}
     </div>
   );
 }
 
 export function EventComparisonLegend({
+  showUncertainty = true,
   hoveredSeries = null,
   onHoverSeries,
   hiddenSeries,
   onToggleSeries,
 }: {
+  showUncertainty?: boolean;
   hoveredSeries?: ChartSeriesKey | null;
   onHoverSeries?: (key: ChartSeriesKey | null) => void;
   hiddenSeries?: ReadonlySet<ChartSeriesKey>;
@@ -225,13 +249,13 @@ export function EventComparisonLegend({
   const interactive = Boolean(onHoverSeries || onToggleSeries);
 
   function renderItem(
-    key: "withEvent" | "withoutEvent",
+    key: "withEvent" | "withoutEvent" | "uncertainty",
     label: string,
     swatch: React.ReactNode
   ) {
     const isHidden = hiddenSeries?.has(key) ?? false;
     const isDimmed =
-      isHidden || (hoveredSeries !== null && hoveredSeries !== key);
+      !isHidden && hoveredSeries !== null && hoveredSeries !== key;
 
     if (!interactive) {
       return (
@@ -243,28 +267,37 @@ export function EventComparisonLegend({
     }
 
     return (
-      <button
-        type="button"
-        aria-pressed={!isHidden}
-        onMouseEnter={() => onHoverSeries?.(key)}
+      <label
+        onMouseEnter={() => {
+          if (!isHidden) onHoverSeries?.(key);
+        }}
         onMouseLeave={() => onHoverSeries?.(null)}
-        onFocus={() => onHoverSeries?.(key)}
-        onBlur={() => onHoverSeries?.(null)}
-        onClick={() => onToggleSeries?.(key)}
         className={cn(
-          "inline-flex cursor-pointer items-center gap-1.5 rounded-sm px-1 py-0.5 transition-opacity hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
-          isDimmed && "opacity-40",
-          isHidden && "line-through"
+          "inline-flex cursor-pointer select-none items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-all",
+          isHidden
+            ? "border-border/65 bg-transparent text-muted-foreground/65 hover:border-border hover:bg-surface-subtle/50 hover:text-muted-foreground"
+            : "border-border/80 bg-surface-subtle/40 text-foreground hover:border-border hover:bg-surface-subtle/80",
+          isDimmed && "opacity-45"
         )}
       >
-        {swatch}
-        {label}
-      </button>
+        <Checkbox
+          checked={!isHidden}
+          onCheckedChange={() => {
+            onHoverSeries?.(null);
+            onToggleSeries?.(key);
+          }}
+          className="size-3.5 rounded-[3px] border-slate-300 bg-card after:hidden data-checked:border-accent-blue data-checked:bg-accent-blue data-checked:text-white [&_[data-slot=checkbox-indicator]>svg]:size-3"
+        />
+        <span className={cn("inline-flex items-center", isHidden && "opacity-45")}>
+          {swatch}
+        </span>
+        <span className="font-medium leading-none">{label}</span>
+      </label>
     );
   }
 
   return (
-    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
       {renderItem(
         "withEvent",
         t("withEvent"),
@@ -281,6 +314,15 @@ export function EventComparisonLegend({
           className="w-3.5 border-t-2 border-dashed border-accent-blue"
         />
       )}
+      {showUncertainty &&
+        renderItem(
+          "uncertainty",
+          t("uncertainty"),
+          <span
+            aria-hidden="true"
+            className="size-2.5 rounded-[2px] border border-violet-500/45 bg-violet-500/20"
+          />
+        )}
     </div>
   );
 }
@@ -513,32 +555,15 @@ export function ForecastChart({
       }
     );
 
-    // Optional backtest caught-peak / false-alarm markers
-    const qualityMarkPoints: Array<Record<string, unknown>> = [];
+    // Optional backtest caught-peak / false-alarm scatter layers (independently toggleable)
+    const caughtPeakPoints: Array<[number, number]> = [];
+    const falseAlarmPoints: Array<[number, number]> = [];
     if (peakAnnotations) {
       peakAnnotations.forEach((pt, idx) => {
         if (pt.peakDetected === "caught" && pt.actual !== undefined) {
-          qualityMarkPoints.push({
-            coord: [idx, pt.actual],
-            symbol: "circle",
-            symbolSize: 8,
-            itemStyle: {
-              color: OK_GREEN,
-              borderColor: "#FFFFFF",
-              borderWidth: 1.5,
-            },
-          });
+          caughtPeakPoints.push([idx, pt.actual]);
         } else if (pt.peakDetected === "false_alarm") {
-          qualityMarkPoints.push({
-            coord: [idx, pt.forecast],
-            symbol: "diamond",
-            symbolSize: 9,
-            itemStyle: {
-              color: WARN_AMBER,
-              borderColor: "#FFFFFF",
-              borderWidth: 1.5,
-            },
-          });
+          falseAlarmPoints.push([idx, pt.forecast]);
         }
       });
     }
@@ -549,10 +574,10 @@ export function ForecastChart({
       : -1;
 
     const markLines: Array<Record<string, unknown>> = [];
-    if (!showBaseline && singlePointPeakLines.length > 0) {
+    if (!showBaseline && !compareWithoutEvent && singlePointPeakLines.length > 0) {
       markLines.push(...singlePointPeakLines);
     }
-    if (thresholdValue && !showBaseline) {
+    if (thresholdValue) {
       markLines.push({
         yAxis: thresholdValue,
         name: tChart("threshold"),
@@ -626,12 +651,19 @@ export function ForecastChart({
       : "forecast";
     const hidePrimary = hiddenSeriesKeys?.has(primaryKey) ?? false;
     const hideActual = hiddenSeriesKeys?.has("actual") ?? false;
+    const hideUncertainty = hiddenSeriesKeys?.has("uncertainty") ?? false;
     const hideWithout = hiddenSeriesKeys?.has("withoutEvent") ?? false;
     const hideBaseline = hiddenSeriesKeys?.has("baseline") ?? false;
+    const hideCaughtPeak = hiddenSeriesKeys?.has("caughtPeak") ?? false;
+    const hideFalseAlarm = hiddenSeriesKeys?.has("falseAlarm") ?? false;
+
+    const liftDeltaData = series.map((p) =>
+      p.withoutEvent !== undefined ? Math.max(0, p.forecast - p.withoutEvent) : 0
+    );
 
     const chartSeries: Array<Record<string, unknown>> = [
       // Uncertainty band (stacked transparent lower + shaded range)
-      ...(!compareWithoutEvent && !hidePrimary
+      ...(!hidePrimary && !hideUncertainty
         ? [
             {
               name: "_lower",
@@ -652,6 +684,37 @@ export function ForecastChart({
               symbol: "none",
               lineStyle: { opacity: 0 },
               areaStyle: { color: FORECAST_BAND },
+              blur: { areaStyle: { opacity: 0.03 } },
+              silent: true,
+              tooltip: { show: false },
+            },
+          ]
+        : []),
+
+      // Counterfactual event-lift fill strictly between Without-event and With-event curves
+      ...(compareWithoutEvent && !hidePrimary && !hideWithout
+        ? [
+            {
+              name: "_liftBase",
+              type: "line",
+              data: withoutEventData,
+              smooth: 0.22,
+              stack: "eventLift",
+              symbol: "none",
+              lineStyle: { opacity: 0 },
+              areaStyle: { opacity: 0 },
+              silent: true,
+              tooltip: { show: false },
+            },
+            {
+              name: "_liftDelta",
+              type: "line",
+              data: liftDeltaData,
+              smooth: 0.22,
+              stack: "eventLift",
+              symbol: "none",
+              lineStyle: { opacity: 0 },
+              areaStyle: { color: "rgba(225, 37, 27, 0.13)" },
               blur: { areaStyle: { opacity: 0.03 } },
               silent: true,
               tooltip: { show: false },
@@ -681,13 +744,8 @@ export function ForecastChart({
               itemStyle: {
                 color: compareWithoutEvent ? SATIM_RED : FORECAST_BLUE,
               },
-              areaStyle: compareWithoutEvent
-                ? {
-                    color: "rgba(225, 37, 27, 0.08)",
-                  }
-                : undefined,
               markArea:
-                peakAreas.length > 0 && !showBaseline
+                peakAreas.length > 0 && !showBaseline && !compareWithoutEvent
                   ? {
                       silent: true,
                       itemStyle: {
@@ -751,11 +809,12 @@ export function ForecastChart({
           type: "solid",
         },
         itemStyle: { color: INK },
-        markPoint:
-          qualityMarkPoints.length > 0
+        markLine:
+          hidePrimary && markLines.length > 0
             ? {
                 silent: true,
-                data: qualityMarkPoints,
+                symbol: ["none", "none"],
+                data: markLines,
               }
             : undefined,
       });
@@ -776,6 +835,50 @@ export function ForecastChart({
           type: "dotted",
         },
         itemStyle: { color: WARN_AMBER },
+      });
+    }
+
+    if (caughtPeakPoints.length > 0 && !hideCaughtPeak) {
+      chartSeries.push({
+        name: tChart("caughtPeak"),
+        type: "scatter",
+        data: caughtPeakPoints,
+        symbol: "circle",
+        symbolSize: 9,
+        z: 6,
+        emphasis: {
+          focus: "series",
+          blurScope: "coordinateSystem",
+          scale: 1.35,
+        },
+        blur: { itemStyle: { opacity: 0.2 } },
+        itemStyle: {
+          color: OK_GREEN,
+          borderColor: "#FFFFFF",
+          borderWidth: 1.75,
+        },
+      });
+    }
+
+    if (falseAlarmPoints.length > 0 && !hideFalseAlarm) {
+      chartSeries.push({
+        name: tChart("falseAlarm"),
+        type: "scatter",
+        data: falseAlarmPoints,
+        symbol: "diamond",
+        symbolSize: 10,
+        z: 6,
+        emphasis: {
+          focus: "series",
+          blurScope: "coordinateSystem",
+          scale: 1.35,
+        },
+        blur: { itemStyle: { opacity: 0.2 } },
+        itemStyle: {
+          color: WARN_AMBER,
+          borderColor: "#FFFFFF",
+          borderWidth: 1.75,
+        },
       });
     }
 
@@ -835,31 +938,50 @@ export function ForecastChart({
           if (!pt) return "";
 
           const rows: string[] = [];
-          if (pt.actual !== undefined) {
+          if (!hideActual && pt.actual !== undefined) {
             rows.push(
               `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;"><span style="color:#475569;"><span style="display:inline-block;width:8px;height:2px;background:${INK};vertical-align:middle;margin-right:6px;"></span>${tChart("actual")}</span><strong style="font-variant-numeric:tabular-nums;">${format.number(pt.actual)}</strong></div>`
             );
           }
-          rows.push(
-            `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;"><span style="color:#475569;"><span style="display:inline-block;width:8px;height:2px;border-top:2px dashed ${compareWithoutEvent ? SATIM_RED : FORECAST_BLUE};vertical-align:middle;margin-right:6px;"></span>${compareWithoutEvent ? tChart("withEvent") : tChart("forecast")}</span><strong style="font-variant-numeric:tabular-nums;color:${pt.isPeak ? SATIM_RED : FORECAST_BLUE};">${format.number(pt.forecast)}</strong></div>`
-          );
-          if (compareWithoutEvent && pt.withoutEvent !== undefined) {
-            const lift = Math.round(
-              ((pt.forecast - pt.withoutEvent) / Math.max(1, pt.withoutEvent)) *
-                100
-            );
+          if (!hidePrimary) {
             rows.push(
-              `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;"><span style="color:#475569;"><span style="display:inline-block;width:8px;height:2px;border-top:2px dashed ${FORECAST_BLUE};vertical-align:middle;margin-right:6px;"></span>${tChart("withoutEvent")}</span><span style="font-variant-numeric:tabular-nums;">${format.number(pt.withoutEvent)} (${lift >= 0 ? "+" : ""}${lift}%)</span></div>`
+              `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;"><span style="color:#475569;"><span style="display:inline-block;width:8px;height:2px;border-top:2px dashed ${compareWithoutEvent ? SATIM_RED : FORECAST_BLUE};vertical-align:middle;margin-right:6px;"></span>${compareWithoutEvent ? tChart("withEvent") : tChart("forecast")}</span><strong style="font-variant-numeric:tabular-nums;color:${pt.isPeak ? SATIM_RED : FORECAST_BLUE};">${format.number(pt.forecast)}</strong></div>`
             );
           }
-          if (showBaseline && pt.baseline !== undefined) {
+          if (compareWithoutEvent && !hideWithout && pt.withoutEvent !== undefined) {
+            const delta = pt.forecast - pt.withoutEvent;
+            const lift = Math.round(
+              (delta / Math.max(1, pt.withoutEvent)) * 100
+            );
+            rows.push(
+              `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;"><span style="color:#475569;"><span style="display:inline-block;width:8px;height:2px;border-top:2px dashed ${FORECAST_BLUE};vertical-align:middle;margin-right:6px;"></span>${tChart("withoutEvent")}</span><span style="font-variant-numeric:tabular-nums;">${format.number(pt.withoutEvent)}</span></div>`
+            );
+            if (!hidePrimary && delta > 0) {
+              rows.push(
+                `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;font-size:11px;color:${SATIM_RED};font-weight:600;"><span>${tChart("gap")}</span><span style="font-variant-numeric:tabular-nums;">+${format.number(delta, { notation: "compact", maximumFractionDigits: 1 })} (+${lift}%)</span></div>`
+              );
+            }
+          }
+          if (showBaseline && !hideBaseline && pt.baseline !== undefined) {
             rows.push(
               `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;"><span style="color:#475569;"><span style="display:inline-block;width:8px;height:2px;border-top:2px dotted ${WARN_AMBER};vertical-align:middle;margin-right:6px;"></span>${tChart("baseline")}</span><span style="font-variant-numeric:tabular-nums;">${format.number(pt.baseline)}</span></div>`
             );
           }
-          rows.push(
-            `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;font-size:11px;color:#64748B;"><span>${tChart("uncertainty")}</span><span style="font-variant-numeric:tabular-nums;">${format.number(pt.lowerBound, { notation: "compact" })} – ${format.number(pt.upperBound, { notation: "compact" })}</span></div>`
-          );
+          if (!hidePrimary && !hideUncertainty) {
+            rows.push(
+              `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;font-size:11px;color:#64748B;"><span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(124,58,237,0.2);border:1px solid ${UNCERTAINTY_PURPLE};vertical-align:middle;margin-right:6px;"></span>${tChart("uncertainty")}</span><span style="font-variant-numeric:tabular-nums;">${format.number(pt.lowerBound, { notation: "compact" })} – ${format.number(pt.upperBound, { notation: "compact" })}</span></div>`
+            );
+          }
+          const ann = peakAnnotations?.[idx]?.peakDetected;
+          if (ann === "caught" && !hideCaughtPeak) {
+            rows.push(
+              `<div style="display:flex;align-items:center;gap:6px;margin-top:5px;font-size:11px;font-weight:600;color:${OK_GREEN};"><span style="display:inline-block;width:7px;height:7px;border-radius:9999px;background:${OK_GREEN};"></span>${tChart("caughtPeak")}</div>`
+            );
+          } else if (ann === "false_alarm" && !hideFalseAlarm) {
+            rows.push(
+              `<div style="display:flex;align-items:center;gap:6px;margin-top:5px;font-size:11px;font-weight:600;color:${WARN_AMBER};"><span style="display:inline-block;width:7px;height:7px;transform:rotate(45deg);background:${WARN_AMBER};"></span>${tChart("falseAlarm")}</div>`
+            );
+          }
           if (pt.eventId && eventById.has(pt.eventId)) {
             const info = eventById.get(pt.eventId)!;
             const evColor =

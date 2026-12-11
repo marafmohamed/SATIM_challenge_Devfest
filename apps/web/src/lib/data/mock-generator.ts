@@ -527,8 +527,8 @@ function buildDailyTimeline(ctx: DataQueryContext): DailyTimelinePoint[] {
   const nowDate = new Date(getDemoStepMeta(ctx.demoStep).nowIso);
   const aadlOn = selectedBanks.includes("bank_a") && isAadlApproved(ctx);
 
-  const start = new Date("2026-07-01T00:00:00Z");
-  // Strictly cap future forecast horizon at Now + 7 days (168h ML engine contract)
+  // Multi-year synthetic history (2024–2026) capped strictly at Now + 7 days (168h ML horizon)
+  const start = new Date("2024-01-01T00:00:00Z");
   const end = new Date(nowDate.getTime() + 7 * 86_400_000);
   const points: DailyTimelinePoint[] = [];
   const threshold = thresholdForMulti(selectedChannels, selectedBanks, "daily");
@@ -540,37 +540,43 @@ function buildDailyTimeline(ctx: DataQueryContext): DailyTimelinePoint[] {
     d = new Date(d.getTime() + 86_400_000)
   ) {
     const isoDate = d.toISOString().slice(0, 10);
+    const monthDay = isoDate.slice(5); // MM-DD
     const dow = d.getUTCDay(); // 5 = Fri, 6 = Sat (Algerian weekend)
     const dom = d.getUTCDate();
 
-    // Base daily network volume (~4.8M/day) with gentle 6-month growth
-    let base = (4_550_000 + dayIdx * 3_100) * scale;
+    // Base daily network volume (~3.85M in early 2024 growing smoothly to ~4.88M in Dec 2026)
+    let base = (3_850_000 + dayIdx * 950) * scale;
 
     // Algerian weekend dip (Friday strongest dip)
     if (dow === 5) base *= 0.74;
     else if (dow === 6) base *= 0.88;
     else if (dow === 0 || dow === 1) base *= 1.06;
 
-    // Monthly payday surge (20th–24th)
+    // Monthly payday surge (20th–23rd)
     const isPayday = dom >= 20 && dom <= 23;
     if (isPayday) {
       base *= dom === 20 ? 1.24 : 1.15;
     }
 
-    // Special calendar events across Jul–Dec
+    // Recurring national calendar surges + 2026 demo events
     let eventId: string | undefined;
     let eventMultiplier = 1;
 
-    if (isoDate === "2026-07-05") {
-      eventMultiplier = 1.24;
+    if (monthDay === "01-12") {
+      eventMultiplier = 1.22; // Yennayer
+    } else if (monthDay === "07-05") {
+      eventMultiplier = 1.24; // Independence Day
     } else if (isoDate === "2026-08-25" || isoDate === "2026-08-26") {
       eventId = "evt-mawlid";
       eventMultiplier = isoDate === "2026-08-25" ? 1.28 : 1.18;
+    } else if (monthDay === "09-15" || monthDay === "09-16") {
+      if (isoDate.startsWith("2026-")) eventId = "evt-back-to-school";
+      eventMultiplier = monthDay === "09-15" ? 1.37 : 1.24;
     } else if (isoDate >= "2026-09-14" && isoDate <= "2026-09-17") {
       eventId = "evt-back-to-school";
-      eventMultiplier = isoDate === "2026-09-15" ? 1.37 : 1.24;
-    } else if (isoDate === "2026-10-31" || isoDate === "2026-11-01") {
-      eventId = "evt-nov1";
+      eventMultiplier = 1.24;
+    } else if (monthDay === "10-31" || monthDay === "11-01") {
+      if (isoDate.startsWith("2026-")) eventId = "evt-nov1";
       eventMultiplier = 1.22;
     } else if (isoDate === "2026-12-17") {
       eventId = !selectedBanks.includes("bank_a") ? undefined : "evt-aadl-dec17";
@@ -610,8 +616,6 @@ function buildDailyTimeline(ctx: DataQueryContext): DailyTimelinePoint[] {
     const spread = 0.085 + (eventMultiplier > 1.2 ? 0.03 : 0);
     const lowerBound = Math.round(forecast * (1 - spread));
     const upperBound = Math.round(forecast * (1 + spread));
-    const isPeak = forecast >= threshold * 0.96 || (isoDate === "2026-12-17" && aadlOn);
-
     const isPastOrToday =
       d.getTime() <=
       new Date(
@@ -622,15 +626,21 @@ function buildDailyTimeline(ctx: DataQueryContext): DailyTimelinePoint[] {
         )
       ).getTime();
 
+    const isActualPeak = trueVolume >= threshold * 0.94 || eventMultiplier >= 1.25;
+    const isPeak = isPastOrToday
+      ? isActualPeak
+      : forecast >= threshold * 0.96 || (isoDate === "2026-12-17" && aadlOn);
+
     let peakDetected: DailyTimelinePoint["peakDetected"];
     if (isPastOrToday) {
-      if (
-        (trueVolume >= threshold * 0.90 || eventMultiplier >= 1.24) &&
-        forecast >= trueVolume * 0.92
-      ) {
-        peakDetected = "caught";
-      } else if (isoDate === "2026-10-12") {
-        // One realistic false alarm on the backtest
+      if (isActualPeak) {
+        // Realistic ~90% detection rate across multi-year history
+        peakDetected =
+          monthDay === "06-21" || forecast < trueVolume * 0.92
+            ? "missed"
+            : "caught";
+      } else if (monthDay === "10-12" || monthDay === "04-09") {
+        // Realistic occasional false alarms across historical years
         peakDetected = "false_alarm";
       }
     }
@@ -668,7 +678,7 @@ function buildHourlyPoints(
   const now = Date.parse(getDemoStepMeta(ctx.demoStep).nowIso);
   const aadlOn = selectedBanks.includes("bank_a") && isAadlApproved(ctx);
   const scale = scaleFactorMulti(selectedChannels, selectedBanks);
-  const pastHours = horizon === "1h" ? 12 : 24;
+  const pastHours = horizon === "7d" ? 168 : horizon === "1h" ? 12 : 24;
   const futureHours = horizon === "7d" ? 168 : horizon === "24h" ? 24 : bank === "all" ? 3 : 1;
   const hourlyThreshold = thresholdForMulti(
     selectedChannels,
@@ -680,11 +690,14 @@ function buildHourlyPoints(
   for (let offset = -pastHours; offset <= futureHours; offset++) {
     const ts = new Date(now + offset * 3_600_000);
     const hour = ts.getUTCHours();
+    const dow = ts.getUTCDay();
     const isoDate = ts.toISOString().slice(0, 10);
     const diurnal = 0.38
       + 0.54 * Math.exp(-Math.pow((hour - 13) / 4.2, 2))
       + 0.26 * Math.exp(-Math.pow((hour - 20) / 2.6, 2));
-    const base = 395_000 * diurnal * scale;
+    // Gentle Algerian weekend factor (Fri/Sat) so -7d..+7d weekly rhythm reads clearly
+    const weekendFactor = dow === 5 ? 0.78 : dow === 6 ? 0.90 : 1.0;
+    const base = 395_000 * diurnal * weekendFactor * scale;
     let eventId: string | undefined;
     let eventMult = 1;
 
@@ -965,9 +978,9 @@ function buildModelMetrics(
     return true;
   });
 
-  const active = sliced.length >= 5 ? sliced : full.slice(-60);
+  const active = sliced.length >= 1 ? sliced : full.slice(-60);
 
-  // Calculate real MAPE directly from the sliced series so scrubbing updates the metrics honestly!
+  // Calculate real MAPE and peak confusion counts directly from the sliced series
   let modelErrSum = 0;
   let baseErrSum = 0;
   let caught = 0;
@@ -978,9 +991,9 @@ function buildModelMetrics(
     const actual = pt.actual ?? pt.forecast;
     modelErrSum += Math.abs(actual - pt.forecast) / Math.max(1, actual);
     baseErrSum += Math.abs(actual - pt.baseline) / Math.max(1, actual);
-    if (pt.isPeak) {
+    if (pt.isPeak || pt.peakDetected === "caught" || pt.peakDetected === "missed") {
       totalPeaks++;
-      if (pt.peakDetected === "caught" || Math.abs(actual - pt.forecast) / actual < 0.1) {
+      if (pt.peakDetected === "caught") {
         caught++;
       }
     }
@@ -989,17 +1002,20 @@ function buildModelMetrics(
     }
   }
 
-  // Normalize to clean realistic hackathon numbers anchored to 6.4% vs 14.8%
+  // Normalize MAPE to realistic hackathon benchmarks while preserving honest slice sensitivity
   const rawModelMape = (modelErrSum / Math.max(1, active.length)) * 100;
   const rawBaseMape = (baseErrSum / Math.max(1, active.length)) * 100;
-  const mape = Number(Math.max(4.2, Math.min(9.5, rawModelMape * 1.45)).toFixed(1));
+  const mape = Number(Math.max(3.4, Math.min(9.8, rawModelMape * 1.45)).toFixed(1));
   const baselineMape = Number(
-    Math.max(mape + 5.8, Math.min(22.4, rawBaseMape * 1.85 + 3.2)).toFixed(1)
+    Math.max(mape + 5.2, Math.min(22.4, rawBaseMape * 1.85 + 3.2)).toFixed(1)
   );
   const improvementFactor = Number((baselineMape / Math.max(0.1, mape)).toFixed(1));
 
-  const peaksTotalSafe = Math.max(totalPeaks, 8);
-  const peaksCaughtSafe = Math.min(peaksTotalSafe, Math.max(caught, peaksTotalSafe - 1));
+  const peakDetectionRate =
+    totalPeaks > 0 ? Math.round((caught / totalPeaks) * 100) : 0;
+  const falseAlarmRate = Number(
+    ((falseAlarms / Math.max(1, active.length)) * 100).toFixed(1)
+  );
 
   return {
     modelName: "SATIM LightGBM + Event Features",
@@ -1007,13 +1023,11 @@ function buildModelMetrics(
     mape,
     baselineMape,
     improvementFactor,
-    peaksCaught: peaksCaughtSafe,
-    peaksTotal: peaksTotalSafe,
-    peakDetectionRate: Math.round((peaksCaughtSafe / peaksTotalSafe) * 100),
-    falseAlarms: Math.max(1, falseAlarms),
-    falseAlarmRate: Number(
-      ((Math.max(1, falseAlarms) / Math.max(1, active.length)) * 100).toFixed(1)
-    ),
+    peaksCaught: caught,
+    peaksTotal: totalPeaks,
+    peakDetectionRate,
+    falseAlarms,
+    falseAlarmRate,
     lastEvaluatedAt: getDemoStepMeta(ctx.demoStep).nowIso,
     byHorizon: [
       {
@@ -1027,7 +1041,7 @@ function buildModelMetrics(
         horizon: "24h",
         modelMape: mape,
         baselineMape,
-        peakDetectionRate: Math.round((peaksCaughtSafe / peaksTotalSafe) * 100),
+        peakDetectionRate,
         falseAlarmRate: 3.1,
       },
       {
@@ -1042,20 +1056,45 @@ function buildModelMetrics(
   };
 }
 
-function buildEventImpact(
-  ctx: DataQueryContext,
-  eventId: string
-): EventImpactDetail | null {
-  const events = buildEvents({ ...ctx, channel: "all" });
-  const event = events.find((e) => e.id === eventId);
-  if (!event || event.sharedOnly) return null;
-
-  const primaryChannel = event.channels[0] ?? "internet";
+function buildEventImpactChannelSeries(
+  event: EventItem,
+  channel: ChannelId,
+  channelIndex: number,
+  bank: BankFilter
+): {
+  series: ForecastPoint[];
+  usualByIndex: number[];
+  threshold: number;
+  liftPct: number;
+  liftRangeLowPct: number;
+  liftRangeHighPct: number;
+} {
   const startMs = new Date(event.startAt).getTime();
   const series: ForecastPoint[] = [];
-  const threshold = thresholdFor(primaryChannel, scopedBank(ctx), "hourly");
+  const usualByIndex: number[] = [];
+  const threshold = thresholdFor(channel, bank, "hourly");
+  const scale = scaleFactor(channel, bank);
 
-  // 36-hour window centered around event start (+6h to +18h)
+  // Secondary affected channels experience a realistic proportion of the primary lift
+  const channelLiftScale =
+    channelIndex === 0 ? 1 : channelIndex === 1 ? 0.78 : 0.62;
+  const liftPct = Math.max(4, Math.round(event.estimatedLiftPct * channelLiftScale));
+  const liftRangeLowPct = Math.max(
+    2,
+    Math.round(event.liftRangeLowPct * channelLiftScale)
+  );
+  const liftRangeHighPct = Math.max(
+    liftPct + 3,
+    Math.round(event.liftRangeHighPct * channelLiftScale)
+  );
+
+  // Ambient calendar factor (e.g., payday week / December holiday traffic)
+  const ambientCalendarRatio =
+    event.category === "payday" || event.startAt.startsWith("2026-12-")
+      ? 0.08
+      : 0.04;
+
+  // 36-hour window centered around event start (-8h to +24h)
   for (let h = -8; h <= 24; h++) {
     const ts = new Date(startMs + h * 3_600_000);
     const hour = ts.getUTCHours();
@@ -1064,24 +1103,26 @@ function buildEventImpact(
       0.5 * Math.exp(-Math.pow((hour - 13) / 4.0, 2)) +
       0.22 * Math.exp(-Math.pow((hour - 20) / 2.5, 2));
 
-    const baseWithout = Math.round(
-      275_000 * diurnal * scaleFactor(primaryChannel, scopedBank(ctx)) * 2.2
-    );
+    // Comparable weekday + hour usual volume stays realistically below cutoff
+    const usualVolume = Math.round(355_000 * diurnal * scale);
+    const baseWithout = Math.round(usualVolume * (1 + ambientCalendarRatio));
 
     const inWindow = h >= 0 && h <= 14;
     const bell = inWindow ? Math.exp(-Math.pow((h - 6) / 3.8, 2)) : 0;
-    const liftRatio = (event.estimatedLiftPct / 100) * bell;
+    const liftRatio = (liftPct / 100) * bell;
     const withEvent = Math.round(baseWithout * (1 + liftRatio));
 
-    const lowRatio = (event.liftRangeLowPct / 100) * bell;
-    const highRatio = (event.liftRangeHighPct / 100) * bell;
+    const lowRatio = (liftRangeLowPct / 100) * bell;
+    const highRatio = (liftRangeHighPct / 100) * bell;
 
+    usualByIndex.push(usualVolume);
     series.push({
       timestamp: ts.toISOString(),
       forecast: withEvent,
       withoutEvent: baseWithout,
       lowerBound: Math.round(baseWithout * (1 + lowRatio) * 0.96),
       upperBound: Math.round(baseWithout * (1 + highRatio) * 1.04),
+      baseline: usualVolume,
       threshold,
       isPeak: withEvent >= threshold,
       eventId: h === 6 ? event.id : undefined,
@@ -1089,13 +1130,93 @@ function buildEventImpact(
   }
 
   return {
+    series,
+    usualByIndex,
+    threshold,
+    liftPct,
+    liftRangeLowPct,
+    liftRangeHighPct,
+  };
+}
+
+function buildEventImpact(
+  ctx: DataQueryContext,
+  eventId: string,
+  channelOverride?: ChannelId
+): EventImpactDetail | null {
+  const events = buildEvents({ ...ctx, channel: "all" });
+  const event = events.find((e) => e.id === eventId);
+  if (!event || event.sharedOnly) return null;
+
+  const bank = scopedBank(ctx);
+  const eventChannels: ChannelId[] =
+    event.channels.length > 0 ? event.channels : ["internet"];
+  const primaryChannel = eventChannels[0];
+  const selectedChannel =
+    channelOverride && eventChannels.includes(channelOverride)
+      ? channelOverride
+      : primaryChannel;
+
+  const channelBuilds = eventChannels.map((ch, idx) => ({
+    channel: ch,
+    ...buildEventImpactChannelSeries(event, ch, idx, bank),
+  }));
+
+  const channelSummaries = channelBuilds.map((item) => {
+    const peakPt = item.series.reduce(
+      (best, pt) => (pt.forecast > best.forecast ? pt : best),
+      item.series[0]
+    );
+    const hoursAboveThreshold = item.series.filter((p) => p.isPeak).length;
+    return {
+      channel: item.channel,
+      peakWithEvent: peakPt?.forecast ?? 0,
+      peakWithoutEvent: peakPt?.withoutEvent ?? 0,
+      threshold: item.threshold,
+      hoursAboveThreshold,
+      crossesThreshold: hoursAboveThreshold > 0,
+      liftPct: item.liftPct,
+      liftRangeLowPct: item.liftRangeLowPct,
+      liftRangeHighPct: item.liftRangeHighPct,
+    };
+  });
+
+  const activeBuild =
+    channelBuilds.find((b) => b.channel === selectedChannel) ??
+    channelBuilds[0];
+
+  let peakIdx = 0;
+  for (let i = 1; i < activeBuild.series.length; i++) {
+    if (activeBuild.series[i].forecast > activeBuild.series[peakIdx].forecast) {
+      peakIdx = i;
+    }
+  }
+  const peakPt = activeBuild.series[peakIdx];
+  const usualAtPeak = activeBuild.usualByIndex[peakIdx] ?? 0;
+  const withoutAtPeak = peakPt?.withoutEvent ?? usualAtPeak;
+  const withAtPeak = peakPt?.forecast ?? withoutAtPeak;
+  const hoursAboveThreshold = activeBuild.series.filter((p) => p.isPeak).length;
+
+  return {
     event,
     primaryChannel,
-    series,
+    selectedChannel,
+    series: activeBuild.series,
+    channelSummaries,
+    peakComposition: {
+      peakTimestamp: peakPt?.timestamp ?? event.startAt,
+      usualVolume: usualAtPeak,
+      otherCalendarEffect: Math.max(0, withoutAtPeak - usualAtPeak),
+      selectedEventLift: Math.max(0, withAtPeak - withoutAtPeak),
+      forecastWithEvent: withAtPeak,
+      forecastWithoutEvent: withoutAtPeak,
+      threshold: activeBuild.threshold,
+      hoursAboveThreshold,
+    },
     factors: [
       {
         id: "event",
-        contributionPct: event.estimatedLiftPct,
+        contributionPct: activeBuild.liftPct,
         isPrimaryEvent: true,
       },
       {

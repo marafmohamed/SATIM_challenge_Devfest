@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { InformationCircleIcon } from "@heroicons/react/20/solid";
 import { useLocale } from "next-intl";
 import CountUp from "@/components/CountUp";
 import {
@@ -29,6 +30,7 @@ export interface BareMetricItem {
 
 interface MetricRowProps {
   items: BareMetricItem[];
+  showInfoIcon?: boolean;
   className?: string;
 }
 
@@ -36,7 +38,11 @@ interface MetricRowProps {
  * Open-canvas KPI row (no outer boxes or card borders).
  * Hierarchy comes purely from scale (hero 36px vs peer 24px), weight, dotted tooltip labels, and whitespace.
  */
-export function MetricRow({ items, className }: MetricRowProps) {
+export function MetricRow({
+  items,
+  showInfoIcon = false,
+  className,
+}: MetricRowProps) {
   const locale = useLocale();
   const separator = locale === "fr" ? "\u202F" : ",";
 
@@ -62,9 +68,15 @@ export function MetricRow({ items, className }: MetricRowProps) {
             <TooltipTrigger asChild>
               <span
                 tabIndex={item.onClick ? -1 : 0}
-                className="metric-label-dotted w-fit cursor-help text-left text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                className="inline-flex w-fit cursor-help items-center gap-1 text-left text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
               >
-                {item.label}
+                <span className="metric-label-dotted">{item.label}</span>
+                {showInfoIcon && (
+                  <InformationCircleIcon
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 text-muted-foreground/70"
+                  />
+                )}
               </span>
             </TooltipTrigger>
             <TooltipContent side="top" className="max-w-xs">

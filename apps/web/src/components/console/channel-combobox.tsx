@@ -33,19 +33,25 @@ const CHANNEL_DOT: Record<ChannelId, string> = {
 };
 
 interface ChannelComboboxProps {
-  /** Empty array or all 5 channels means "All channels" */
+  /** Empty array or all channels means "All channels" */
   selected: ChannelId[];
   onChange: (next: ChannelId[]) => void;
+  /** Optional restricted list of channels (defaults to all 5) */
+  options?: ChannelId[];
+  /** When true, picking a channel selects only that channel and closes the popover */
+  singleSelect?: boolean;
   className?: string;
 }
 
 /**
- * Multi-select Channels combobox allowing flexible aggregation (e.g. ATM + Mobile)
- * while staying visually neutral (lower hierarchy than page-level blue-bordered tabs).
+ * Channels combobox supporting multi-select aggregation (e.g. ATM + Mobile)
+ * or single-channel switching while staying visually neutral (lower hierarchy than page-level blue-bordered tabs).
  */
 export function ChannelCombobox({
   selected,
   onChange,
+  options = ALL_CHANNEL_IDS,
+  singleSelect = false,
   className,
 }: ChannelComboboxProps) {
   const tChannels = useTranslations("common.channels");
@@ -54,9 +60,15 @@ export function ChannelCombobox({
   const [open, setOpen] = React.useState(false);
 
   const isAll =
-    selected.length === 0 || selected.length >= ALL_CHANNEL_IDS.length;
+    !singleSelect &&
+    (selected.length === 0 || selected.length >= options.length);
 
   function toggleChannel(ch: ChannelId) {
+    if (singleSelect) {
+      onChange([ch]);
+      setOpen(false);
+      return;
+    }
     if (isAll) {
       // Starting from "All", clicking a single channel isolates it cleanly
       onChange([ch]);
@@ -67,7 +79,7 @@ export function ChannelCombobox({
       onChange(next.length === 0 ? [] : next);
     } else {
       const next = [...selected, ch];
-      onChange(next.length >= ALL_CHANNEL_IDS.length ? [] : next);
+      onChange(next.length >= options.length ? [] : next);
     }
   }
 
@@ -107,28 +119,37 @@ export function ChannelCombobox({
       </PopoverTrigger>
 
       <PopoverContent align="start" className="w-56">
-        <ul id={listId} role="listbox" aria-multiselectable="true" className="flex flex-col gap-0.5">
-          <li role="option" aria-selected={isAll}>
-            <button
-              type="button"
-              onClick={() => onChange([])}
-              className={cn(
-                "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors",
-                isAll
-                  ? "bg-surface-subtle font-semibold text-foreground"
-                  : "text-foreground hover:bg-surface-subtle/70"
-              )}
-            >
-              <span>{tChannels("all")}</span>
-              {isAll && (
-                <CheckIcon className="size-3.5 shrink-0 text-foreground" />
-              )}
-            </button>
-          </li>
+        <ul
+          id={listId}
+          role="listbox"
+          aria-multiselectable={!singleSelect}
+          className="flex flex-col gap-0.5"
+        >
+          {!singleSelect && (
+            <>
+              <li role="option" aria-selected={isAll}>
+                <button
+                  type="button"
+                  onClick={() => onChange([])}
+                  className={cn(
+                    "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors",
+                    isAll
+                      ? "bg-surface-subtle font-semibold text-foreground"
+                      : "text-foreground hover:bg-surface-subtle/70"
+                  )}
+                >
+                  <span>{tChannels("all")}</span>
+                  {isAll && (
+                    <CheckIcon className="size-3.5 shrink-0 text-foreground" />
+                  )}
+                </button>
+              </li>
 
-          <li aria-hidden="true" className="my-1 border-t border-border/70" />
+              <li aria-hidden="true" className="my-1 border-t border-border/70" />
+            </>
+          )}
 
-          {ALL_CHANNEL_IDS.map((ch) => {
+          {options.map((ch) => {
             const checked = !isAll && selected.includes(ch);
             return (
               <li key={ch} role="option" aria-selected={checked}>
