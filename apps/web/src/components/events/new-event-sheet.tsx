@@ -253,6 +253,13 @@ interface NewEventSheetProps {
   onOpenChange: (open: boolean) => void;
   onCreated?: (eventId: string) => void;
   initialDraft?: EventDraftValues | null;
+  /**
+   * Opened from the navbar assistant: the sheet sits next to the chat, stays
+   * non-modal so the user can keep chatting, and hides its own AI box.
+   */
+  linked?: boolean;
+  /** Reports the fields set so far (by the agent or by hand), for the next chat round. */
+  onDraftChange?: (draft: Partial<EventDraftFields> & { visibility: EventVisibility }) => void;
 }
 
 export function NewEventSheet({
@@ -260,6 +267,8 @@ export function NewEventSheet({
   onOpenChange,
   onCreated,
   initialDraft = null,
+  linked = false,
+  onDraftChange,
 }: NewEventSheetProps) {
   const t = useTranslations("pages.events.form");
   const common = useTranslations("common");
@@ -281,6 +290,8 @@ export function NewEventSheet({
   const submitButton = React.useRef<HTMLButtonElement>(null);
   const pendingDraft = React.useRef<AbortController | null>(null);
   const isSubmitting = React.useRef(false);
+  // Fields set by the agent or by hand: only these are reported back, never untouched defaults.
+  const touched = React.useRef(new Set<keyof EventDraftFields>());
   // The conversation with the agent, kept until the event is submitted, the sheet closes, or the user starts over.
   const [conversation, setConversation] = React.useState<AgentTurn[]>([]);
   const threadRef = React.useRef<HTMLOListElement | null>(null);
@@ -300,16 +311,29 @@ export function NewEventSheet({
 
   React.useEffect(() => {
     if (!open || !initialDraft) return;
-    setFields((previous) => ({ ...previous, ...readDraftFields(initialDraft) }));
+    const draftFields = readDraftFields(initialDraft);
+    for (const key of Object.keys(draftFields)) touched.current.add(key as keyof EventDraftFields);
+    setFields((previous) => ({ ...previous, ...draftFields }));
+    if ((initialDraft as { visibility?: unknown }).visibility === "org_private") setVisibility("org_private");
     setError(null);
   }, [open, initialDraft]);
 
+  React.useEffect(() => {
+    if (!open || !onDraftChange) return;
+    const reported: Partial<EventDraftFields> = {};
+    for (const key of touched.current) Object.assign(reported, { [key]: fields[key] });
+    onDraftChange({ ...reported, visibility });
+  }, [open, fields, visibility, onDraftChange]);
+
   function update<K extends keyof EventDraftFields>(key: K, value: EventDraftFields[K]) {
+    touched.current.add(key);
     setFields((previous) => ({ ...previous, [key]: value }));
     setError(null);
   }
 
   function updateStartDate(date: string) {
+    touched.current.add("startDate");
+    touched.current.add("endDate");
     setFields((previous) => ({
       ...previous,
       startDate: date,
@@ -319,6 +343,7 @@ export function NewEventSheet({
   }
 
   function toggleChannel(channel: ChannelId, checked: boolean) {
+    touched.current.add("channels");
     setFields((previous) => ({
       ...previous,
       channels: checked
@@ -336,6 +361,13 @@ export function NewEventSheet({
       setConversation([]);
       setIsDrafting(false);
       setDraftNotice(null);
+      if (linked) {
+        // A draft opened from the chat is discarded with the sheet.
+        touched.current.clear();
+        setFields(defaultFields(today));
+        setVisibility("global");
+        setError(null);
+      }
     }
     onOpenChange(next);
   }
@@ -508,17 +540,27 @@ export function NewEventSheet({
     setVisibility("global");
     setDraftText("");
     setError(null);
+    touched.current.clear();
     handleOpenChange(false);
     onCreated?.(eventId);
   }
 
   return (
-    <Sheet open={open} onOpenChange={handleOpenChange}>
+    <Sheet open={open} onOpenChange={handleOpenChange} modal={!linked}>
       <SheetContent
         side="right"
         overlayClassName="bg-black/50 backdrop-blur-sm"
-        className="data-[side=right]:sm:max-w-[520px]"
+        className={cn(
+          "data-[side=right]:sm:max-w-[520px]",
+          // Next to the assistant chat (460px wide + gaps) on large screens.
+          linked && "data-[side=right]:lg:right-[476px] data-[side=right]:lg:max-w-[480px]",
+        )}
         aria-describedby={isOperator ? `${id}-sheet-description` : undefined}
+        {...(linked && {
+          // Keep chatting: focus stays in the chat, and clicks there do not close the form.
+          onOpenAutoFocus: (event: Event) => event.preventDefault(),
+          onInteractOutside: (event: Event) => event.preventDefault(),
+        })}
       >
         <SheetHeader className="border-b border-border px-4 py-4 pr-14 sm:px-6 sm:pr-14">
           <SheetTitle className="text-lg font-semibold tracking-tight">{t("title")}</SheetTitle>
@@ -530,6 +572,7 @@ export function NewEventSheet({
           submitEvent(true);
         }} className="flex flex-1 flex-col justify-between">
           <FieldGroup className="px-4 py-4 sm:px-6">
+            {!linked && (
             <Collapsible className="rounded-lg border border-border bg-surface-subtle">
               <CollapsibleTrigger asChild>
                 <AiButton className="group/draft w-full justify-start">
@@ -602,6 +645,7 @@ export function NewEventSheet({
                 </Field>
               </CollapsibleContent>
             </Collapsible>
+            )}
 
             {error && <p role="alert" className="rounded-md border border-brand-primary/30 bg-brand-tint px-3 py-2 text-xs font-medium text-brand-dark">{error}</p>}
 

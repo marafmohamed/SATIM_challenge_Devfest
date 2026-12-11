@@ -247,6 +247,7 @@ export class AgentRunner {
     try {
       let finished = false;
       let reminded = false;
+      let finishChecked = false;
       const maxSteps = Math.min(skill.maxSteps, MAX_STEPS_CAP);
       for (let step = 0; step < maxSteps && !finished; step += 1) {
         const startedStep = Date.now();
@@ -297,12 +298,20 @@ export class AgentRunner {
           if (index >= MAX_CALLS_PER_STEP) {
             result = { ok: false, summary: 'Skipped: too many tool calls in one turn.', error: { code: 'error', message: 'Too many tool calls.' } };
           } else if (call.name === FINISH_TOOL) {
-            finished = true;
             const args = parseArgs(call.arguments);
-            const parsed = skill.finishSchema.safeParse(args);
-            if (parsed.success) state.finish = parsed.data;
-            else state.lastInvalidArgs[FINISH_TOOL] = args;
-            result = { ok: true, summary: 'Run finished.' };
+            // A skill may send the model back once, e.g. when it claims an action it did not take.
+            const sendBack = !finishChecked && step + 1 < maxSteps ? skill.checkFinish?.(args, state, ctx) ?? null : null;
+            if (sendBack) {
+              finishChecked = true;
+              steps.push({ step: 'finish-check', message: sendBack });
+              result = { ok: false, summary: sendBack, error: { code: 'invalid_args', message: sendBack } };
+            } else {
+              finished = true;
+              const parsed = skill.finishSchema.safeParse(args);
+              if (parsed.success) state.finish = parsed.data;
+              else state.lastInvalidArgs[FINISH_TOOL] = args;
+              result = { ok: true, summary: 'Run finished.' };
+            }
           } else {
             result = await this.callTool(call, skill, tools, state, ctx);
           }

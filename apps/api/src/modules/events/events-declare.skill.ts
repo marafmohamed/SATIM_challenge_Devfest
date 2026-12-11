@@ -7,14 +7,13 @@ import type {
   AgentSkillOutcome,
 } from '../../common/agent/agent.contract';
 import { AgentSkillProvider } from '../../common/agent/agent.decorators';
-import { algiersDate, algiersTime, isLocalDate } from '../../common/algiers-time';
-import { resolveEventWindow } from './events.agent-tools';
 import {
-  EVENT_VISIBILITIES,
-  EventDraftFieldsSchema,
-  EventDraftPartialSchema,
-  type EventDraftPartial,
-} from './events.schemas';
+  buildEventProposal,
+  missingReply,
+  sanitizeEventDraft,
+  shortNote,
+} from './events-draft';
+import { EVENT_VISIBILITIES, EventDraftPartialSchema } from './events.schemas';
 
 const ContextSchema = z.object({
   visibility: z.enum(EVENT_VISIBILITIES).optional(),
@@ -33,134 +32,6 @@ const FinishSchema = z.object({
   note: z.string().max(600).optional().describe('For proposal only, one short sentence: what you changed since the previous proposal, or, only if the latest message asks for it, what you will not do (approve, publish, skip review). Omit otherwise.'),
 });
 type FinishArgs = z.output<typeof FinishSchema>;
-
-/** Fields required before the agent proposes a complete declaration. */
-const REQUIRED_FIELDS = ['title', 'startDate', 'channels'] as const;
-
-const MISSING_LABELS: Record<'en' | 'fr', Record<string, string>> = {
-  en: { title: 'an event name', startDate: 'the date', channels: 'the payment channels' },
-  fr: { title: "un nom d'événement", startDate: 'la date', channels: 'les canaux de paiement' },
-};
-
-function listLabels(locale: 'en' | 'fr', fields: string[]): string {
-  const labels = fields.map((field) => MISSING_LABELS[locale][field] ?? field);
-  if (labels.length <= 1) return labels.join('');
-  const last = labels.pop();
-  return `${labels.join(', ')} ${locale === 'fr' ? 'et' : 'and'} ${last}`;
-}
-
-/** Keeps only valid draft fields, one by one, so a single bad value never drops the rest. */
-export function sanitizeEventDraft(value: unknown): EventDraftPartial {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  const raw = value as Record<string, unknown>;
-  const shape = EventDraftFieldsSchema.shape;
-  const draft: Record<string, unknown> = {};
-
-  for (const key of Object.keys(shape) as Array<keyof typeof shape>) {
-    if (key === 'channels') {
-      if (Array.isArray(raw.channels)) {
-        const channels = raw.channels.filter((channel) => shape.channels.element.safeParse(channel).success);
-        if (channels.length) draft.channels = [...new Set(channels)];
-      }
-      continue;
-    }
-    const parsed = shape[key].safeParse(typeof raw[key] === 'string' ? (raw[key] as string).trim() : raw[key]);
-    if (!parsed.success) continue;
-    if ((key === 'startDate' || key === 'endDate') && !isLocalDate(parsed.data as string)) continue;
-    draft[key] = parsed.data;
-  }
-  return draft as EventDraftPartial;
-}
-
-function missingFields(draft: EventDraftPartial): string[] {
-  return REQUIRED_FIELDS.filter((field) =>
-    field === 'channels' ? !draft.channels?.length : !draft[field],
-  );
-}
-
-/** EN/FR words that name a payment channel (or all of them). */
-const CHANNEL_WORDS = [
-  'internet', 'online', 'en ligne', 'web', 'e-?paiements?', 'e-?payments?', 'e-?commerce',
-  'mobiles?', 'apps?', 'applications?', 'applis?', 'wallets?', 'portefeuilles?', 'baridimob',
-  'cards?', 'cartes?', 'cib', 'edahabia', 'visa', 'mastercard',
-  'pos', 'tpe', 'terminals?', 'terminaux', 'atms?', 'gab', 'dab', 'cash', 'withdrawals?', 'retraits?',
-  'all channels', 'every channel', 'tous les canaux',
-];
-const CHANNEL_PATTERN = new RegExp(`(^|[^\\p{L}\\p{N}])(${CHANNEL_WORDS.join('|')})(?=$|[^\\p{L}\\p{N}])`, 'iu');
-
-/** True when the user's text names at least one payment channel. */
-export function mentionsChannel(text: string): boolean {
-  return CHANNEL_PATTERN.test(text);
-}
-
-const CHANNEL_LABELS: Record<'en' | 'fr', Record<string, string>> = {
-  en: { internet: 'Internet', mobile: 'Mobile', cards: 'Cards', pos: 'POS', atm: 'ATM' },
-  fr: { internet: 'Internet', mobile: 'Mobile', cards: 'Cartes', pos: 'TPE', atm: 'GAB' },
-};
-const IMPACT_LABELS: Record<'en' | 'fr', Record<string, string>> = {
-  en: { low: 'low', medium: 'medium', high: 'high' },
-  fr: { low: 'faible', medium: 'moyen', high: 'élevé' },
-};
-
-function formatDay(iso: string, locale: 'en' | 'fr'): string {
-  return new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'Africa/Algiers',
-  }).format(new Date(iso));
-}
-
-/** "19 December 2026, 08:00–20:00", or a start and end for multi-day events. */
-function formatWindow(startAt: string, endAt: string, locale: 'en' | 'fr'): string {
-  const start = new Date(startAt);
-  const end = new Date(endAt);
-  if (algiersDate(start) === algiersDate(end)) {
-    return `${formatDay(startAt, locale)}, ${algiersTime(start)}–${algiersTime(end)}`;
-  }
-  return `${formatDay(startAt, locale)} ${algiersTime(start)} – ${formatDay(endAt, locale)} ${algiersTime(end)}`;
-}
-
-/** One line of model text, trimmed to a short sentence. */
-function shortNote(value: unknown, max = 300): string {
-  if (typeof value !== 'string') return '';
-  const text = value.replace(/\s+/g, ' ').trim();
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
-}
-
-type FullDraft = Required<Omit<EventDraftPartial, 'description'>> & { description?: string };
-
-/** Deterministic explanation of the proposal, so it always matches the form. */
-function proposalReply(
-  draft: FullDraft,
-  window: { startAt: string; endAt: string },
-  options: { timesDefaulted: boolean; isOperator: boolean; note: string; locale: 'en' | 'fr' },
-): string {
-  const { locale } = options;
-  const fr = locale === 'fr';
-  const when = formatWindow(window.startAt, window.endAt, locale);
-  const channels = draft.channels.map((channel) => CHANNEL_LABELS[locale][channel] ?? channel).join(', ');
-  const impact = IMPACT_LABELS[locale][draft.expectedImpact] ?? draft.expectedImpact;
-  const isPrivate = draft.visibility === 'org_private';
-
-  const summary = fr
-    ? `J'ai préparé « ${draft.title} »${isPrivate ? ' comme événement privé de votre banque' : ''} : ${when}, ${channels}, impact attendu ${impact} (estimation).`
-    : `I prepared "${draft.title}"${isPrivate ? ' as a private event for your bank' : ''}: ${when}, ${channels}, ${impact} expected impact (estimate).`;
-  const next = options.isOperator
-    ? fr ? 'Vérifiez le formulaire, modifiez ce qu’il faut, puis soumettez-le.' : 'Check the form, change anything you need, then submit it.'
-    : isPrivate
-      ? fr ? 'Vérifiez le formulaire, modifiez ce qu’il faut, puis soumettez-le ; il restera privé à votre banque.' : 'Check the form, change anything you need, then submit it; it stays private to your bank.'
-      : fr ? 'Vérifiez le formulaire, modifiez ce qu’il faut, puis soumettez-le pour validation par l’opérateur.' : 'Check the form, change anything you need, then submit it for operator approval.';
-
-  const sentences = [summary, next];
-  if (options.timesDefaulted) {
-    sentences.push(fr
-      ? 'Aucun horaire indiqué : j’ai utilisé la plage standard 08:00–20:00.'
-      : 'No time was given, so I used the standard 08:00–20:00 window.');
-  }
-  if (options.note) sentences.push(options.note);
-  return sentences.join(' ');
-}
 
 /**
  * `events.declare`: turns a plain-language description (or a short
@@ -233,65 +104,25 @@ export class EventsDeclareSkill implements AgentSkill<typeof ContextSchema, type
     // The current form first, then what the model proposed on top of it.
     const current = sanitizeEventDraft(context.currentDraft);
     const proposed = sanitizeEventDraft(finish.draft);
-    const draft: EventDraftPartial = { ...current, ...proposed };
-    // Channels neither named by the user nor already in the form are guesses.
-    if (!mentionsChannel(ctx.userText)) {
-      const kept = (draft.channels ?? []).filter((channel) => current.channels?.includes(channel));
-      if (kept.length) draft.channels = kept;
-      else delete draft.channels;
+    const proposal = buildEventProposal({
+      current,
+      proposed,
+      userText: ctx.userText,
+      today: ctx.today,
+      locale,
+      isOperator: ctx.user.role === 'OPERATOR',
+      visibilityHint: context.visibility,
+      note: finish.note,
+    });
+    if (proposal.kind === 'proposed') {
+      return { status: 'proposed', reply: proposal.reply, missing: [], draft: proposal.draft as Record<string, unknown> };
     }
-    const missing = missingFields(draft);
-
-    let problem = '';
-    if (!missing.length) {
-      const window = resolveEventWindow({
-        startDate: draft.startDate!,
-        endDate: draft.endDate,
-        startTime: draft.startTime,
-        endTime: draft.endTime,
-      });
-      if ('error' in window) {
-        problem = locale === 'fr' ? 'Les dates ne sont pas valides. Vérifiez-les.' : 'The dates are not valid. Please check them.';
-      } else if (algiersDate(new Date(window.startAt)) < ctx.today) {
-        problem = locale === 'fr'
-          ? "L'événement ne peut pas commencer dans le passé. Indiquez une date à venir."
-          : 'The event cannot start in the past. Give an upcoming date.';
-      } else if (Date.parse(window.endAt) <= Date.parse(window.startAt)) {
-        problem = locale === 'fr' ? 'La fin doit être après le début.' : 'The end must be after the start.';
-      } else {
-        const isOperator = ctx.user.role === 'OPERATOR';
-        const full: FullDraft = {
-          title: draft.title!,
-          category: draft.category ?? 'other',
-          startDate: algiersDate(new Date(window.startAt)),
-          startTime: algiersTime(new Date(window.startAt)),
-          endDate: algiersDate(new Date(window.endAt)),
-          endTime: algiersTime(new Date(window.endAt)),
-          channels: draft.channels!,
-          expectedImpact: draft.expectedImpact ?? 'medium',
-          confidence: draft.confidence ?? 'estimated',
-          visibility:
-            !isOperator && (context.visibility === 'org_private' || draft.visibility === 'org_private')
-              ? 'org_private'
-              : 'global',
-          ...(draft.description ? { description: draft.description } : {}),
-        };
-        const reply = proposalReply(full, window, {
-          timesDefaulted: !draft.startTime && !draft.endTime,
-          isOperator,
-          note: shortNote(finish.note),
-          locale,
-        });
-        return { status: 'proposed', reply, missing: [], draft: full as Record<string, unknown> };
-      }
-    }
+    const { draft, missing, problem } = proposal;
 
     let reply = problem || modelReply || textReply;
     if (!reply) {
       reply = missing.length
-        ? locale === 'fr'
-          ? `Il manque ${listLabels(locale, missing)} pour préparer l'événement.`
-          : `Add ${listLabels(locale, missing)} to prepare the event.`
+        ? missingReply(locale, missing)
         : locale === 'fr'
           ? "Je n'ai pas pu préparer l'événement. Vérifiez les détails ci-dessous."
           : 'I could not prepare the event. Check the details below.';

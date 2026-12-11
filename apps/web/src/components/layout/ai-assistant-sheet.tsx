@@ -3,13 +3,28 @@
 import * as React from "react";
 import {
   ArrowRightIcon,
+  BookOpenIcon,
+  ClockIcon,
+  MagnifyingGlassIcon,
   PaperAirplaneIcon,
+  PencilSquareIcon,
   SparklesIcon,
+  TrashIcon,
 } from "@heroicons/react/20/solid";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
+import ReactMarkdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AiButton } from "@/components/ui/ai-button";
-import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupTextarea,
+} from "@/components/ui/input-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Sheet,
   SheetContent,
@@ -24,7 +39,28 @@ import {
 } from "@/components/events/new-event-sheet";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
-import { useRouter } from "@/i18n/navigation";
+import { usePathname, useRouter } from "@/i18n/navigation";
+import {
+  AGENT_HISTORY_LIMIT,
+  AgentUnavailableError,
+  runAgent,
+  type AgentLink,
+  type AgentTurn,
+} from "@/lib/agent-client";
+import {
+  chatTitle,
+  loadChats,
+  newChatId,
+  saveChats,
+  searchChats,
+  upsertChat,
+  type StoredChat,
+} from "@/lib/assistant-chats";
+import {
+  buildAssistantSnapshot,
+  linkToHref,
+  pageFromLocation,
+} from "@/lib/assistant-snapshot";
 import { dataSource, type ChannelId, type EventCategory } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
@@ -40,14 +76,31 @@ export function useAiAssistant() {
   return React.useContext(AiAssistantContext);
 }
 
+const MESSAGE_LIMIT = 1200;
+const RUN_TIMEOUT_MS = 60_000;
+
 interface ChatMessage {
   id: string;
-  role: "user" | "assistant";
+  /** `note`: a local status line (draft discarded, submitted); never sent to the agent. */
+  role: "user" | "assistant" | "note";
   text: string;
   action?: { label: string; href: string };
   draft?: EventDraftValues;
+  links?: { label: string; href: string }[];
+  tools?: string[];
+  sources?: { id: string; title: string }[];
+  /** Answered from on-screen data because the agent is offline. */
+  offline?: boolean;
 }
 
+type FormDraft = Record<string, unknown>;
+type SavedChat = StoredChat<ChatMessage>;
+
+function messageId(prefix: string) {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/** Offline fallback only: keyword-based draft when the agent is unavailable. */
 function parseDraftFromText(raw: string): EventDraftValues {
   const lower = raw.toLowerCase();
   const channels: ChannelId[] = [];
@@ -74,9 +127,7 @@ function parseDraftFromText(raw: string): EventDraftValues {
   }
 
   const dayMatch = raw.match(/\b(\d{1,2})\b/);
-  const day = dayMatch
-    ? Math.max(1, Math.min(31, Number(dayMatch[1])))
-    : 19;
+  const day = dayMatch ? Math.max(1, Math.min(31, Number(dayMatch[1]))) : 19;
   const dayStr = String(day).padStart(2, "0");
 
   const title =
@@ -98,6 +149,55 @@ function parseDraftFromText(raw: string): EventDraftValues {
   };
 }
 
+/**
+ * The model writes light Markdown. Single line breaks become paragraphs (chat
+ * replies are short lines), "•" bullets become list items.
+ */
+function normalizeReply(text: string): string {
+  return text
+    .replace(/\r\n/g, "\n")
+    .replace(/^\s*•\s+/gm, "- ")
+    .replace(/\n(?!\n)(?!\s*(?:[-*+]|\d+[.)])\s)/g, "\n\n");
+}
+
+const MARKDOWN_COMPONENTS: Components = {
+  p: ({ children }) => <p className="leading-relaxed">{children}</p>,
+  h1: ({ children }) => <p className="pt-1 text-sm font-semibold text-foreground">{children}</p>,
+  h2: ({ children }) => <p className="pt-1 text-sm font-semibold text-foreground">{children}</p>,
+  h3: ({ children }) => <p className="pt-1 text-sm font-semibold text-foreground">{children}</p>,
+  h4: ({ children }) => <p className="text-sm font-semibold text-foreground">{children}</p>,
+  ul: ({ children }) => <ul className="flex list-disc flex-col gap-1.5 pl-4 marker:text-muted-foreground">{children}</ul>,
+  ol: ({ children }) => <ol className="flex list-decimal flex-col gap-1.5 pl-4 marker:text-muted-foreground">{children}</ol>,
+  li: ({ children }) => <li className="pl-0.5 leading-relaxed [&>p]:inline">{children}</li>,
+  strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
+  em: ({ children }) => <em className="italic">{children}</em>,
+  code: ({ children }) => <code className="rounded bg-muted px-1 py-0.5 font-mono text-[12px]">{children}</code>,
+  pre: ({ children }) => <pre className="overflow-x-auto rounded-md bg-muted p-2 text-[12px]">{children}</pre>,
+  blockquote: ({ children }) => <blockquote className="text-muted-foreground italic">{children}</blockquote>,
+  hr: () => <hr className="border-border" />,
+  table: ({ children }) => (
+    <div className="overflow-x-auto rounded-md border border-border">
+      <table className="w-full border-collapse text-xs">{children}</table>
+    </div>
+  ),
+  th: ({ children }) => <th className="border-b border-border bg-surface-subtle px-2 py-1.5 text-left font-semibold">{children}</th>,
+  td: ({ children }) => <td className="border-b border-border px-2 py-1.5 tabular-nums">{children}</td>,
+  // Pages open through the buttons under the reply, never through model-written links or images.
+  a: ({ children }) => <span className="font-medium text-foreground">{children}</span>,
+  img: () => null,
+};
+
+/** Agent replies rendered as Markdown: headings, bold labels, lists and small tables, like any chat assistant. */
+function AgentMessageText({ text }: { text: string }) {
+  return (
+    <div className="flex flex-col gap-2 wrap-anywhere">
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS} skipHtml>
+        {normalizeReply(text)}
+      </ReactMarkdown>
+    </div>
+  );
+}
+
 export function AiAssistantProvider({
   children,
 }: {
@@ -106,21 +206,85 @@ export function AiAssistantProvider({
   const t = useTranslations("aiAssistant");
   const tCommon = useTranslations("common");
   const tEvents = useTranslations("eventsData");
+  const tAlerts = useTranslations("alertsData");
+  const tFactors = useTranslations("pages.forecasts.impact.factors");
+  const tDemo = useTranslations("demo.steps");
   const format = useFormatter();
+  const locale = useLocale();
   const router = useRouter();
-  const { account } = useDemoSession();
+  const pathname = usePathname();
+  const { account, token } = useDemoSession();
   const { queryContext } = useDemoReplay();
 
   const [open, setOpen] = React.useState(false);
   const [input, setInput] = React.useState("");
   const [messages, setMessages] = React.useState<ChatMessage[]>([]);
-  const [draftOpen, setDraftOpen] = React.useState(false);
-  const [activeDraft, setActiveDraft] = React.useState<EventDraftValues | null>(
-    null
-  );
+  const [pending, setPending] = React.useState(false);
+  const pendingRun = React.useRef<AbortController | null>(null);
+  const threadRef = React.useRef<HTMLOListElement | null>(null);
+
+  // Saved chats (this browser, per account) and the one on screen.
+  const [chats, setChats] = React.useState<SavedChat[]>([]);
+  const [chatId, setChatId] = React.useState(newChatId);
+  const [view, setView] = React.useState<"chat" | "history">("chat");
+  const [query, setQuery] = React.useState("");
+  const chatsOwner = React.useRef<string | null>(null);
+
+  // The Declare event form next to the chat.
+  const [formOpen, setFormOpen] = React.useState(false);
+  const [activeDraft, setActiveDraft] = React.useState<EventDraftValues | null>(null);
+  const formDraft = React.useRef<FormDraft | null>(null);
+  const formClosedByAgent = React.useRef(false);
+  const formSubmitted = React.useRef(false);
 
   const canCreate = account.role !== "BANK_USER";
+  const isOperator = account.role === "OPERATOR";
+  const bankAccount = account.bankId !== null;
 
+  React.useEffect(() => () => pendingRun.current?.abort(), []);
+
+  // Load this account's chats; a different account starts on a new chat.
+  React.useEffect(() => {
+    pendingRun.current?.abort();
+    pendingRun.current = null;
+    chatsOwner.current = account.email;
+    setChats(loadChats<ChatMessage>(account.email));
+    setChatId(newChatId());
+    setMessages([]);
+    setPending(false);
+    setView("chat");
+  }, [account.email]);
+
+  React.useEffect(() => {
+    if (chatsOwner.current) saveChats(chatsOwner.current, chats);
+  }, [chats]);
+
+  // Every change to the thread is saved; reopening a chat (same messages) is not a change.
+  React.useEffect(() => {
+    if (messages.length === 0) return;
+    setChats((prev) => {
+      const saved = prev.find((chat) => chat.id === chatId);
+      if (saved?.messages === messages) return prev;
+      return upsertChat(prev, {
+        id: chatId,
+        title: saved?.title || chatTitle(messages),
+        updatedAt: Date.now(),
+        messages,
+      });
+    });
+  }, [messages, chatId]);
+
+  React.useEffect(() => {
+    const thread = threadRef.current;
+    if (thread) thread.scrollTop = thread.scrollHeight;
+  }, [messages.length, pending]);
+
+  const compact = React.useCallback(
+    (n: number) => format.number(n, { notation: "compact", maximumFractionDigits: 1 }),
+    [format]
+  );
+
+  /** Offline fallback: keyword-based replies from the on-screen demo data. */
   const buildReply = React.useCallback(
     (prompt: string): ChatMessage => {
       const lower = prompt.toLowerCase();
@@ -128,86 +292,43 @@ export function AiAssistantProvider({
         .getAlerts(queryContext)
         .filter((a) => a.status === "active");
       const metrics = dataSource.getModelMetrics(queryContext);
-      const compact = (n: number) =>
-        format.number(n, { notation: "compact", maximumFractionDigits: 1 });
+      const base = { id: messageId("a"), role: "assistant" as const, offline: true };
 
-      // 1. Natural-language event drafting
       if (
-        lower.includes("draft") ||
-        lower.includes("create") ||
-        lower.includes("schedule") ||
-        lower.includes("declare") ||
-        lower.includes("créer") ||
-        lower.includes("préparer") ||
-        lower.includes("déclarer") ||
-        lower.includes("brouillon") ||
+        ["draft", "create", "schedule", "declare", "créer", "préparer", "déclarer", "brouillon"].some((word) => lower.includes(word)) ||
         lower.includes("19")
       ) {
-        const draft = parseDraftFromText(prompt);
+        return { ...base, text: t("replyDraft"), draft: parseDraftFromText(prompt) };
+      }
+
+      if (["why", "spik", "17", "aadl", "pourquoi", "hausse"].some((word) => lower.includes(word))) {
+        const impact = dataSource.getEventImpact(queryContext, "evt-aadl-dec17");
+        const evtTitle = impact ? tEvents(impact.event.titleKey) : tEvents("aadlDec17");
         return {
-          id: `a-${Date.now()}`,
-          role: "assistant",
-          text: t("replyDraft"),
-          draft,
+          ...base,
+          text: t("replySpike", {
+            event: evtTitle,
+            lift: impact?.event.estimatedLiftPct ?? 38,
+            low: impact?.event.liftRangeLowPct ?? 29,
+            high: impact?.event.liftRangeHighPct ?? 46,
+          }),
+          action: { label: t("actionEventImpact"), href: "/forecasts?tab=impact" },
         };
       }
 
-      // 2. Why spike / event impact
-      if (
-        lower.includes("why") ||
-        lower.includes("spik") ||
-        lower.includes("17") ||
-        lower.includes("aadl") ||
-        lower.includes("pourquoi") ||
-        lower.includes("hausse")
-      ) {
-        const impact = dataSource.getEventImpact(
-          queryContext,
-          "evt-aadl-dec17"
-        );
-        const evtTitle = impact
-          ? tEvents(impact.event.titleKey)
-          : tEvents("aadlDec17");
-        const lift = impact?.event.estimatedLiftPct ?? 38;
-        const low = impact?.event.liftRangeLowPct ?? 29;
-        const high = impact?.event.liftRangeHighPct ?? 46;
+      if (["model", "accur", "mape", "baseline", "précis", "modèle"].some((word) => lower.includes(word))) {
         return {
-          id: `a-${Date.now()}`,
-          role: "assistant",
-          text: t("replySpike", { event: evtTitle, lift, low, high }),
-          action: {
-            label: t("actionEventImpact"),
-            href: "/forecasts?tab=impact",
-          },
-        };
-      }
-
-      // 3. Model accuracy / baseline
-      if (
-        lower.includes("model") ||
-        lower.includes("accur") ||
-        lower.includes("mape") ||
-        lower.includes("baseline") ||
-        lower.includes("précis") ||
-        lower.includes("modèle")
-      ) {
-        return {
-          id: `a-${Date.now()}`,
-          role: "assistant",
+          ...base,
           text: t("replyAccuracy", {
             model: `${metrics.mape}%`,
             baseline: `${metrics.baselineMape}%`,
             caught: metrics.peaksCaught,
             total: metrics.peaksTotal,
           }),
-          action: {
-            label: t("actionModelQuality"),
-            href: "/forecasts?tab=history",
-          },
+          action: { label: t("actionModelQuality"), href: "/forecasts?tab=history" },
         };
       }
 
-      // 4. Default: Next expected peak grounded in active alerts
       const top = alerts[0];
       if (top) {
         const peakTime = format.dateTime(new Date(top.peakAt), {
@@ -219,8 +340,7 @@ export function AiAssistantProvider({
           timeZone: "Africa/Algiers",
         });
         return {
-          id: `a-${Date.now()}`,
-          role: "assistant",
+          ...base,
           text: t("replyNextPeak", {
             channel: tCommon(`channels.${top.channel}`),
             time: peakTime,
@@ -236,58 +356,206 @@ export function AiAssistantProvider({
       }
 
       return {
-        id: `a-${Date.now()}`,
-        role: "assistant",
+        ...base,
         text: t("replyNoPeaks"),
-        action: {
-          label: tCommon("actions.viewForecast"),
-          href: "/forecasts",
-        },
+        action: { label: tCommon("actions.viewForecast"), href: "/forecasts" },
       };
     },
-    [queryContext, format, t, tCommon, tEvents]
+    [queryContext, format, compact, t, tCommon, tEvents]
+  );
+
+  const toLinks = React.useCallback(
+    (links: AgentLink[] | undefined) => {
+      const seen = new Set<string>();
+      return (links ?? []).flatMap((link) => {
+        const href = linkToHref(link, bankAccount);
+        // Different agent filters can map to the same URL: one button each.
+        if (!href || seen.has(href)) return [];
+        seen.add(href);
+        return [{ label: t(`links.${link.page}`), href }];
+      });
+    },
+    [bankAccount, t]
   );
 
   const sendPrompt = React.useCallback(
-    (text: string) => {
-      const trimmed = text.trim();
-      if (!trimmed) return;
-      const userMsg: ChatMessage = {
-        id: `u-${Date.now()}`,
-        role: "user",
-        text: trimmed,
-      };
-      const reply = buildReply(trimmed);
-      setMessages((prev) => [...prev, userMsg, reply]);
+    async (text: string) => {
+      const trimmed = text.trim().slice(0, MESSAGE_LIMIT);
+      if (!trimmed || pendingRun.current) return;
+
+      const history: AgentTurn[] = messages
+        .filter((msg): msg is ChatMessage & { role: "user" | "assistant" } => msg.role !== "note" && !msg.offline && Boolean(msg.text))
+        .map((msg) => ({ role: msg.role, content: msg.text }))
+        .slice(-AGENT_HISTORY_LIMIT);
+      setMessages((prev) => [...prev, { id: messageId("u"), role: "user", text: trimmed }]);
       setInput("");
+      setPending(true);
+
+      const request = new AbortController();
+      pendingRun.current = request;
+      try {
+        const snapshot = buildAssistantSnapshot(queryContext, {
+          events: (key) => tEvents(key),
+          alerts: (key, values) => tAlerts(key, values),
+          factors: (key) => tFactors(key),
+          step: `${tDemo(`${queryContext.demoStep}.short`)} · ${tDemo(`${queryContext.demoStep}.label`)}`,
+          compact,
+        });
+        const page = pageFromLocation(pathname, new URLSearchParams(window.location.search));
+        const run = await runAgent({
+          skill: "assistant.chat",
+          message: trimmed,
+          locale,
+          history,
+          context: {
+            page,
+            snapshot,
+            ...(formOpen ? { eventForm: { open: true, currentDraft: formDraft.current ?? {} } } : {}),
+          },
+          email: account.email,
+          token,
+          clientRequestId: crypto.randomUUID(),
+          signal: AbortSignal.any([request.signal, AbortSignal.timeout(RUN_TIMEOUT_MS)]),
+        });
+        if (request.signal.aborted) return;
+
+        if (run.status === "failed" || !run.reply) {
+          setMessages((prev) => [...prev, { id: messageId("a"), role: "assistant", text: t("unavailable") }]);
+          return;
+        }
+
+        const tools = [
+          ...new Set(run.actions.filter((action) => action.status === "ok").map((action) => action.tool)),
+        ].filter((tool) => t.has(`tools.${tool}`));
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: messageId("a"),
+            role: "assistant",
+            text: run.reply,
+            links: toLinks(run.links),
+            tools,
+            sources: run.sources,
+          },
+        ]);
+
+        if (run.formAction === "close") {
+          formClosedByAgent.current = true;
+          setFormOpen(false);
+        } else if (canCreate && run.draft && (run.status === "proposed" || run.status === "needs_input")) {
+          // A new object each time, so the open form merges the updated draft.
+          setActiveDraft({ ...run.draft } as EventDraftValues);
+          setFormOpen(true);
+        }
+      } catch (error) {
+        if (request.signal.aborted) return;
+        if (error instanceof AgentUnavailableError) {
+          setMessages((prev) => [...prev, buildReply(trimmed)]);
+        } else {
+          setMessages((prev) => [...prev, { id: messageId("a"), role: "assistant", text: t("unavailable") }]);
+        }
+      } finally {
+        if (pendingRun.current === request) pendingRun.current = null;
+        setPending(false);
+      }
     },
-    [buildReply]
+    [messages, queryContext, tEvents, tAlerts, tFactors, tDemo, compact, pathname, locale, formOpen, account.email, token, t, toLinks, canCreate, buildReply]
   );
 
   const openAssistant = React.useCallback(
     (seedPrompt?: string) => {
       setOpen(true);
-      if (seedPrompt) {
-        sendPrompt(seedPrompt);
-      }
+      setView("chat");
+      if (seedPrompt) void sendPrompt(seedPrompt);
     },
     [sendPrompt]
   );
 
+  /** Shows another chat (or a new empty one); the current one is already saved. */
+  function showChat(id: string, thread: ChatMessage[]) {
+    pendingRun.current?.abort();
+    pendingRun.current = null;
+    setPending(false);
+    setChatId(id);
+    setMessages(thread);
+    setInput("");
+    setQuery("");
+    setView("chat");
+    if (formOpen) {
+      formClosedByAgent.current = true;
+      setFormOpen(false);
+    }
+  }
+
+  function newChat() {
+    if (messages.length === 0 && view === "chat") return;
+    showChat(newChatId(), []);
+  }
+
+  function deleteChat(id: string) {
+    setChats((prev) => prev.filter((chat) => chat.id !== id));
+    if (id === chatId) {
+      pendingRun.current?.abort();
+      pendingRun.current = null;
+      setPending(false);
+      setChatId(newChatId());
+      setMessages([]);
+    }
+  }
+
+  function openLink(href: string) {
+    // Large screens keep the chat open next to the page; small screens need the room.
+    if (!window.matchMedia("(min-width: 1024px)").matches) setOpen(false);
+    router.push(href);
+  }
+
+  const handleFormDraft = React.useCallback((draft: FormDraft) => {
+    formDraft.current = draft;
+  }, []);
+
+  function handleFormOpenChange(next: boolean) {
+    setFormOpen(next);
+    if (next) return;
+    formDraft.current = null;
+    // Submit closes the form first, then reports the new event: wait for it.
+    window.setTimeout(() => {
+      if (formSubmitted.current) {
+        formSubmitted.current = false;
+        setMessages((prev) => [...prev, { id: messageId("n"), role: "note", text: t("formSubmitted") }]);
+      } else if (formClosedByAgent.current) {
+        formClosedByAgent.current = false;
+      } else {
+        setMessages((prev) => [...prev, { id: messageId("n"), role: "note", text: t("formDiscarded") }]);
+      }
+    }, 0);
+  }
+
   const quickPrompts = [
     t("quickNextPeak"),
-    t("quickWhySpike"),
-    t("quickDraftEvent"),
+    t("quickExplainPage"),
+    t("quickAlerts"),
+    isOperator ? t("quickPending") : t("quickMyEvents"),
+    ...(canCreate ? [t("quickDraftEvent")] : []),
   ];
+  const hasConversation = messages.length > 0;
+  const matches = view === "history" ? searchChats(chats, query) : [];
+  const now = Date.now();
 
   return (
     <AiAssistantContext.Provider value={{ openAssistant }}>
       {children}
 
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" className="sm:max-w-[460px]">
-          <SheetHeader className="border-b border-border px-5 py-4">
-            <div className="flex items-center gap-2 pr-8">
+      <Sheet open={open} onOpenChange={setOpen} modal={false}>
+        <SheetContent
+          side="right"
+          className="overflow-hidden overscroll-contain sm:max-w-[460px]"
+          // The page (and the Declare form) stay usable next to the assistant.
+          onInteractOutside={(event) => {
+            if (formOpen) event.preventDefault();
+          }}
+        >
+          <SheetHeader className="shrink-0 border-b border-border px-5 py-4">
+            <div className="flex items-center gap-2 pr-9">
               <span className="ai-badge-sheen inline-flex size-7 items-center justify-center rounded-lg border border-accent-blue/25 text-accent-blue">
                 <SparklesIcon className="size-4" />
               </span>
@@ -299,12 +567,103 @@ export function AiAssistantProvider({
                   {t("subtitle")}
                 </SheetDescription>
               </div>
+              <div className="ml-auto flex items-center gap-0.5">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t("history")}
+                      aria-pressed={view === "history"}
+                      onClick={() => setView(view === "history" ? "chat" : "history")}
+                      className={cn("text-muted-foreground hover:text-foreground", view === "history" && "bg-muted text-foreground")}
+                    >
+                      <ClockIcon className="size-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{t("history")}</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t("newChat")}
+                      onClick={newChat}
+                      className="text-muted-foreground hover:text-foreground"
+                    >
+                      <PencilSquareIcon className="size-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{t("newChat")}</TooltipContent>
+                </Tooltip>
+              </div>
             </div>
           </SheetHeader>
 
-          <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
-            {messages.length === 0 ? (
-              <div className="flex flex-col gap-3">
+          {/* Only the thread scrolls; the header and the input stay in place. */}
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            {view === "history" ? (
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div className="shrink-0 px-5 pt-4 pb-2">
+                  <InputGroup className="bg-card">
+                    <InputGroupAddon>
+                      <MagnifyingGlassIcon aria-hidden="true" />
+                    </InputGroupAddon>
+                    <InputGroupInput
+                      type="search"
+                      value={query}
+                      autoFocus
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder={t("searchChats")}
+                      aria-label={t("searchChats")}
+                    />
+                  </InputGroup>
+                </div>
+                {matches.length === 0 ? (
+                  <p className="px-5 py-6 text-center text-sm text-muted-foreground">
+                    {query.trim() ? t("noChatMatches") : t("noChats")}
+                  </p>
+                ) : (
+                  <ul aria-label={t("history")} className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-3 pb-4">
+                    {matches.map(({ chat, snippet }) => (
+                      <li key={chat.id} className="group relative">
+                        <button
+                          type="button"
+                          onClick={() => showChat(chat.id, chat.messages)}
+                          aria-current={chat.id === chatId ? "true" : undefined}
+                          className={cn(
+                            "flex w-full flex-col gap-0.5 rounded-lg px-2.5 py-2 pr-10 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+                            chat.id === chatId && "bg-muted"
+                          )}
+                        >
+                          <span className="truncate text-sm font-medium text-foreground">{chat.title}</span>
+                          <span className="truncate text-[11px] text-muted-foreground">
+                            {snippet ??
+                              `${format.relativeTime(chat.updatedAt, now)} · ${t("messageCount", {
+                                count: chat.messages.filter((msg) => msg.role !== "note").length,
+                              })}`}
+                          </span>
+                        </button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t("deleteChat", { title: chat.title })}
+                          onClick={() => deleteChat(chat.id)}
+                          className="absolute top-1/2 right-1.5 -translate-y-1/2 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+                        >
+                          <TrashIcon className="size-3.5" />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : !hasConversation ? (
+              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
                 <p className="text-sm text-muted-foreground">{t("intro")}</p>
                 <div className="flex flex-col gap-2">
                   <span className="text-[11px] font-medium text-muted-foreground">
@@ -314,7 +673,7 @@ export function AiAssistantProvider({
                     <AiButton
                       key={prompt}
                       type="button"
-                      onClick={() => sendPrompt(prompt)}
+                      onClick={() => void sendPrompt(prompt)}
                       className="h-auto min-h-8 justify-start whitespace-normal py-2 text-left"
                     >
                       <span>{prompt}</span>
@@ -323,100 +682,160 @@ export function AiAssistantProvider({
                 </div>
               </div>
             ) : (
-              <div className="flex flex-col gap-3">
-                {messages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={cn(
-                      "flex flex-col gap-2 rounded-xl px-3.5 py-2.5 text-xs leading-relaxed",
-                      msg.role === "user"
-                        ? "ml-8 bg-foreground text-background"
-                        : "mr-4 border border-border bg-surface-subtle/60 text-foreground"
-                    )}
-                  >
-                    <p>{msg.text}</p>
+              // Keep the absolutely positioned screen reader labels inside the scroll area.
+              <ol
+                ref={threadRef}
+                role="log"
+                aria-live="polite"
+                aria-label={t("conversation")}
+                className="relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-5 py-4"
+              >
+                {messages.map((msg) =>
+                  msg.role === "user" ? (
+                    <li
+                      key={msg.id}
+                      className="ml-10 self-end rounded-lg border border-border bg-card px-3 py-2 text-sm whitespace-pre-wrap wrap-anywhere"
+                    >
+                      <span className="sr-only">{t("you")}: </span>
+                      {msg.text}
+                    </li>
+                  ) : msg.role === "note" ? (
+                    <li key={msg.id} className="self-center text-xs text-muted-foreground">
+                      {msg.text}
+                    </li>
+                  ) : (
+                    <li key={msg.id} className="mr-2 flex gap-2 text-sm leading-relaxed">
+                      <SparklesIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-primary" />
+                      <div className="flex min-w-0 flex-1 flex-col gap-2">
+                        <span className="sr-only">{t("agent")}: </span>
+                        <AgentMessageText text={msg.text} />
 
-                    {msg.draft && (
-                      <div className="mt-1 flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-foreground">
-                            {msg.draft.title}
-                          </span>
-                          <span className="rounded-sm bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-status-warn">
-                            {t("draftTag")}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap gap-1">
-                          {(msg.draft.channels ?? []).map((ch) => (
-                            <ChannelPill key={ch} channel={ch} />
-                          ))}
-                        </div>
-                        <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                          {msg.draft.startAt?.replace("T", " ")} →{" "}
-                          {msg.draft.endAt?.replace("T", " ")}
-                        </p>
-                        {canCreate && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            className="mt-1 h-8 gap-1.5"
-                            onClick={() => {
-                              setActiveDraft(msg.draft ?? null);
-                              setOpen(false);
-                              setDraftOpen(true);
-                            }}
-                          >
-                            {t("openInForm")}
-                            <ArrowRightIcon className="size-3.5" />
-                          </Button>
+                        {msg.offline && (
+                          <p className="text-[11px] text-muted-foreground">{t("offline")}</p>
                         )}
-                      </div>
-                    )}
 
-                    {msg.action && (
-                      <div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-7 gap-1.5 bg-card text-xs"
-                          onClick={() => {
-                            setOpen(false);
-                            router.push(msg.action!.href);
-                          }}
-                        >
-                          {msg.action.label}
-                          <ArrowRightIcon className="size-3.5" />
-                        </Button>
+                        {(msg.tools?.length || msg.sources?.length) ? (
+                          <div className="flex flex-wrap gap-1">
+                            {msg.tools?.map((tool) => (
+                              <Badge key={tool} variant="secondary" className="text-[10px] font-medium">
+                                {t(`tools.${tool}`)}
+                              </Badge>
+                            ))}
+                            {msg.sources?.map((source) => (
+                              <Badge key={source.id} variant="outline" className="gap-1 text-[10px] font-medium">
+                                <BookOpenIcon aria-hidden="true" className="size-3" />
+                                <span className="sr-only">{t("sources")}: </span>
+                                {source.title}
+                              </Badge>
+                            ))}
+                          </div>
+                        ) : null}
+
+                        {msg.draft && (
+                          <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-foreground">{msg.draft.title}</span>
+                              <span className="rounded-sm bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-status-warn">
+                                {t("draftTag")}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                              {(msg.draft.channels ?? []).map((ch) => (
+                                <ChannelPill key={ch} channel={ch} />
+                              ))}
+                            </div>
+                            <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                              {msg.draft.startAt?.replace("T", " ")} → {msg.draft.endAt?.replace("T", " ")}
+                            </p>
+                            {canCreate && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="mt-1 h-8 gap-1.5"
+                                onClick={() => {
+                                  setActiveDraft(msg.draft ? { ...msg.draft } : null);
+                                  setFormOpen(true);
+                                }}
+                              >
+                                {t("openInForm")}
+                                <ArrowRightIcon className="size-3.5" />
+                              </Button>
+                            )}
+                          </div>
+                        )}
+
+                        {(msg.links?.length || msg.action) ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {[...(msg.links ?? []), ...(msg.action ? [msg.action] : [])].map((link) => (
+                              <Button
+                                key={link.href}
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 gap-1.5 bg-card text-xs"
+                                onClick={() => openLink(link.href)}
+                              >
+                                {link.label}
+                                <ArrowRightIcon className="size-3.5" />
+                              </Button>
+                            ))}
+                          </div>
+                        ) : null}
                       </div>
-                    )}
-                  </div>
-                ))}
-              </div>
+                    </li>
+                  )
+                )}
+                {pending && (
+                  <li className="mr-2 flex gap-2" aria-label={t("thinking")}>
+                    <SparklesIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-primary motion-safe:animate-pulse" />
+                    <div className="flex flex-1 flex-col gap-1.5">
+                      <span className="text-xs text-muted-foreground">{t("thinking")}</span>
+                      <Skeleton className="h-3 w-4/5" />
+                      <Skeleton className="h-3 w-3/5" />
+                    </div>
+                  </li>
+                )}
+              </ol>
             )}
           </div>
 
-          <div className="border-t border-border bg-surface-subtle/50 px-5 py-3.5">
+          <div className={cn("shrink-0 border-t border-border bg-surface-subtle/50 px-5 py-3.5", view === "history" && "hidden")}>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                sendPrompt(input);
+                void sendPrompt(input);
               }}
-              className="flex items-center gap-2"
             >
-              <Input
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder={t("inputPlaceholder")}
-                className="h-9 flex-1 bg-card text-xs shadow-none"
-              />
-              <AiButton
-                type="submit"
-                size="icon-lg"
-                disabled={!input.trim()}
-                aria-label={t("send")}
-                icon={PaperAirplaneIcon}
-              />
+              <InputGroup className="bg-card">
+                <InputGroupTextarea
+                  value={input}
+                  maxLength={MESSAGE_LIMIT}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(event) => {
+                    // Enter sends, Shift+Enter adds a line.
+                    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                      event.preventDefault();
+                      void sendPrompt(input);
+                    }
+                  }}
+                  placeholder={t("inputPlaceholder")}
+                  aria-label={t("inputPlaceholder")}
+                  className="max-h-[min(8rem,25dvh)] min-h-12 overflow-y-auto text-sm"
+                />
+                <InputGroupAddon
+                  align="block-end"
+                  className="justify-end border-t border-border bg-surface-subtle/50"
+                >
+                  <AiButton
+                    type="submit"
+                    size="icon-lg"
+                    loading={pending}
+                    disabled={!input.trim()}
+                    aria-label={t("send")}
+                    icon={PaperAirplaneIcon}
+                  />
+                </InputGroupAddon>
+              </InputGroup>
             </form>
             <p className="mt-2 text-[11px] text-muted-foreground">
               {t("disclaimer")}
@@ -426,9 +845,14 @@ export function AiAssistantProvider({
       </Sheet>
 
       <NewEventSheet
-        open={draftOpen}
-        onOpenChange={setDraftOpen}
+        open={formOpen}
+        onOpenChange={handleFormOpenChange}
+        onCreated={() => {
+          formSubmitted.current = true;
+        }}
         initialDraft={activeDraft}
+        linked={open}
+        onDraftChange={handleFormDraft}
       />
     </AiAssistantContext.Provider>
   );
