@@ -425,7 +425,8 @@
         "forecast": "Prévision",
         "history": "Historique",
         "quality": "Qualité du modèle",
-        "impact": "Impact événements"
+        "impact": "Impact événements",
+        "geo": "Géographie"
       },
       "history": {
         "chartTitle": "Volume historique et précision des prévisions",
@@ -541,6 +542,77 @@
           "day_of_week": "Jour de la semaine",
           "seasonality": "Saisonnalité",
           "trend": "Tendance de fond"
+        }
+      },
+      "geo": {
+        "mapAriaLabel": "Carte des volumes de transactions des 58 wilayas d'Algérie",
+        "mapTitleForecast": "Prévision géographique de charge",
+        "mapTitleHistorical": "Charge géographique historique",
+        "mapInfo": "Estimations spatiales sur les 58 wilayas d'Algérie. Les repères pulsants signalent les pics de volume attendus au-dessus des seuils régionaux.",
+        "mediterranean": "Mer Méditerranée",
+        "peaksSummary": "{count, plural, =0 {Aucun pic attendu} =1 {1 pic attendu} other {# pics attendus}}",
+        "topSurgingTitle": "Top 5 des wilayas en hausse",
+        "topSurgingHint": "Cliquez une wilaya pour zoomer et inspecter",
+        "controls": {
+          "modeLabel": "Mode de données",
+          "modeForecast": "Prévision",
+          "modeHistorical": "Historique",
+          "viewLabel": "Visualisation carte",
+          "viewBubble": "Carte à bulles",
+          "viewHeatmap": "Carte de chaleur",
+          "viewBubbleShort": "Bulles",
+          "viewHeatmapShort": "Chaleur",
+          "horizonLabel": "Horizon de prévision",
+          "peaksOnly": "Pics uniquement",
+          "regionFocus": "Cadrage régional",
+          "allAlgeria": "Toute l'Algérie",
+          "northFocus": "Focus Nord",
+          "zoomLens": "Loupe",
+          "zoomLensTip": "Survolez les wilayas denses du nord avec une loupe nette 2,4× sans distorsion",
+          "selectCustomRange": "Choisir une plage historique",
+          "quickRanges": "Raccourcis",
+          "lastDays": "{days}j",
+          "clearSelection": "Réinitialiser la vue"
+        },
+        "legend": {
+          "ariaLabel": "Légende de volume"
+        },
+        "tooltip": {
+          "forecastVolume": "Volume prévu",
+          "observedVolume": "Volume observé",
+          "vsBaseline": "vs. habituel",
+          "driver": "Événement clé"
+        },
+        "regions": {
+          "north": "Bande nord",
+          "highlands": "Hauts Plateaux",
+          "south": "Sahara & Sud"
+        },
+        "panel": {
+          "forecastVolume": "Volume prévu",
+          "observedVolume": "Volume observé",
+          "deltaVsBaseline": "{delta} vs. habituel",
+          "withinThreshold": "Sous le seuil",
+          "thresholdLabel": "Seuil {threshold}",
+          "sparklineTitle": "Historique vs. prévision",
+          "sparkObserved": "Observé",
+          "sparkForecast": "Prévision",
+          "channelBreakdown": "Répartition par canal",
+          "clickToFilter": "Cliquer pour filtrer",
+          "peakTag": "Pic",
+          "affectingEvents": "Événements actifs et à venir",
+          "estSuffix": "est.",
+          "noEvents": "Aucun événement calendrier majeur signalé pour cette wilaya sur la fenêtre active.",
+          "suggestedAction": "Vérification suggérée"
+        },
+        "actions": {
+          "routineMonitoring": "Activité régionale habituelle attendue — maintenir la supervision standard.",
+          "verify3dsFreezeDeploys": "Geler les déploiements passerelle et vérifier la capacité 3DS/OTP avec les banques acquéreuses.",
+          "verifyGatewayQueue": "Contrôler la profondeur des files e-commerce et les seuils de débit avant le pic billetterie.",
+          "checkMobileQueue": "Vérifier le débit de la passerelle Mobile et la latence OTP avant l'ouverture des virements.",
+          "verifyAtmCashSwitch": "Vérifier la marge d'autorisation GAB et alerter les banques membres sur l'approvisionnement.",
+          "monitorPosAcquiring": "Surveiller les temps de réponse TPE dans les pôles commerciaux aux heures de pointe.",
+          "verifyCardSwitchHeadroom": "Contrôler la marge du commutateur Cartes et confirmer l'astreinte des banques émettrices."
         }
       }
     },

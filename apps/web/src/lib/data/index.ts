@@ -27,4 +27,5 @@ export function resolveEventDescription(
 }
 
 export * from "./types";
+export * from "./geo-forecast";
 export { DEMO_STEPS, getDemoStepMeta } from "./mock-generator";

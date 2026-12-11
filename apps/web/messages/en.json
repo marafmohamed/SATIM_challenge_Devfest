@@ -425,7 +425,8 @@
         "forecast": "Forecast",
         "history": "History",
         "quality": "Model quality",
-        "impact": "Event impact"
+        "impact": "Event impact",
+        "geo": "Geographic"
       },
       "history": {
         "chartTitle": "Historical volume & forecast accuracy",
@@ -541,6 +542,77 @@
           "day_of_week": "Day of week",
           "seasonality": "Seasonality",
           "trend": "Growth trend"
+        }
+      },
+      "geo": {
+        "mapAriaLabel": "Algeria 58-wilaya transaction volume map",
+        "mapTitleForecast": "Geographic load forecast",
+        "mapTitleHistorical": "Historical geographic load",
+        "mapInfo": "Spatial transaction estimates across all 58 Algerian wilayas. Pulsing markers highlight expected volume peaks exceeding regional baseline thresholds.",
+        "mediterranean": "Mediterranean Sea",
+        "peaksSummary": "{count, plural, =0 {No expected peaks} one {1 expected peak} other {# expected peaks}}",
+        "topSurgingTitle": "Top 5 surging wilayas",
+        "topSurgingHint": "Click a wilaya to focus map and inspect",
+        "controls": {
+          "modeLabel": "Data mode",
+          "modeForecast": "Forecast",
+          "modeHistorical": "Historical",
+          "viewLabel": "Map visualization",
+          "viewBubble": "Bubble Map",
+          "viewHeatmap": "Heatmap",
+          "viewBubbleShort": "Bubble",
+          "viewHeatmapShort": "Heatmap",
+          "horizonLabel": "Forecast horizon",
+          "peaksOnly": "Peaks only",
+          "regionFocus": "Map region focus",
+          "allAlgeria": "All Algeria",
+          "northFocus": "North Focus",
+          "zoomLens": "Zoom lens",
+          "zoomLensTip": "Hover over dense northern wilayas with a crisp 2.4× magnifying lens",
+          "selectCustomRange": "Select historical date range",
+          "quickRanges": "Quick range",
+          "lastDays": "{days}d",
+          "clearSelection": "Reset view"
+        },
+        "legend": {
+          "ariaLabel": "Volume scale legend"
+        },
+        "tooltip": {
+          "forecastVolume": "Forecast volume",
+          "observedVolume": "Observed volume",
+          "vsBaseline": "vs. baseline",
+          "driver": "Top event"
+        },
+        "regions": {
+          "north": "Northern corridor",
+          "highlands": "Highlands",
+          "south": "Sahara & South"
+        },
+        "panel": {
+          "forecastVolume": "Forecast volume",
+          "observedVolume": "Observed volume",
+          "deltaVsBaseline": "{delta} vs. baseline",
+          "withinThreshold": "Within threshold",
+          "thresholdLabel": "Threshold {threshold}",
+          "sparklineTitle": "Historical vs. forecast",
+          "sparkObserved": "Observed",
+          "sparkForecast": "Forecast",
+          "channelBreakdown": "Channel breakdown",
+          "clickToFilter": "Click to filter",
+          "peakTag": "Peak",
+          "affectingEvents": "Active & upcoming events",
+          "estSuffix": "est.",
+          "noEvents": "No major calendar events flagged for this wilaya in the active window.",
+          "suggestedAction": "Suggested verification"
+        },
+        "actions": {
+          "routineMonitoring": "Standard regional traffic expected — maintain routine switch monitoring.",
+          "verify3dsFreezeDeploys": "Hold gateway deployments and verify 3DS/OTP capacity with acquiring banks ahead of the surge window.",
+          "verifyGatewayQueue": "Confirm e-commerce acquiring queue depth and rate-limit buffers ahead of pre-match traffic.",
+          "checkMobileQueue": "Verify mobile gateway throughput and push-OTP latency ahead of morning payout opening.",
+          "verifyAtmCashSwitch": "Confirm ATM switch authorization headroom and alert regional member banks on cash refill schedules.",
+          "monitorPosAcquiring": "Check POS terminal acquiring response times across commercial hubs during peak retail hours.",
+          "verifyCardSwitchHeadroom": "Verify card authorization switch headroom and confirm member bank issuer standby."
         }
       }
     },

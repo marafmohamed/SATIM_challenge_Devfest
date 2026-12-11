@@ -71,9 +71,10 @@ import {
   EventImpactPicker,
   type ImpactTimeScope,
 } from "@/components/forecasts/event-impact-picker";
+import { GeoForecastView } from "@/components/forecasts/geo-forecast-view";
 import { cn } from "@/lib/utils";
 
-type ForecastTab = "forecast" | "history" | "impact";
+type ForecastTab = "forecast" | "history" | "impact" | "geo";
 type HorizonMode = "1h" | "24h" | "7d" | "custom";
 
 function parseChannelsParam(raw: string | null): ChannelId[] {
@@ -122,6 +123,7 @@ export function ForecastsView() {
     const raw = searchParams.get("tab");
     if (raw === "history" || raw === "quality") return "history";
     if (raw === "impact") return "impact";
+    if (raw === "geo") return "geo";
     return "forecast";
   })();
 
@@ -839,6 +841,7 @@ export function ForecastsView() {
             <TabsTrigger value="forecast">{t("tabs.forecast")}</TabsTrigger>
             <TabsTrigger value="history">{t("tabs.history")}</TabsTrigger>
             <TabsTrigger value="impact">{t("tabs.impact")}</TabsTrigger>
+            <TabsTrigger value="geo">{t("tabs.geo")}</TabsTrigger>
           </TabsList>
         </div>
 
@@ -1572,6 +1575,18 @@ export function ForecastsView() {
               </div>
             )}
           </div>
+        </TabsContent>
+
+        {/* ============================================================ */}
+        {/* TAB 4: GEOGRAPHIC FORECAST (ALGERIA 58 WILAYAS)              */}
+        {/* ============================================================ */}
+        <TabsContent value="geo" className="mt-0 flex flex-col gap-5">
+          <GeoForecastView
+            queryContext={scopedCtx}
+            selectedChannels={selectedChannels}
+            onChannelsChange={setSelectedChannels}
+            onOpenEvent={(eventId) => setSelectedEventSheetId(eventId)}
+          />
         </TabsContent>
       </Tabs>
 
