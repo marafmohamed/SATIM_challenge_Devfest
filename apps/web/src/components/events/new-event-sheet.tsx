@@ -258,7 +258,7 @@ export function NewEventSheet({
   const common = useTranslations("common");
   const tBank = useTranslations("pages.bankSpace");
   const locale = useLocale();
-  const { account, token, isSwitching } = useDemoSession();
+  const { account, token } = useDemoSession();
   const { createEvent } = useDemoReplay();
   const isOperator = account.role === "OPERATOR";
   const id = React.useId();
@@ -320,7 +320,7 @@ export function NewEventSheet({
 
   async function fillFromDraft() {
     const text = draftText.trim();
-    if (!text || pendingDraft.current || isSwitching) return;
+    if (!text || pendingDraft.current) return;
     const request = new AbortController();
     pendingDraft.current = request;
     setIsDrafting(true);
@@ -440,7 +440,7 @@ export function NewEventSheet({
                       className="min-h-24"
                     />
                     <InputGroupAddon align="block-end" className="justify-end border-t border-border bg-surface-subtle/50">
-                      <AiButton onClick={() => void fillFromDraft()} loading={isDrafting} disabled={isSwitching || !draftText.trim()}>
+                      <AiButton onClick={() => void fillFromDraft()} loading={isDrafting} disabled={!draftText.trim()}>
                         {t(isDrafting ? "draft.filling" : "draft.fill")}
                       </AiButton>
                     </InputGroupAddon>

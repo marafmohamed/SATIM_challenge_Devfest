@@ -326,6 +326,21 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { isReady, isSignedIn } = useDemoSession();
+  const isLogin = pathname === "/login";
+
+  React.useEffect(() => {
+    if (isReady && !isSignedIn && !isLogin) {
+      const next = encodeURIComponent(pathname + window.location.search);
+      router.replace(`/login?next=${next}`);
+    }
+  }, [isReady, isSignedIn, isLogin, pathname, router]);
+
+  if (isLogin) return children;
+  if (!isReady || !isSignedIn) return null;
+
   return (
     <AiAssistantProvider>
       <AppShellInner>{children}</AppShellInner>

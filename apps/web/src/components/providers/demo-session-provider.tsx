@@ -3,6 +3,7 @@
 import * as React from "react";
 import {
   DEMO_ACCOUNTS,
+  DEMO_PASSWORD,
   requestDemoToken,
   type DemoAccount,
 } from "@/lib/demo-accounts";
@@ -12,84 +13,74 @@ interface DemoSessionContextValue {
   token: string | null;
   apiConnected: boolean;
   isReady: boolean;
-  isSwitching: boolean;
-  switchAccount: (email: string) => Promise<void>;
+  isSignedIn: boolean;
+  signIn: (email: string, password: string) => Promise<DemoAccount | null>;
 }
 
 const DemoSessionContext = React.createContext<DemoSessionContextValue | null>(
   null
 );
 
-const STORAGE_KEY = "satim_demo_account_email";
+const STORAGE_KEY = "satim_demo_session";
+const USE_API = process.env.NEXT_PUBLIC_DATA_SOURCE === "api";
+
+interface DemoSession {
+  account: DemoAccount;
+  token: string | null;
+}
 
 export function DemoSessionProvider({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [account, setAccount] = React.useState<DemoAccount>(DEMO_ACCOUNTS[0]);
-  const [token, setToken] = React.useState<string | null>(null);
-  const [apiConnected, setApiConnected] = React.useState(false);
-  const [isSwitching, setIsSwitching] = React.useState(false);
+  const [session, setSession] = React.useState<DemoSession | null>(null);
   const [isReady, setIsReady] = React.useState(false);
 
-  const authenticate = React.useCallback(async (target: DemoAccount) => {
-    setIsSwitching(true);
-    setAccount(target);
-    setToken(null);
-    setApiConnected(false);
-
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(STORAGE_KEY, target.email);
-    }
-
-    if (process.env.NEXT_PUBLIC_DATA_SOURCE !== "api") {
-      setIsSwitching(false);
-      return;
-    }
-
+  React.useEffect(() => {
     try {
-      setToken(await requestDemoToken(target.email));
-      setApiConnected(true);
+      const saved = window.sessionStorage.getItem(STORAGE_KEY);
+      if (!saved) return;
+      const { email, token } = JSON.parse(saved) as { email?: unknown; token?: unknown };
+      const account = DEMO_ACCOUNTS.find((item) => item.email === email);
+      const apiToken = typeof token === "string" && token ? token : null;
+      if (account && (!USE_API || apiToken)) {
+        setSession({ account, token: USE_API ? apiToken : null });
+      }
     } catch {
-      // Graceful fallback so the frontend shell remains usable even if API is stopped.
-      setToken(null);
-      setApiConnected(false);
+      // Browser storage is optional for the demo session.
     } finally {
-      setIsSwitching(false);
+      setIsReady(true);
     }
   }, []);
 
-  React.useEffect(() => {
-    const savedEmail =
-      typeof window !== "undefined"
-        ? window.localStorage.getItem(STORAGE_KEY)
-        : null;
-    const initial =
-      DEMO_ACCOUNTS.find((a) => a.email === savedEmail) ?? DEMO_ACCOUNTS[0];
-    void authenticate(initial);
-    setIsReady(true);
-  }, [authenticate]);
+  const signIn = React.useCallback(async (email: string, password: string) => {
+    const account = DEMO_ACCOUNTS.find((item) => item.email === email.trim().toLowerCase());
+    if (!account || !password || (!USE_API && password !== DEMO_PASSWORD)) return null;
 
-  const switchAccount = React.useCallback(
-    async (email: string) => {
-      const target =
-        DEMO_ACCOUNTS.find((a) => a.email === email) ?? DEMO_ACCOUNTS[0];
-      await authenticate(target);
-    },
-    [authenticate]
-  );
+    const token = USE_API
+      ? await requestDemoToken(account.email, AbortSignal.timeout(10000), password)
+      : null;
+
+    try {
+      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ email: account.email, token }));
+    } catch {
+      // Keep the session active in memory when the browser blocks storage.
+    }
+    setSession({ account, token });
+    return account;
+  }, []);
 
   const value = React.useMemo(
     () => ({
-      account,
-      token,
-      apiConnected,
+      account: session?.account ?? DEMO_ACCOUNTS[0],
+      token: session?.token ?? null,
+      apiConnected: Boolean(session?.token),
       isReady,
-      isSwitching,
-      switchAccount,
+      isSignedIn: session !== null,
+      signIn,
     }),
-    [account, token, apiConnected, isReady, isSwitching, switchAccount]
+    [session, isReady, signIn]
   );
 
   return (

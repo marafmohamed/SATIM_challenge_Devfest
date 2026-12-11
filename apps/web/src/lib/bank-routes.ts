@@ -14,3 +14,19 @@ export function getBankRoute(pathname: string) {
   }
   return undefined;
 }
+
+export function getSignedInRoute(bankAccount: boolean, next: string) {
+  const queryIndex = next.indexOf("?");
+  const pathname = queryIndex === -1 ? next : next.slice(0, queryIndex);
+  const suffix = queryIndex === -1 ? "" : next.slice(queryIndex);
+
+  if (bankAccount) {
+    const bankRoute = getBankRoute(pathname) ??
+      Object.values(BANK_PAGE_ROUTES).find((route) => route === pathname);
+    return bankRoute ? `${bankRoute}${suffix}` : BANK_OVERVIEW;
+  }
+
+  return Object.hasOwn(BANK_PAGE_ROUTES, pathname) || pathname === "/audit"
+    ? `${pathname}${suffix}`
+    : "/";
+}

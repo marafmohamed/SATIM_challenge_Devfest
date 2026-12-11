@@ -3,6 +3,40 @@
     "name": "SATIM Forecast",
     "console": "Payment operations"
   },
+  "login": {
+    "wordmark": "<satim>SATIM</satim> Forecast",
+    "bannerTitle": "Forecast payment volumes",
+    "title": "Sign in",
+    "email": "Email address",
+    "emailPlaceholder": "name@bank.example",
+    "password": "Password",
+    "passwordPlaceholder": "Enter your password",
+    "show": "Show",
+    "hide": "Hide",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "submitting": "Signing in…",
+    "invalidCredentials": "Sign-in failed. Check your email address and password and try again.",
+    "demoAccounts": "Demo accounts",
+    "demoPassword": "Default demo password: {password}",
+    "roles": {
+      "OPERATOR": "SATIM operator",
+      "BANK_ADMIN": "Bank administrator",
+      "BANK_USER": "Bank employee · Read-only"
+    },
+    "accounts": {
+      "operator": "SATIM operator",
+      "bankAAdmin": "Bank A administrator",
+      "bankAUser": "Bank A employee",
+      "bankBAdmin": "Bank B administrator",
+      "bankBUser": "Bank B employee"
+    },
+    "access": {
+      "OPERATOR": "Monitor the network and approve bank submissions.",
+      "BANK_ADMIN": "Declare events and track your bank’s approvals.",
+      "BANK_USER": "View your bank’s forecasts, events, and alerts."
+    }
+  },
   "nav": {
     "sectionOperations": "Operations",
     "sectionMemberSpace": "Member space",

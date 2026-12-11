@@ -3,6 +3,40 @@
     "name": "SATIM Forecast",
     "console": "Opérations monétiques"
   },
+  "login": {
+    "wordmark": "<satim>SATIM</satim> Forecast",
+    "bannerTitle": "Prévoir les volumes de paiement",
+    "title": "Se connecter",
+    "email": "Adresse e-mail",
+    "emailPlaceholder": "nom@banque.example",
+    "password": "Mot de passe",
+    "passwordPlaceholder": "Saisissez votre mot de passe",
+    "show": "Afficher",
+    "hide": "Masquer",
+    "showPassword": "Afficher le mot de passe",
+    "hidePassword": "Masquer le mot de passe",
+    "submitting": "Connexion en cours…",
+    "invalidCredentials": "Échec de la connexion. Vérifiez votre adresse e-mail et votre mot de passe, puis réessayez.",
+    "demoAccounts": "Comptes de démonstration",
+    "demoPassword": "Mot de passe de démonstration par défaut : {password}",
+    "roles": {
+      "OPERATOR": "Opérateur SATIM",
+      "BANK_ADMIN": "Administrateur de banque",
+      "BANK_USER": "Utilisateur habilité · Lecture seule"
+    },
+    "accounts": {
+      "operator": "Opérateur SATIM",
+      "bankAAdmin": "Banque A · Administrateur",
+      "bankAUser": "Banque A · Utilisateur habilité",
+      "bankBAdmin": "Banque B · Administrateur",
+      "bankBUser": "Banque B · Utilisateur habilité"
+    },
+    "access": {
+      "OPERATOR": "Supervisez le réseau et validez les déclarations.",
+      "BANK_ADMIN": "Déclarez les événements de votre banque et suivez leur validation.",
+      "BANK_USER": "Consultez les prévisions, événements et alertes de votre banque."
+    }
+  },
   "nav": {
     "sectionOperations": "Opérations",
     "sectionMemberSpace": "Espace membre",
