@@ -75,16 +75,20 @@ class EventEffectTests(unittest.TestCase):
             dict(scope="pooled", bank_id=None, source="declared", kind="maintenance", log_effect=-.3, **key),
         ])
         links = pd.DataFrame([
-            dict(bank_id="A", index=5, source="calendar", kind="salary", **key),
-            dict(bank_id="B", index=5, source="calendar", kind="salary", **key),
-            dict(bank_id="B", index=6, source="calendar", kind="salary", **key),
-            dict(bank_id="B", index=6, source="declared", kind="maintenance", **key),
-            dict(bank_id="B", index=7, source="declared", kind="unknown", **key),
+            dict(bank_id="A", index=5, source="calendar", kind="salary", event_id="S1", **key),
+            dict(bank_id="B", index=5, source="calendar", kind="salary", event_id="S1", **key),
+            dict(bank_id="B", index=6, source="calendar", kind="salary", event_id="S2", **key),
+            dict(bank_id="B", index=6, source="declared", kind="maintenance", event_id="D1", **key),
+            dict(bank_id="B", index=7, source="declared", kind="unknown", event_id="D2", **key),
         ])
 
-        result = apply(links, entries).set_index(["bank_id", "index"]).effect
+        result = apply(links, entries).set_index(["bank_id", "index"])
 
-        np.testing.assert_allclose([result["A", 5], result["B", 5], result["B", 6]], [.1, .4, .4])
+        np.testing.assert_allclose([result.effect["A", 5], result.effect["B", 5], result.effect["B", 6]],
+                                   [.1, .4, .4])
+        self.assertEqual(result.loc[[("A", 5), ("B", 5), ("B", 6)], "scope"].tolist(),
+                         ["bank", "pooled", "pooled"])
+        self.assertEqual(result.event_id["B", 6], "S2")
         self.assertNotIn(("B", 7), result.index)
 
 

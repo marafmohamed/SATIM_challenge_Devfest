@@ -146,17 +146,21 @@ def estimate(links):
 
 
 def apply(links, entries):
-    """Log effect per linked row: bank entry first, then pooled; largest absolute effect per hour."""
+    """Log effect per linked row: bank entry first, then pooled; largest absolute effect per hour.
+
+    Each returned hour names the event that set its effect and the scope of the entry used."""
+    columns = ["bank_id", "channel", "index", "lead", "effect", "source", "kind", "event_id", "phase", "scope"]
     bank = entries.loc[entries.scope.eq("bank"), ["bank_id", *KEY, "log_effect"]]
     pooled = entries.loc[entries.scope.eq("pooled"), [*KEY, "log_effect"]]
     rows = links.merge(bank, on=["bank_id", *KEY], how="left")
     rows = rows.merge(pooled, on=KEY, how="left", suffixes=("", "_pooled"))
+    rows["scope"] = np.where(rows.log_effect.notna(), "bank", "pooled")
     rows["effect"] = rows.log_effect.fillna(rows.log_effect_pooled)
     rows = rows.loc[rows.effect.notna()]
     if rows.empty:
-        return pd.DataFrame(columns=["bank_id", "channel", "index", "lead", "effect"])
+        return pd.DataFrame(columns=columns)
     strongest = rows.effect.abs().groupby([rows.bank_id, rows.channel, rows["index"], rows.lead]).idxmax()
-    return rows.loc[strongest.to_numpy(), ["bank_id", "channel", "index", "lead", "effect"]]
+    return rows.loc[strongest.to_numpy(), columns]
 
 
 def build(directory, data_dir):
