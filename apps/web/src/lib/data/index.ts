@@ -1,5 +1,5 @@
 import { mockDataSource } from "./mock-generator";
-import type { AlertItem, ConsoleDataSource, EventItem } from "./types";
+import type { ConsoleDataSource, EventItem } from "./types";
 
 /**
  * Decoupled data source switch.
@@ -7,10 +7,6 @@ import type { AlertItem, ConsoleDataSource, EventItem } from "./types";
  * Later, swap in `apiDataSource` when NEXT_PUBLIC_DATA_SOURCE=api without changing page components.
  */
 export const dataSource: ConsoleDataSource = mockDataSource;
-
-export function isActiveAlert(alert: AlertItem, nowIso?: string) {
-  return alert.status === "active" && (!nowIso || Date.parse(alert.peakAt) + 3_600_000 > Date.parse(nowIso));
-}
 
 export function resolveEventTitle(
   event: EventItem,
@@ -28,4 +24,4 @@ export function resolveEventDescription(
 
 export * from "./types";
 export * from "./geo-forecast";
-export { DEMO_STEPS, getDemoStepMeta } from "./mock-generator";
+export { DEMO_STEPS, getDemoStepMeta, isActiveAlert } from "./mock-generator";

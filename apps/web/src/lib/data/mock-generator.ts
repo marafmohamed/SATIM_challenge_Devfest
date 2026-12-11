@@ -56,6 +56,10 @@ export function getDemoStepMeta(step: DemoStepId): DemoStepMeta {
   return DEMO_STEPS.find((s) => s.id === step) ?? DEMO_STEPS[3];
 }
 
+export function isActiveAlert(alert: AlertItem, nowIso?: string) {
+  return alert.status === "active" && (!nowIso || Date.parse(alert.peakAt) + 3_600_000 > Date.parse(nowIso));
+}
+
 const CHANNEL_WEIGHTS: Record<ChannelId, number> = {
   cards: 0.34,
   internet: 0.27,
@@ -678,6 +682,9 @@ function buildHourlyPoints(
   const now = Date.parse(getDemoStepMeta(ctx.demoStep).nowIso);
   const aadlOn = selectedBanks.includes("bank_a") && isAadlApproved(ctx);
   const scale = scaleFactorMulti(selectedChannels, selectedBanks);
+  const channelWeight = channelWeightSum(selectedChannels);
+  const internetShare = selectedChannels.includes("internet") ? CHANNEL_WEIGHTS.internet / channelWeight : 0;
+  const cardsShare = selectedChannels.includes("cards") ? CHANNEL_WEIGHTS.cards / channelWeight : 0;
   const pastHours = horizon === "7d" ? 168 : horizon === "1h" ? 12 : 24;
   const futureHours = horizon === "7d" ? 168 : horizon === "24h" ? 24 : bank === "all" ? 3 : 1;
   const hourlyThreshold = thresholdForMulti(
@@ -701,7 +708,11 @@ function buildHourlyPoints(
     let eventId: string | undefined;
     let eventMult = 1;
 
-    if (
+    if (isoDate === "2026-12-15" && hour >= 8 && hour <= 18 && internetShare > 0) {
+      const billingPulse = Math.exp(-Math.pow((hour - 14) / 2.8, 2));
+      eventId = hour === 14 ? "evt-dec-bills" : undefined;
+      eventMult = 1 + 0.34 * internetShare * billingPulse;
+    } else if (
       selectedBanks.includes("bank_a") &&
       isoDate === "2026-12-17" &&
       hour >= 8 &&
@@ -716,12 +727,13 @@ function buildHourlyPoints(
               const lift =
                 ch === "internet" ? 0.62 : ch === "mobile" ? 0.42 : 0.16;
               return acc + CHANNEL_WEIGHTS[ch] * lift;
-            }, 0) / Math.max(0.01, channelWeightSum(selectedChannels));
+            }, 0) / channelWeight;
         eventMult = 1 + maxLift * bell;
       }
     } else if (isoDate === "2026-12-20" && hour >= 9 && hour <= 18) {
-      eventId = hour === 12 ? "evt-payday-dec20" : undefined;
-      eventMult = 1.24;
+      const cardsPulse = Math.exp(-Math.pow((hour - 17) / 2, 2));
+      eventId = hour === 12 || (hour === 17 && cardsShare > 0) ? "evt-payday-dec20" : undefined;
+      eventMult = 1.24 + 0.13 * cardsShare * cardsPulse;
     } else if (isoDate === "2026-12-22" && hour >= 16 && hour <= 22) {
       eventId = hour === 19 ? "evt-match-dec22" : undefined;
       eventMult = 1.18;
@@ -844,7 +856,8 @@ function buildOverviewForecast(
     };
   });
 
-  const alerts = buildAlerts(ctx).filter((a) => a.status === "active");
+  const bankNow = ctx.viewerBankId ? stepMeta.nowIso : undefined;
+  const alerts = buildAlerts(ctx).filter((alert) => isActiveAlert(alert, bankNow));
   const primaryAlert = alerts[0];
 
   return {
@@ -873,10 +886,38 @@ function alertTrigger(volume: boolean, surge: boolean): AlertItem["trigger"] {
   return volume && surge ? "both" : volume ? "volume" : "surge";
 }
 
+const BANK_ALERT_SEEDS = [
+  {
+    id: "alert-payday-cards",
+    severity: "low",
+    horizon: "7d",
+    channel: "cards",
+    eventId: "evt-payday-dec20",
+    eventTitleKey: "paydayDec",
+    peakAt: "2026-12-20T17:00:00Z",
+    reasonKey: "paydayCardsReason",
+    suggestedActionKey: "paydayCardsAction",
+  },
+  {
+    id: "alert-utility-internet",
+    severity: "medium",
+    horizon: "7d",
+    channel: "internet",
+    eventId: "evt-dec-bills",
+    eventTitleKey: "utilityBilling",
+    peakAt: "2026-12-15T14:00:00Z",
+    reasonKey: "utilityInternetReason",
+    suggestedActionKey: "utilityInternetAction",
+  },
+] as const satisfies ReadonlyArray<Pick<AlertItem,
+  "id" | "severity" | "horizon" | "channel" | "eventId" | "eventTitleKey" |
+  "peakAt" | "reasonKey" | "suggestedActionKey"
+>>;
+
 function buildAlerts(ctx: DataQueryContext): AlertItem[] {
-  const stepOrder = getDemoStepMeta(ctx.demoStep).order;
+  const { order: stepOrder, nowIso } = getDemoStepMeta(ctx.demoStep);
   const aadlOn = isAadlApproved(ctx);
-  const channel = ctx.channel ?? "all";
+  const channels = resolveChannels(ctx);
   const bank = scopedBank(ctx);
 
   const alerts: AlertItem[] = [];
@@ -960,20 +1001,25 @@ function buildAlerts(ctx: DataQueryContext): AlertItem[] {
   }
 
   const scoped = alerts.filter((a) => {
-    if (channel !== "all" && a.channel !== channel) return false;
+    if (!channels.includes(a.channel)) return false;
     if (bank !== "all" && a.bankId !== null && a.bankId !== bank) return false;
     return true;
   });
   if (bank === "all") return scoped;
 
-  return scoped.flatMap((alert) => {
+  const bankSeeds = BANK_ALERT_SEEDS.filter((seed) => channels.includes(seed.channel));
+  return [...scoped, ...bankSeeds].flatMap((alert) => {
     const peakMs = Date.parse(alert.peakAt);
-    const point = buildHourlyPoints({ ...ctx, channel: alert.channel }, alert.horizon)
+    const point = buildHourlyPoints({ ...ctx, channels: [alert.channel] }, alert.horizon)
       .find((item) => Date.parse(item.timestamp) === peakMs);
     if (!point?.isPeak || !point.thresholdRules) return [];
     const { absoluteVolume, surgeVolume, surgePct } = point.thresholdRules;
+    const id = "bankId" in alert ? alert.id : `${alert.id}-${bank}`;
+    const acknowledged = ctx.acknowledgedAlertIds.includes(id);
     return [{
       ...alert,
+      id,
+      type: "expected_volume_peak",
       bankId: bank,
       forecastVolume: point.forecast,
       thresholdValue: point.threshold,
@@ -983,6 +1029,9 @@ function buildAlerts(ctx: DataQueryContext): AlertItem[] {
       lowerBound: point.lowerBound,
       upperBound: point.upperBound,
       surgePct: point.baseline ? Math.round((point.forecast / point.baseline - 1) * 100) : 0,
+      status: acknowledged ? "acknowledged" : "active",
+      acknowledgedBy: acknowledged ? "operator@satim.demo" : undefined,
+      acknowledgedAt: acknowledged ? nowIso : undefined,
     }];
   });
 }

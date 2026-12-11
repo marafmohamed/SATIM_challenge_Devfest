@@ -324,7 +324,11 @@
     "mobileAction": "Contrôler la capacité du switch mobile et la latence OTP/push avant l'heure de pic.",
     "atmAction": "Confirmer l'alimentation des GAB et la disponibilité du routage monétique.",
     "posAction": "Surveiller la latence d'autorisation TPE et les télécollectes commerçants.",
-    "cardsAction": "Vérifier la marge de capacité du switch cartes et des terminaux guichet."
+    "cardsAction": "Vérifier la marge de capacité du switch cartes et des terminaux guichet.",
+    "paydayCardsReason": "La prévision indique un pic de paiements par carte pendant la période de versement des salaires.",
+    "paydayCardsAction": "Vérifier les files d’attente des autorisations et le taux de refus des paiements par carte autour du pic prévu.",
+    "utilityInternetReason": "La prévision indique un pic de paiements sur Internet pendant le cycle de facturation.",
+    "utilityInternetAction": "Vérifier la latence de la passerelle et le taux de succès des notifications des facturiers pendant le pic prévu."
   },
   "aiAssistant": {
     "buttonLabel": "Demander à l’IA",
