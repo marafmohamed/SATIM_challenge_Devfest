@@ -26,6 +26,7 @@ import { ForecastRefreshService } from './engine/forecast-refresh.service';
 import { ForecastAnalyticsService } from './forecast-analytics.service';
 import { ForecastReadService, forecastHorizons } from './forecast-read.service';
 import { GeoForecastService } from './geo-forecast.service';
+import { CapacityService } from './capacity.service';
 
 function parseChannelsParam(channelsRaw: unknown, singleRaw?: unknown): AppChannelId[] | undefined {
   const combined = channelsRaw ?? singleRaw;
@@ -63,6 +64,7 @@ export class ForecastsController {
     private readonly reads: ForecastReadService,
     private readonly analytics: ForecastAnalyticsService,
     private readonly geo: GeoForecastService,
+    private readonly capacity: CapacityService,
     private readonly refresh: ForecastRefreshService,
     private readonly events: EventReadService,
     private readonly alerts: AlertReadService,
@@ -303,6 +305,17 @@ export class ForecastsController {
     return this.database.db.transaction(async (db) => {
       const bankIds = await this.resolveScopedBanks(db, scope, query.bankIds);
       return this.geo.getGeoSnapshot(db, scope, bankIds, channels, context, { mode, horizon, from, to });
+    }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
+  }
+
+  @Get('capacity')
+  capacityOutlook(@Req() request: AuthenticatedRequest, @Query() query: Record<string, unknown>) {
+    const { scope } = tenant(request);
+    const context = readContext(query.demoStep);
+    const horizon = choice(query.horizon ?? '24h', ['24h', '7d'] as const, 'horizon');
+    return this.database.db.transaction(async (db) => {
+      const bankIds = await this.resolveScopedBanks(db, scope, query.bankIds);
+      return this.capacity.getOutlook(db, scope, bankIds, context, horizon);
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   }
 

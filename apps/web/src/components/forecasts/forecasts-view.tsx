@@ -83,10 +83,11 @@ import {
   type ImpactTimeScope,
 } from "@/components/forecasts/event-impact-picker";
 import { GeoForecastView } from "@/components/forecasts/geo-forecast-view";
+import { LoadRiskView } from "@/components/forecasts/load-risk-view";
 import { useChartTheme } from "@/lib/use-chart-theme";
 import { cn } from "@/lib/utils";
 
-type ForecastTab = "forecast" | "history" | "impact" | "geo";
+type ForecastTab = "forecast" | "history" | "impact" | "geo" | "load";
 type HorizonMode = "1h" | "24h" | "7d" | "custom";
 
 function parseChannelsParam(raw: string | null): ChannelId[] {
@@ -139,6 +140,7 @@ export function ForecastsView() {
     if (raw === "history" || raw === "quality") return "history";
     if (raw === "impact") return "impact";
     if (raw === "geo" || raw === "geographic") return "geo";
+    if (raw === "load") return "load";
     return "forecast";
   })();
 
@@ -1032,6 +1034,7 @@ export function ForecastsView() {
             <TabsTrigger value="history">{t("tabs.history")}</TabsTrigger>
             <TabsTrigger value="impact">{t("tabs.impact")}</TabsTrigger>
             <TabsTrigger value="geo">{t("tabs.geo")}</TabsTrigger>
+            <TabsTrigger value="load">{t("tabs.load")}</TabsTrigger>
           </TabsList>
         </div>
 
@@ -1879,6 +1882,11 @@ export function ForecastsView() {
             onChannelsChange={setSelectedChannels}
             onOpenEvent={(eventId) => setSelectedEventSheetId(eventId)}
           />
+        </TabsContent>
+
+        {/* TAB 5: LOAD RISK (expected load vs declared capacity, simulated technical layer) */}
+        <TabsContent value="load" className="mt-0 flex flex-col gap-5">
+          <LoadRiskView queryContext={scopedCtx} />
         </TabsContent>
       </Tabs>
 

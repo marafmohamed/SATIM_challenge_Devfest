@@ -528,7 +528,7 @@
     "isNorth": true
   },
   {
-    "code": "49",
+    "code": "57",
     "nameEn": "El M'Ghair",
     "nameFr": "El M'Ghair",
     "nameAr": "المغير",
@@ -539,7 +539,7 @@
     "isNorth": false
   },
   {
-    "code": "50",
+    "code": "58",
     "nameEn": "El Meniaa",
     "nameFr": "El Meniaa",
     "nameAr": "المنيعة",
@@ -561,7 +561,7 @@
     "isNorth": false
   },
   {
-    "code": "52",
+    "code": "50",
     "nameEn": "Bordj Badji Mokhtar",
     "nameFr": "Bordj Badji Mokhtar",
     "nameAr": "برج باجي مختار",
@@ -572,7 +572,7 @@
     "isNorth": false
   },
   {
-    "code": "53",
+    "code": "52",
     "nameEn": "Béni Abbès",
     "nameFr": "Béni Abbès",
     "nameAr": "بني عباس",
@@ -583,7 +583,7 @@
     "isNorth": false
   },
   {
-    "code": "54",
+    "code": "49",
     "nameEn": "Timimoun",
     "nameFr": "Timimoun",
     "nameAr": "تيميمون",
@@ -616,7 +616,7 @@
     "isNorth": false
   },
   {
-    "code": "57",
+    "code": "53",
     "nameEn": "In Salah",
     "nameFr": "In Salah",
     "nameAr": "عين صالح",
@@ -627,7 +627,7 @@
     "isNorth": false
   },
   {
-    "code": "58",
+    "code": "54",
     "nameEn": "In Guezzam",
     "nameFr": "In Guezzam",
     "nameAr": "عين قزام",

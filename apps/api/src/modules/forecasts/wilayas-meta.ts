@@ -540,7 +540,7 @@ export const WILAYAS_META: WilayaMetaRecord[] = [
     "isNorth": true
   },
   {
-    "code": "49",
+    "code": "57",
     "nameEn": "El M'Ghair",
     "nameFr": "El M'Ghair",
     "nameAr": "المغير",
@@ -551,7 +551,7 @@ export const WILAYAS_META: WilayaMetaRecord[] = [
     "isNorth": false
   },
   {
-    "code": "50",
+    "code": "58",
     "nameEn": "El Meniaa",
     "nameFr": "El Meniaa",
     "nameAr": "المنيعة",
@@ -573,7 +573,7 @@ export const WILAYAS_META: WilayaMetaRecord[] = [
     "isNorth": false
   },
   {
-    "code": "52",
+    "code": "50",
     "nameEn": "Bordj Badji Mokhtar",
     "nameFr": "Bordj Badji Mokhtar",
     "nameAr": "برج باجي مختار",
@@ -584,7 +584,7 @@ export const WILAYAS_META: WilayaMetaRecord[] = [
     "isNorth": false
   },
   {
-    "code": "53",
+    "code": "52",
     "nameEn": "Béni Abbès",
     "nameFr": "Béni Abbès",
     "nameAr": "بني عباس",
@@ -595,7 +595,7 @@ export const WILAYAS_META: WilayaMetaRecord[] = [
     "isNorth": false
   },
   {
-    "code": "54",
+    "code": "49",
     "nameEn": "Timimoun",
     "nameFr": "Timimoun",
     "nameAr": "تيميمون",
@@ -628,7 +628,7 @@ export const WILAYAS_META: WilayaMetaRecord[] = [
     "isNorth": false
   },
   {
-    "code": "57",
+    "code": "53",
     "nameEn": "In Salah",
     "nameFr": "In Salah",
     "nameAr": "عين صالح",
@@ -639,7 +639,7 @@ export const WILAYAS_META: WilayaMetaRecord[] = [
     "isNorth": false
   },
   {
-    "code": "58",
+    "code": "54",
     "nameEn": "In Guezzam",
     "nameFr": "In Guezzam",
     "nameAr": "عين قزام",

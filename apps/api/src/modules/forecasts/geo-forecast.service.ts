@@ -7,6 +7,7 @@ import {
   type AppChannelId,
 } from '../../db/dataset-mapping';
 import {
+  banks,
   events,
   forecastPoints,
   forecastRuns,
@@ -19,77 +20,70 @@ import { visibleEvent } from '../events/event-read.service';
 import { HOUR_MS, type ReadContext } from '../read-context';
 import { suggestedActionForChannel } from './engine/alert-evaluator.service';
 import { WILAYAS_META, type WilayaMetaRecord } from './wilayas-meta';
+import { WILAYA_SHARES } from './wilaya-shares';
 
 const DAY_MS = 24 * HOUR_MS;
 
-const RAW_WILAYA_WEIGHTS: Record<string, number> = {
-  '16': 19.6, '31': 9.4, '25': 6.1, '19': 5.0, '09': 4.7, '23': 3.8, '06': 3.5, '15': 3.3,
-  '35': 3.0, '42': 2.4, '05': 2.3, '13': 2.2, '30': 2.1, '02': 1.9, '21': 1.8, '17': 1.7,
-  '22': 1.6, '27': 1.5, '07': 1.5, '28': 1.4, '34': 1.4, '26': 1.3, '14': 1.3, '10': 1.2,
-  '24': 1.1, '18': 1.1, '29': 1.1, '43': 1.0, '04': 1.0, '40': 0.95, '41': 0.9, '48': 0.9,
-  '44': 0.9, '46': 0.85, '12': 0.85, '47': 0.85, '39': 0.85, '03': 0.8, '08': 0.75, '01': 0.7,
-  '36': 0.7, '20': 0.65, '38': 0.6, '32': 0.55, '45': 0.55, '11': 0.5, '55': 0.5, '58': 0.4,
-  '57': 0.4, '51': 0.38, '50': 0.35, '49': 0.35, '53': 0.32, '37': 0.3, '33': 0.28, '52': 0.25,
-  '54': 0.2, '56': 0.18,
-};
-
 const SOUTH_CODES = new Set(['01', '03', '07', '08', '11', '30', '32', '33', '37', '39', '45', '47', '49', '50', '51', '52', '53', '54', '55', '56', '57', '58']);
-/** Major urban/coastal payment hubs that absorb disproportionate surge during campaigns & holidays */
-const PRIMARY_HUB_CODES = new Set(['16', '31', '25', '09', '23', '19', '06', '35']);
-const SECONDARY_HUB_CODES = new Set(['15', '42', '05', '13', '30', '21', '02', '17', '22', '27', '07', '34']);
-const TOTAL_WEIGHT = Object.values(RAW_WILAYA_WEIGHTS).reduce((s, w) => s + w, 0);
+const HUB_CODES = new Set(['16', '31', '25', '19', '09', '15', '06', '23']);
 
-function spatialSurgeElasticity(code: string, region: 'north' | 'highlands' | 'south'): number {
-  if (code === '16') return 2.55; // Algiers metro switch hub
-  if (code === '31' || code === '25') return 2.35; // Oran & Constantine
-  if (PRIMARY_HUB_CODES.has(code)) return 1.98;
-  if (SECONDARY_HUB_CODES.has(code)) return 0.72;
-  if (region === 'north') return 0.48;
-  if (region === 'highlands') return 0.22;
-  return 0.12; // calm rural / deep south baseline
-}
+/**
+ * Estimated wilaya split (the pack has no geography): wilaya volume = national forecast x an
+ * estimated share. Shares = base weight (wilaya-shares.ts) x bank presence x small channel skew,
+ * moved toward the wilayas of active regional events. Totals are conserved, no random jitter.
+ */
+const ALLOCATION_VERSION = 'geo-alloc-v1';
+/** Share kept outside a bank's regions: branch/ATM channels need the bank's own network. */
+const PRESENCE_OUTSIDE: Record<AppChannelId, number> = { atm: 0.1, cards: 0.1, pos: 0.25, mobile: 0.5, internet: 0.5 };
+const EVENT_UPLIFT: Record<string, number> = { low: 0.15, medium: 0.3, high: 0.5 };
+const PEAK_DELTA_PCT = 25;
+const LITTORAL_CODES = ['16', '31', '06', '23', '18'];
 
 function wilayaRegion(w: WilayaMetaRecord): 'north' | 'highlands' | 'south' {
   if (SOUTH_CODES.has(w.code)) return 'south';
   return w.isNorth ? 'north' : 'highlands';
 }
 
-function eventRegionalBoost(ev: EventRecord, code: string): number {
-  const scope = (ev.scopeRegion || 'national').toLowerCase();
-  if (scope === 'national') {
-    return code === '16' || code === '31' || code === '25' ? 1.12 : 1.0;
+const normalize = (text: string) => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+const CODE_BY_NAME = new Map<string, string>([
+  ...WILAYAS_META.map((w) => [normalize(w.nameFr), w.code] as [string, string]),
+  ...WILAYAS_META.map((w) => [normalize(w.nameEn), w.code] as [string, string]),
+  ['taghit', '08'], // district of Béchar
+]);
+const REGION_CODES = (region: string) =>
+  Object.entries(WILAYA_SHARES.regionOfWilaya).filter(([, r]) => r.toLowerCase() === region).map(([code]) => code);
+
+/**
+ * Wilayas a regional event covers, from explicit names in its scope ("Littoral (Alger, Oran, …)",
+ * "Grand Sud (Taghit, Timimoun, …)"), else whole-word regions. null = national (no geographic shift).
+ */
+export function eventWilayaCodes(scopeRegion: string | null | undefined): string[] | null {
+  const scope = (scopeRegion || 'national').trim();
+  if (!scope || scope.toLowerCase() === 'national') return null;
+  const inside = /\(([^)]*)\)/.exec(scope)?.[1];
+  if (inside) {
+    const codes = inside.split(/[,;]/).map((part) => CODE_BY_NAME.get(normalize(part))).filter((c): c is string => Boolean(c));
+    if (codes.length) return [...new Set(codes)];
   }
-  if (scope.includes('centre') || scope.includes('alger')) {
-    if (code === '16') return 1.55;
-    if (['09', '35', '42'].includes(code)) return 1.28;
-    return 0.92;
-  }
-  if (scope.includes('ouest') || scope.includes('oran')) {
-    if (code === '31') return 1.5;
-    if (['13', '22', '27', '46'].includes(code)) return 1.25;
-    return 0.94;
-  }
-  if (scope.includes('est') || scope.includes('constantine')) {
-    if (code === '25' || code === '19') return 1.48;
-    if (['23', '05', '06', '21'].includes(code)) return 1.22;
-    return 0.94;
-  }
-  if (scope.includes('littoral')) {
-    if (['16', '31', '06', '23', '18'].includes(code)) return 1.42;
-    if (['15', '35', '42', '21', '27'].includes(code)) return 1.18;
-    return 0.93;
-  }
-  if (scope.includes('sud')) {
-    if (['08', '49', '56', '11', '30', '47', '01', '33'].includes(code)) return 1.52;
-    return 0.95;
-  }
-  return 1.0;
+  const words = new Set(scope.toLowerCase().split(/[^\p{L}]+/u));
+  if (words.has('littoral')) return LITTORAL_CODES;
+  const codes = ['centre', 'est', 'ouest', 'sud'].filter((r) => words.has(r)).flatMap(REGION_CODES);
+  return codes.length ? codes : null;
 }
 
-function deterministicPhase(code: string, seed: number): number {
-  const n = Number.parseInt(code, 10) || 1;
-  const x = Math.sin(n * 17.13 + seed * 3.71) * 43758.5453;
-  return (x - Math.floor(x)) * 2 - 1;
+/** Integer split of `total` proportional to `weights` whose integers add up exactly (largest remainder). */
+function largestRemainder(total: number, weights: number[]): number[] {
+  const sum = weights.reduce((a, b) => a + b, 0) || 1;
+  const raw = weights.map((w) => (total * w) / sum);
+  const out = raw.map(Math.floor);
+  let left = Math.round(total) - out.reduce((a, b) => a + b, 0);
+  const order = raw.map((v, i) => [v - Math.floor(v), i] as const).sort((a, b) => b[0] - a[0]);
+  for (const [, i] of order) {
+    if (left <= 0) break;
+    out[i] += 1;
+    left -= 1;
+  }
+  return out;
 }
 
 @Injectable()
@@ -127,9 +121,11 @@ export class GeoForecastService {
     }
 
     // 1. Load channel totals & hourly timeline from real DB forecasts or historical observations
-    const channelTotals = new Map<AppChannelId, { volume: number; baseline: number }>();
-    for (const ch of APP_CHANNELS) channelTotals.set(ch, { volume: 0, baseline: 0 });
-    const hourlyTotals = new Map<number, { actual?: number; forecast: number; usual: number }>();
+    const channelTotals = new Map<AppChannelId, { volume: number; baseline: number; lower: number; upper: number }>();
+    for (const ch of APP_CHANNELS) channelTotals.set(ch, { volume: 0, baseline: 0, lower: 0, upper: 0 });
+    const hourlyTotals = new Map<number, { actual?: number; forecast: number; usual: number; lower: number; upper: number }>();
+    let nationalPeakHours = 0;
+    let peakScoreMax: number | null = null;
 
     if (options.mode === 'forecast') {
       const runs = await db
@@ -165,11 +161,17 @@ export class GeoForecastService {
           const entry = channelTotals.get(ch)!;
           entry.volume += pt.forecastVolume;
           entry.baseline += pt.usualVolume ?? pt.forecastVolume;
+          entry.lower += pt.lowerBound;
+          entry.upper += pt.upperBound;
+          if (pt.isPeak) nationalPeakHours += 1;
+          if (pt.peakScore !== null) peakScoreMax = Math.max(peakScoreMax ?? 0, Number(pt.peakScore));
 
           const ms = pt.hourStart.getTime();
-          const hr = hourlyTotals.get(ms) ?? { forecast: 0, usual: 0 };
+          const hr = hourlyTotals.get(ms) ?? { forecast: 0, usual: 0, lower: 0, upper: 0 };
           hr.forecast += pt.forecastVolume;
           hr.usual += pt.usualVolume ?? pt.forecastVolume;
+          hr.lower += pt.lowerBound;
+          hr.upper += pt.upperBound;
           hourlyTotals.set(ms, hr);
         }
       }
@@ -212,16 +214,21 @@ export class GeoForecastService {
         const v = Number(row.volume);
         const entry = channelTotals.get(ch)!;
         entry.volume += v;
+        entry.lower += v;
+        entry.upper += v;
+        // Historical mode shows observed volumes only: no invented forecast or usual values.
         const ms = row.hourStart.getTime();
-        const hr = hourlyTotals.get(ms) ?? { actual: 0, forecast: 0, usual: 0 };
+        const hr = hourlyTotals.get(ms) ?? { actual: 0, forecast: 0, usual: 0, lower: 0, upper: 0 };
         hr.actual = (hr.actual ?? 0) + v;
-        hr.forecast += Math.round(v * 0.97);
-        hr.usual += Math.round(v * 0.92);
+        hr.forecast += v;
+        hr.usual += v;
+        hr.lower += v;
+        hr.upper += v;
         hourlyTotals.set(ms, hr);
       }
       for (const ch of channels) {
         const entry = channelTotals.get(ch)!;
-        entry.baseline = prevByCh.get(ch) ?? Math.round(entry.volume * 0.94);
+        entry.baseline = prevByCh.get(ch) ?? entry.volume;
       }
     }
 
@@ -247,89 +254,115 @@ export class GeoForecastService {
     const step = Math.max(1, Math.ceil(sortedHours.length / 24));
     const sampledHours = sortedHours.filter((_, idx) => idx % step === 0);
 
-    const seedFactor = Math.round(windowStart.getTime() / DAY_MS) + channels.length * 7;
+    // 3. Estimated split over the 58 wilayas (see the helpers above).
+    const bankRows = await db.select({ id: banks.id, primaryRegions: banks.primaryRegions }).from(banks)
+      .where(inArray(banks.id, bankIds));
+    const bankRegions = new Set(bankRows.flatMap((b) => (b.primaryRegions ?? []).map((r) => r.toLowerCase())));
+    const regionOf = WILAYA_SHARES.regionOfWilaya as Record<string, string>;
+    const weightOf = WILAYA_SHARES.weights as Record<string, number>;
+    const eventCodes = matchingEvents.map((ev) => ({ ev, codes: eventWilayaCodes(ev.scopeRegion) }));
+    const impactRank = (ev: EventRecord) => ({ high: 0, medium: 1, low: 2 } as Record<string, number>)[ev.expectedImpact] ?? 3;
 
-    // 3. Spatially distribute across all 58 Algerian wilayas while conserving totalNetworkVol:
-    //    Normal baseline follows baseWeight; network excess surge concentrates in urban hubs & event regions
-    //    so the map shows a realistic green -> yellow -> amber -> crimson gradient (5–9 peaking hubs, not 55).
-    const precomputed = WILAYAS_META.map((meta) => {
-      const baseWeight = (RAW_WILAYA_WEIGHTS[meta.code] ?? 0.5) / TOTAL_WEIGHT;
-      const region = wilayaRegion(meta);
-      let eventBoost = 1.0;
-      const relevantEvents: EventRecord[] = [];
-      for (const ev of matchingEvents) {
-        const b = eventRegionalBoost(ev, meta.code);
-        if (b >= 1.0) relevantEvents.push(ev);
-        if (b > eventBoost) eventBoost = b;
+    const metas = WILAYAS_META.slice().sort((a, b) => a.code.localeCompare(b.code));
+    const n = metas.length;
+    const vol = new Array<number>(n).fill(0);
+    const base = new Array<number>(n).fill(0);
+    const low = new Array<number>(n).fill(0);
+    const high = new Array<number>(n).fill(0);
+    const lifted = new Array<boolean>(n).fill(false);
+    const byChannel = new Map<AppChannelId, { vol: number[]; base: number[] }>();
+
+    for (const ch of channels) {
+      const totals = channelTotals.get(ch)!;
+      const s0 = metas.map((m) => {
+        const presence = bankRegions.size === 0 || bankRegions.has((regionOf[m.code] ?? '').toLowerCase()) ? 1 : PRESENCE_OUTSIDE[ch];
+        const affinity = (HUB_CODES.has(m.code) && (ch === 'internet' || ch === 'mobile') ? 1.15 : 1)
+          * (regionOf[m.code] === 'Sud' && ch === 'atm' ? 1.1 : 1);
+        return (weightOf[m.code] ?? 0) * presence * affinity;
+      });
+      const lift = metas.map((m) => {
+        let best = 1;
+        for (const { ev, codes } of eventCodes) {
+          if (!codes?.includes(m.code) || !ev.channels.includes(ch)) continue;
+          best = Math.max(best, 1 + (EVENT_UPLIFT[ev.expectedImpact] ?? 0));
+        }
+        return best;
+      });
+      const shifted = s0.map((w, i) => w * lift[i]);
+      const sumS0 = s0.reduce((x, y) => x + y, 0) || 1;
+      const sumShifted = shifted.reduce((x, y) => x + y, 0) || 1;
+      const chVol = shifted.map((w) => (totals.volume * w) / sumShifted);
+      const chBase = s0.map((w) => (totals.baseline * w) / sumS0);
+      byChannel.set(ch, { vol: chVol, base: chBase });
+      for (let i = 0; i < n; i += 1) {
+        vol[i] += chVol[i];
+        base[i] += chBase[i];
+        low[i] += (totals.lower * shifted[i]) / sumShifted;
+        high[i] += (totals.upper * shifted[i]) / sumShifted;
+        if (lift[i] > 1) lifted[i] = true;
       }
-      const elasticity = spatialSurgeElasticity(meta.code, region);
-      const surgeWeight = baseWeight * elasticity * eventBoost;
-      return { meta, baseWeight, region, eventBoost, relevantEvents, surgeWeight };
-    });
+    }
+    const volInt = largestRemainder(totalNetworkVol, vol);
+    const baseInt = largestRemainder(totalNetworkBase, base);
 
-    const totalSurgeWeight = precomputed.reduce((s, item) => s + item.surgeWeight, 0) || 1;
-    const networkExcess = totalNetworkVol - totalNetworkBase;
+    const wilayas = metas.map((meta, i) => {
+      const region = wilayaRegion(meta);
+      const volume = volInt[i];
+      const baselineVolume = Math.max(1, baseInt[i]);
+      const deltaPct = Math.round(((vol[i] - base[i]) / Math.max(1e-9, base[i])) * 1000) / 10;
+      const thresholdVolume = Math.max(1, Math.round(base[i] * (1 + PEAK_DELTA_PCT / 100)));
+      const isPeak = deltaPct >= PEAK_DELTA_PCT;
+      const peakSeverity: 'high' | 'medium' | 'none' = deltaPct >= 40 ? 'high' : isPeak ? 'medium' : 'none';
+      const nationalPeak = nationalPeakHours > 0;
+      const peakSource = !isPeak ? null : lifted[i] && nationalPeak ? 'both' : lifted[i] ? 'regional_event' : 'national_model';
 
-    const wilayas = precomputed.map(({ meta, baseWeight, region, relevantEvents, surgeWeight }) => {
-      const localVariation = 1 + 0.055 * deterministicPhase(meta.code, seedFactor);
-      const baselineVolume = Math.max(1, Math.round(totalNetworkBase * baseWeight));
-      const excessShare =
-        networkExcess >= 0
-          ? networkExcess * (surgeWeight / totalSurgeWeight)
-          : networkExcess * baseWeight;
-      const volume = Math.max(1, Math.round((baselineVolume + excessShare) * localVariation));
-      const deltaPct = baselineVolume > 0
-        ? Math.round(((volume - baselineVolume) / baselineVolume) * 1000) / 10
-        : 0;
-      const thresholdVolume = Math.max(1, Math.round(baselineVolume * 1.18));
-      const isPeak = volume >= thresholdVolume || deltaPct >= 18;
-      const peakSeverity: 'high' | 'medium' | 'none' =
-        deltaPct >= 26 || volume >= thresholdVolume * 1.1
-          ? 'high'
-          : isPeak
-            ? 'medium'
-            : 'none';
-
-      const volumeMultiplier = baselineVolume > 0 ? volume / baselineVolume : 1;
       const channelBreakdown = channels.map((ch) => {
-        const chData = channelTotals.get(ch)!;
-        const chMod = region === 'south' && ch === 'atm' ? 1.22 : meta.code === '16' && ch === 'internet' ? 1.18 : 1.0;
-        const chBase = Math.max(1, Math.round(chData.baseline * baseWeight * chMod));
-        const chVol = Math.max(0, Math.round(chBase * volumeMultiplier));
-        const chDelta = Math.round(((chVol - chBase) / chBase) * 1000) / 10;
+        const c = byChannel.get(ch)!;
+        const chVol = Math.round(c.vol[i]);
+        const chDelta = c.base[i] > 0 ? Math.round(((c.vol[i] - c.base[i]) / c.base[i]) * 1000) / 10 : 0;
         return {
           channel: ch,
           volume: chVol,
           sharePct: volume > 0 ? Math.round((chVol / volume) * 100) : 0,
           deltaPct: chDelta,
-          hasPeak: chDelta >= 18,
+          hasPeak: chDelta >= PEAK_DELTA_PCT,
         };
       }).sort((a, b) => b.volume - a.volume);
-
       const dominantChannel = channelBreakdown[0]?.channel ?? channels[0] ?? 'internet';
 
+      // Same share applied to every hour: the wilaya curve follows the national one.
+      const share = totalNetworkVol > 0 ? vol[i] / totalNetworkVol : 0;
+      const baseShare = totalNetworkBase > 0 ? base[i] / totalNetworkBase : 0;
       const sparkline = sampledHours.map(([ms, hr]) => {
-        const hrRatio = hr.usual > 0 ? hr.forecast / hr.usual : 1;
-        const localHrScale = Math.max(0.5, 1 + (hrRatio - 1) * (volumeMultiplier - 1) / Math.max(0.15, (totalNetworkVol / Math.max(1, totalNetworkBase)) - 1 || 0.25));
-        const ptUsual = Math.max(1, Math.round(hr.usual * baseWeight));
-        const ptForecast = Math.max(0, Math.round(ptUsual * Math.min(2.2, Math.max(0.4, localHrScale)) * localVariation));
-        const ptThreshold = Math.round(ptUsual * 1.18);
-        const half = Math.round(ptForecast * 0.11);
+        const forecast = Math.round(hr.forecast * share);
+        const threshold = Math.round(hr.usual * baseShare * (1 + PEAK_DELTA_PCT / 100));
         return {
           timestamp: new Date(ms).toISOString(),
-          ...(hr.actual !== undefined ? { actual: Math.max(0, Math.round(hr.actual * baseWeight * localVariation)) } : {}),
-          forecast: ptForecast,
-          lowerBound: Math.max(0, ptForecast - half),
-          upperBound: ptForecast + half,
-          threshold: ptThreshold,
-          isPeak: ptForecast >= ptThreshold,
+          ...(hr.actual !== undefined ? { actual: Math.round(hr.actual * share) } : {}),
+          forecast,
+          lowerBound: Math.round(hr.lower * share),
+          upperBound: Math.round(hr.upper * share),
+          threshold,
+          isPeak: forecast >= threshold,
         };
       });
 
-      const topEvent = relevantEvents.sort((a, b) => {
-        const rank = { high: 0, medium: 1, low: 2 };
-        return rank[a.expectedImpact] - rank[b.expectedImpact];
-      })[0] ?? null;
+      const regional = eventCodes.filter(({ codes }) => codes?.includes(meta.code)).map(({ ev }) => ev);
+      const national = eventCodes.filter(({ codes }) => codes === null).map(({ ev }) => ev);
+      const relevantEvents = [...regional.sort((a, b) => impactRank(a) - impactRank(b)),
+        ...national.sort((a, b) => impactRank(a) - impactRank(b))];
+      const topEvent = relevantEvents[0] ?? null;
+      const eventDto = (ev: EventRecord) => ({
+        id: ev.id,
+        title: ev.title,
+        category: ev.category,
+        startAt: ev.startAt.toISOString(),
+        endAt: ev.endAt.toISOString(),
+        channels: ev.channels,
+        expectedImpact: ev.expectedImpact,
+        status: ev.status,
+        bankId: ev.bankId,
+      });
 
       return {
         code: meta.code,
@@ -342,35 +375,17 @@ export class GeoForecastService {
         region,
         volume,
         baselineVolume,
+        lowerVolume: Math.round(low[i]),
+        upperVolume: Math.round(high[i]),
         deltaPct,
         thresholdVolume,
         isPeak,
         peakSeverity,
+        peakSource,
+        peakScoreMax,
         dominantChannel,
-        topEvent: topEvent
-          ? {
-              id: topEvent.id,
-              title: topEvent.title,
-              category: topEvent.category,
-              startAt: topEvent.startAt.toISOString(),
-              endAt: topEvent.endAt.toISOString(),
-              channels: topEvent.channels,
-              expectedImpact: topEvent.expectedImpact,
-              status: topEvent.status,
-              bankId: topEvent.bankId,
-            }
-          : null,
-        events: relevantEvents.slice(0, 4).map((ev) => ({
-          id: ev.id,
-          title: ev.title,
-          category: ev.category,
-          startAt: ev.startAt.toISOString(),
-          endAt: ev.endAt.toISOString(),
-          channels: ev.channels,
-          expectedImpact: ev.expectedImpact,
-          status: ev.status,
-          bankId: ev.bankId,
-        })),
+        topEvent: topEvent ? eventDto(topEvent) : null,
+        events: relevantEvents.slice(0, 4).map(eventDto),
         suggestedAction: suggestedActionForChannel(dominantChannel),
         channelBreakdown,
         sparkline,
@@ -391,6 +406,11 @@ export class GeoForecastService {
       wilayas,
       topSurging,
       totalVolume: wilayas.reduce((s, w) => s + w.volume, 0),
+      nationalTotalCheck: Math.abs(wilayas.reduce((s, w) => s + w.volume, 0) - Math.round(totalNetworkVol)),
+      isEstimated: true,
+      allocationVersion: ALLOCATION_VERSION,
+      sharesVersion: WILAYA_SHARES.version,
+      wilayaSet: WILAYA_SHARES.wilayaSet,
       peakWilayaCount: wilayas.filter((w) => w.isPeak).length,
       northPeakCount: wilayas.filter((w) => w.isPeak && w.isNorth).length,
       minVolume: volumes.length ? Math.min(...volumes) : 0,

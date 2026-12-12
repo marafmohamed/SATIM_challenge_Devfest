@@ -39,12 +39,14 @@ function deterministicJitter(seed: number): number {
 
 export function regionMatchesBank(scopeRegion: string, bankRegions: string[]): boolean {
   const lower = (scopeRegion || 'national').toLowerCase();
+  // Whole words: 'ouest' must not match 'est'.
+  const words = new Set(lower.split(/[^\p{L}]+/u));
   if (!lower || lower === 'national') return true;
   const regions = bankRegions.map((r) => r.toLowerCase());
-  if (lower.includes('centre') && regions.includes('centre')) return true;
-  if (lower.includes('ouest') && regions.includes('ouest')) return true;
-  if (lower.includes('est') && regions.includes('est')) return true;
-  if (lower.includes('sud') && regions.includes('sud')) return true;
+  if (words.has('centre') && regions.includes('centre')) return true;
+  if (words.has('ouest') && regions.includes('ouest')) return true;
+  if (words.has('est') && regions.includes('est')) return true;
+  if (words.has('sud') && regions.includes('sud')) return true;
   if (lower.includes('littoral')) return regions.some((r) => r === 'centre' || r === 'ouest' || r === 'est');
   return true;
 }

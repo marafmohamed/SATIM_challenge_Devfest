@@ -19,6 +19,8 @@ import { banks, forecastPoints, forecastRuns } from '../../db/schema';
 import { AlertReadService } from '../alerts/alert-read.service';
 import { EventReadService } from '../events/event-read.service';
 import { ForecastReadService } from '../forecasts/forecast-read.service';
+import { CapacityService } from '../forecasts/capacity.service';
+import { OPS_ADVICE_FIELDS, OPS_ADVICE_SYSTEM_PROMPT, opsAdvicePromptFacts, readOpsAdviceRequest } from './ops-advice';
 import type { TenantScope } from '../auth/auth.types';
 import { readContext } from '../read-context';
 import {
@@ -119,6 +121,7 @@ export class AiAssistantService {
     private readonly alertReads: AlertReadService,
     private readonly forecastReads: ForecastReadService,
     private readonly eventReads: EventReadService,
+    private readonly capacity: CapacityService,
   ) {}
 
   isEnabled(): boolean {
@@ -651,6 +654,42 @@ export class AiAssistantService {
       }
     }
     return { asOf: context.asOf.toISOString(), facts, brief, provider, model };
+  }
+
+  /**
+   * Ops suggestions: the 7-day load outlook and the simulated options (deterministic, from
+   * tech-sim) for the caller's scope, plus an AI explanation when the AI is enabled. The AI
+   * only explains and ranks the simulated options; nothing is applied. Read-only.
+   */
+  async opsAdvice(input: unknown, scope: TenantScope) {
+    const request = readOpsAdviceRequest(input, scope);
+    const context = readContext(request.demoStep);
+    const outlook = await this.database.db.transaction(
+      (db) => this.capacity.getOutlook(db, scope, request.bankIds, context, '7d'),
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+
+    let advice: Record<(typeof OPS_ADVICE_FIELDS)[number], string> | null = null;
+    let provider: string | undefined;
+    let model: string | undefined;
+    if (this.isEnabled()) {
+      try {
+        const completion = await this.llmProvider.complete({
+          messages: [
+            { role: 'system', content: OPS_ADVICE_SYSTEM_PROMPT },
+            { role: 'user', content: JSON.stringify(opsAdvicePromptFacts(outlook, request.locale)) },
+          ],
+          temperature: 0.1,
+          maxTokens: 400,
+        });
+        advice = readAlertResponse(completion.content, OPS_ADVICE_FIELDS);
+        provider = completion.provider;
+        model = completion.model;
+      } catch {
+        // The simulated options still give the web a complete answer.
+      }
+    }
+    return { outlook, advice, provider, model };
   }
 
   async ask(question: string, locale: SupportedLocale = 'en') {

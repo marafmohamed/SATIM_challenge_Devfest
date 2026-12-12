@@ -110,11 +110,11 @@ const FAR_ZOOM_LABEL_CODES = new Set([
   "37", // Tindouf
   "11", // Tamanrasset
   "33", // Illizi
-  "54", // Timimoun
-  "57", // In Salah
+  "49", // Timimoun
+  "53", // In Salah
   "56", // Djanet
-  "52", // Bordj Badji Mokhtar
-  "50", // El Meniaa
+  "50", // Bordj Badji Mokhtar
+  "58", // El Meniaa
 ]);
 
 /**

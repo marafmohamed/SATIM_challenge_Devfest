@@ -21,6 +21,7 @@ import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { fetchAlertDetection } from "@/lib/ai-summaries";
 import { IS_API_MODE } from "@/lib/api/config";
 import { DailyBriefSheet } from "@/components/overview/daily-brief-sheet";
+import { OpsAdviceDialog } from "@/components/ops/ops-advice-dialog";
 
 type AiDetection = { alertId: string; status: "loading" | "failed" } | { alertId: string; status: "ready"; text: string };
 
@@ -60,6 +61,8 @@ export function AiRecommendedCheck({
   const format = useFormatter();
   const [expanded, setExpanded] = React.useState(false);
   const [briefOpen, setBriefOpen] = React.useState(false);
+  const [opsOpen, setOpsOpen] = React.useState(false);
+  const opsCopy = useTranslations("opsAdvice");
   const locale = useLocale();
   const { account, token } = useDemoSession();
   const { activeReplayStep } = useDemoReplay();
@@ -115,16 +118,18 @@ export function AiRecommendedCheck({
           <h2 className="truncate text-sm font-semibold text-foreground">
             {t("recommendedCheck")}
           </h2>
-          <span className="ai-badge-sheen inline-flex shrink-0 items-center gap-1 rounded-full border border-accent-blue/25 px-2 py-0.5 text-[11px] font-semibold text-accent-blue">
-            <SparklesIcon aria-hidden="true" className="size-3" />
-            {t("aiBriefBadge")}
-          </span>
+          {/* Ops suggestions (load risk + simulated options): live data only */}
+          {IS_API_MODE && (
+            <AiButton size="xs" aria-haspopup="dialog" icon={SparklesIcon} onClick={() => setOpsOpen(true)}>
+              {opsCopy("button")}
+            </AiButton>
+          )}
         </div>
 
         {featuredAlert ? (
           <Link
             href={alertsHref}
-            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-primary transition-colors hover:text-brand-dark"
+            className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-primary transition-colors hover:text-brand-dark"
           >
             {t("allAlertsCount", { count: activeAlertsCount })}
             <ArrowRightIcon aria-hidden="true" className="size-3.5" />
@@ -132,7 +137,7 @@ export function AiRecommendedCheck({
         ) : topPendingEvent ? (
           <Link
             href={pendingEventsHref}
-            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-status-warn transition-colors hover:text-amber-700"
+            className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs font-medium text-status-warn transition-colors hover:text-amber-700"
           >
             {isOperator ? common("actions.reviewApprovals") : tBank("viewDeclarations")}
             <ArrowRightIcon aria-hidden="true" className="size-3.5" />
@@ -183,6 +188,7 @@ export function AiRecommendedCheck({
           </div>
         )}
         {IS_API_MODE && <DailyBriefSheet open={briefOpen} onOpenChange={setBriefOpen} />}
+        {IS_API_MODE && <OpsAdviceDialog open={opsOpen} onOpenChange={setOpsOpen} />}
 
         {/* Expandable grounded explanation (compact stacked rows for right rail) */}
         {expanded && (featuredAlert || (isOperator && topPendingEvent)) && (

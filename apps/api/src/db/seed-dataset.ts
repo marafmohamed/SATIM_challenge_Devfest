@@ -125,12 +125,14 @@ function deterministicJitter(seed: number): number {
 
 function regionMatchesBank(scopeRegion: string, bankRegions: string[] | null | undefined): boolean {
   const lower = scopeRegion.toLowerCase();
+  // Whole words: 'ouest' must not match 'est'.
+  const words = new Set(lower.split(/[^\p{L}]+/u));
   if (!lower || lower === 'national') return true;
   const regions = (bankRegions ?? []).map((r) => r.toLowerCase());
-  if (lower.includes('centre') && regions.includes('centre')) return true;
-  if (lower.includes('ouest') && regions.includes('ouest')) return true;
-  if (lower.includes('est') && regions.includes('est')) return true;
-  if (lower.includes('sud') && regions.includes('sud')) return true;
+  if (words.has('centre') && regions.includes('centre')) return true;
+  if (words.has('ouest') && regions.includes('ouest')) return true;
+  if (words.has('est') && regions.includes('est')) return true;
+  if (words.has('sud') && regions.includes('sud')) return true;
   if (lower.includes('littoral')) return regions.some((r) => r === 'centre' || r === 'ouest' || r === 'est');
   return true;
 }
@@ -661,6 +663,32 @@ export async function seedMutableLiveState(
     // 2c. Actionable live demo spotlight events inside the immediate Nov 1–7 +7d forecast window
     const demoPendingDeclaredAt = new Date('2026-10-31T14:30:00+01:00');
     toInsertEvents.push(
+      {
+        // Demo scenario (not in the pack): a maintenance window on Bank A's busiest forecast
+        // hours (Tue 3 Nov, ~70 % load). Halved capacity pushes the expected load past 100 %,
+        // which the Load risk tab and the ops suggestions pick up.
+        isReplay: false,
+        externalId: 'DEMO_MAINT_BANK_A',
+        sourceType: 'declared',
+        mlEventType: 'maintenance ou incident planifié',
+        scopeRegion: 'national',
+        estimatedLiftPct: estimatedLiftForEvent('medium', 'maintenance ou incident planifié'),
+        title: 'Mise à jour firmware HSM — frontal d’autorisation BNK_01 (scénario démo)',
+        category: 'other',
+        startAt: new Date('2026-11-03T09:00:00+01:00'),
+        endAt: new Date('2026-11-03T11:00:00+01:00'),
+        channels: ['internet', 'mobile', 'pos', 'atm', 'cards'],
+        expectedImpact: 'medium',
+        confidence: 'confirmed',
+        visibility: 'global',
+        status: 'approved',
+        bankId: 'bank_a',
+        description:
+          'Planned HSM firmware update on the authorization front end, running in degraded mode (about half capacity) for two hours. Demo scenario.',
+        createdBy: 'ops@bank-a.demo',
+        createdAt: new Date('2026-10-30T11:00:00+01:00'),
+        updatedAt: new Date('2026-10-30T16:00:00+01:00'),
+      },
       {
         isReplay: false,
         externalId: 'DEMO_AADL_PENDING',

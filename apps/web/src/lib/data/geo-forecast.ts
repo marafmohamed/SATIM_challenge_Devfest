@@ -142,16 +142,16 @@ const RAW_WILAYA_WEIGHTS: Record<string, number> = {
   "32": 0.4, // El Bayadh
   "45": 0.36, // Naâma
   "51": 0.3, // Ouled Djellal
-  "49": 0.28, // El M'Ghair
-  "50": 0.26, // El Meniaa
+  "57": 0.28, // El M'Ghair
+  "58": 0.26, // El Meniaa
   "33": 0.25, // Illizi
   "37": 0.24, // Tindouf
-  "54": 0.22, // Timimoun
-  "53": 0.19, // Béni Abbès
-  "57": 0.18, // In Salah
+  "49": 0.22, // Timimoun
+  "52": 0.19, // Béni Abbès
+  "53": 0.18, // In Salah
   "56": 0.16, // Djanet
-  "52": 0.13, // Bordj Badji Mokhtar
-  "58": 0.12, // In Guezzam
+  "50": 0.13, // Bordj Badji Mokhtar
+  "54": 0.12, // In Guezzam
 };
 
 const TOTAL_RAW_WEIGHT = Object.values(RAW_WILAYA_WEIGHTS).reduce(
@@ -180,10 +180,10 @@ const ENERGY_SOUTH_CODES = new Set([
   "01",
   "08",
   "37",
-  "57",
+  "53",
   "56",
-  "50",
-  "54",
+  "58",
+  "49",
 ]);
 
 const BASE_CHANNEL_MIX: Record<ChannelId, number> = {

@@ -614,7 +614,8 @@
         "history": "Historique",
         "quality": "Qualité du modèle",
         "impact": "Impact événements",
-        "geo": "Géographie"
+        "geo": "Géographie",
+        "load": "Risque de charge"
       },
       "history": {
         "chartTitle": "Volume historique et précision des prévisions",
@@ -822,7 +823,54 @@
           "verifyAtmCashSwitch": "Vérifier la marge d'autorisation GAB et alerter les banques membres sur l'approvisionnement.",
           "monitorPosAcquiring": "Surveiller les temps de réponse TPE dans les pôles commerciaux aux heures de pointe.",
           "verifyCardSwitchHeadroom": "Contrôler la marge du commutateur Cartes et confirmer l'astreinte des banques émettrices."
-        }
+        },
+        "estimatedSplit": "Répartition estimée · 58 wilayas"
+      },
+      "load": {
+        "simulatedBadge": "Simulé",
+        "simulatedTip": "Charge attendue = volume prévu ÷ capacité déclarée de la banque, avec les fenêtres de maintenance à mi-capacité. La latence et les taux d’erreur sont simulés à partir de la charge (tech-sim-v1), pas mesurés.",
+        "liveOnly": "Le risque de charge nécessite les données réelles. Passez l’application en mode API.",
+        "error": "Les prévisions de charge sont indisponibles pour le moment.",
+        "empty": "Aucune prévision enregistrée ne couvre cet horizon.",
+        "kpi": {
+          "maxLoad": "Charge attendue max.",
+          "maxLoadTip": "Volume prévu divisé par la capacité déclarée, à l’heure la plus chargée de l’horizon.",
+          "maxLoadSub": "{bank} · {time}",
+          "firstRisk": "Première heure à risque",
+          "firstRiskTip": "Première heure où la probabilité de dépasser 85 % de la capacité atteint 10 % (d’après l’intervalle de prévision).",
+          "none": "Aucune",
+          "timeToAct": "Délai pour agir",
+          "timeToActTip": "Heures restantes avant la première heure à risque.",
+          "hours": "{hours} h",
+          "riskyHours": "Heures à risque",
+          "riskyHoursTip": "Heures à risque moyen ou élevé, toutes banques du périmètre."
+        },
+        "banksTitle": "Banques",
+        "capacity": "{capacity} tx/h",
+        "chartTitle": "Charge attendue vs capacité",
+        "chartInfo": "Charge attendue par heure avec son intervalle à 80 %. La ligne pointillée est le seuil de risque de 85 % ; les heures grisées sont des fenêtres de maintenance (mi-capacité). Survolez pour la latence et les erreurs simulées.",
+        "legend": {
+          "load": "Charge attendue",
+          "band": "Intervalle 80 %",
+          "threshold": "Seuil de risque 85 %",
+          "maintenance": "Maintenance"
+        },
+        "tooltip": {
+          "load": "Charge attendue",
+          "volume": "Prévision",
+          "p95": "Latence p95 (sim.)",
+          "errors": "Erreurs tech. (sim.)",
+          "risk": "Risque",
+          "availability": "Capacité disponible"
+        },
+        "risk": {
+          "low": "Faible",
+          "medium": "Moyen",
+          "high": "Élevé"
+        },
+        "suggestionsTitle": "Suggestions IA",
+        "noRisk": "Aucune heure au-dessus du seuil de 85 % sur cet horizon. Charge attendue max. : {load} ({bank}, {time}).",
+        "details": "Détails"
       }
     },
     "events": {
@@ -1282,5 +1330,50 @@
     "activePeaksTitle": "Pics de volume attendus actifs",
     "regionalLoadTitle": "Charge régionale",
     "northFocus": "Nord Algérie"
+  },
+  "opsAdvice": {
+    "button": "Suggestions ops",
+    "title": "Suggestions ops",
+    "subtitle": "Simulation des options…",
+    "generated": "Explication IA des options simulées · estimations",
+    "fallbackNote": "IA indisponible : options simulées sans explication",
+    "error": "Les suggestions sont indisponibles pour le moment.",
+    "retry": "Réessayer",
+    "recommended": "Recommandé",
+    "alsoSimulated": "Aussi simulé",
+    "notEnough": "Insuffisant seul",
+    "kinds": {
+      "move_maintenance": "Déplacer « {title} » à {to}",
+      "defer_bill_payments": "Étaler {pct} % des paiements de factures hors pic",
+      "scale_out": "Ajouter {pct} % de capacité temporaire"
+    },
+    "metrics": {
+      "load": "Charge au pic",
+      "risk": "Risque",
+      "hours": "Heures à risque"
+    },
+    "why": "Pourquoi",
+    "firstCheck": "À vérifier d’abord",
+    "basedOn": "Basé sur",
+    "fallbackWhy": {
+      "move_maintenance": "La fenêtre divise la capacité par deux pendant des heures chargées ({load} attendus). La déplacer aux heures les plus calmes de la journée ramène le pic à {after}.",
+      "defer_bill_payments": "Les paiements de factures sont la part reportable des volumes en ligne et mobile ; en étaler la moitié ramène le pic à {after}.",
+      "scale_out": "Une capacité supplémentaire ramène la charge attendue au pic à {after}."
+    },
+    "fallbackCheck": {
+      "move_maintenance": "Confirmer avec l’équipe de {bank} que la maintenance peut être déplacée.",
+      "defer_bill_payments": "Vérifier avec {bank} quels rappels de paiement de factures planifiés peuvent être décalés.",
+      "scale_out": "Vérifier avec {bank} qu’une capacité de secours est disponible."
+    },
+    "inputs": {
+      "forecast": "Prévision : {models}",
+      "capacity": "Capacité déclarée : {list}",
+      "maintenance": "Fenêtres de maintenance : {list}",
+      "maintenanceNone": "Fenêtres de maintenance : aucune dans les 7 prochains jours",
+      "simulator": "Simulateur {version} : latence et erreurs simulées, seuil de risque {theta}"
+    },
+    "allClear": "Aucune charge attendue au-dessus du seuil de {theta} dans les 7 prochains jours.",
+    "allClearPeak": "Maximum : {bank} à {load} ({time}).",
+    "humanNote": "Suggestions uniquement : rien n’est appliqué. Confirmez avec l’équipe de la banque avant d’agir."
   }
 }

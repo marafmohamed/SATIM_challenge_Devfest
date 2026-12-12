@@ -13,6 +13,7 @@ import { EventReadService, visibleEvent } from '../events/event-read.service';
 import { EVENT_CATEGORIES, EVENT_CHANNELS, EVENT_STATUSES } from '../events/events.schemas';
 import { ForecastAnalyticsService } from '../forecasts/forecast-analytics.service';
 import { ForecastReadService } from '../forecasts/forecast-read.service';
+import { CapacityService } from '../forecasts/capacity.service';
 import { HOUR_MS, readContext, type ReadContext } from '../read-context';
 import type { AssistantContext, AssistantSnapshot } from './assistant.schemas';
 import { KnowledgeService } from './knowledge.service';
@@ -629,6 +630,63 @@ export class KnowledgeSearchTool implements AgentTool<typeof KnowledgeArgsSchema
       ok: true,
       summary: `${hits.length} guide section(s): ${hits.map((hit) => hit.docId).join(', ')}.`,
       data: hits.map(({ docId, title, section, text }) => ({ source: docId, title, section, text })),
+    };
+  }
+}
+
+const CapacityArgsSchema = z.object({
+  horizon: z.enum(['24h', '7d']).optional().describe('24h or 7d (default 7d).'),
+  bank: BankArg,
+});
+
+@Injectable()
+@AgentToolProvider()
+export class CapacityOutlookTool implements AgentTool<typeof CapacityArgsSchema> {
+  readonly name = 'capacity_outlook';
+  readonly description =
+    'Expected load vs each bank\'s declared capacity (maintenance windows at half capacity), risk of exceeding 85 %, first hour at risk, and simulated mitigation options with before/after load. Technical effects are SIMULATED (tech-sim-v1). Use for "is any bank at risk of overload", "load risk", "what should we do about the maintenance".';
+  readonly kind = 'read' as const;
+  readonly allowedRoles = ALL_ROLES;
+  readonly inputSchema = CapacityArgsSchema;
+
+  constructor(
+    private readonly data: AssistantDataAccess,
+    private readonly capacity: CapacityService,
+  ) {}
+
+  async execute(args: z.output<typeof CapacityArgsSchema>, ctx: AgentContext): Promise<AgentToolResult> {
+    const bankIds = this.data.scopedBanks(ctx, args.bank, 'forecasts');
+    if (!bankIds.length) return noData('load');
+    const outlook = await this.data.db.transaction(
+      (db) => this.capacity.getOutlook(db, ctx.tenantScope, bankIds, this.data.context(), args.horizon ?? '7d'),
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+    if (!outlook.banks.length) return noData('load');
+    const pct = (value: number) => `${Math.round(value * 100)} %`;
+    return {
+      ok: true,
+      summary: `Expected load for ${outlook.banks.length} bank(s) over ${outlook.horizon}; technical effects simulated (${outlook.simulatorVersion}).`,
+      data: {
+        riskThreshold: pct(outlook.theta),
+        banks: outlook.banks.map((bank) => ({
+          bank: bank.bankName,
+          riskLevel: bank.riskLevel,
+          highestExpectedLoad: pct(bank.maxLoad),
+          at: bank.peakHour ? algiersLabel(bank.peakHour) : null,
+          firstHourAtRisk: bank.firstRiskyHour ? algiersLabel(bank.firstRiskyHour) : null,
+          hoursAtRisk: bank.highHours + bank.mediumHours,
+          maintenanceWindows: bank.maintenance.map((w) => `${w.title} (${algiersLabel(w.start)} → ${algiersLabel(w.end)})`),
+        })),
+        simulatedOptions: outlook.suggestions.map((s) => ({
+          option: s.kind,
+          bank: s.bankName,
+          detail: s.kind === 'move_maintenance' ? `move "${s.params.title}" to ${algiersLabel(String(s.params.to))}`
+            : s.kind === 'defer_bill_payments' ? `spread ${s.params.deferPct} % of bill payments off-peak` : `+${s.params.capacityPct} % capacity`,
+          load: `${pct(s.before.maxLoad)} → ${pct(s.after.maxLoad)}`,
+          risk: `${s.before.riskLevel} → ${s.after.riskLevel}`,
+          solvesItAlone: s.effective,
+        })),
+      },
     };
   }
 }

@@ -142,6 +142,7 @@ export class AssistantChatSkill implements AgentSkill<typeof AssistantContextSch
   readonly allowedRoles = ['SATIM_ADMIN', 'OPERATOR', 'BANK_ADMIN', 'BANK_USER'] as const;
   readonly toolNames = [
     'forecast_overview',
+    'capacity_outlook',
     'alerts_active',
     'event_impact',
     'model_quality',
@@ -181,6 +182,7 @@ export class AssistantChatSkill implements AgentSkill<typeof AssistantContextSch
       `Pages this user can open: ${Object.entries(PAGE_ROLES).filter(([, roles]) => roles.includes(ctx.user.role)).map(([id]) => id).join(', ')}.${ctx.user.role === 'BANK_USER' ? ' The audit log is not available to bank viewers.' : ''}`,
       '',
       'Tools:',
+      '- capacity_outlook: expected load vs declared bank capacity, first hour at risk and simulated options (move maintenance, spread bill payments, extra capacity) with before/after load. Say the technical effects are simulated; only recommend listed options; never say the system will saturate.',
       '- forecast_overview: projected volumes, highest hour, expected peak hours, uncertainty and channel mix. Omit horizon for the window on screen or to compare all standard horizons from another page.',
       '- alerts_active: live alerts with model score, trigger, reason and suggested verification action. Omit filters to use the current Alerts view.',
       '- event_impact: estimated lift with and without an event, hours above threshold and forecast drivers. Omit event and channel to use the selected Event impact view.',

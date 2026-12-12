@@ -614,7 +614,8 @@
         "history": "History",
         "quality": "Model quality",
         "impact": "Event impact",
-        "geo": "Geographic"
+        "geo": "Geographic",
+        "load": "Load risk"
       },
       "history": {
         "chartTitle": "Historical volume & forecast accuracy",
@@ -822,7 +823,54 @@
           "verifyAtmCashSwitch": "Confirm ATM switch authorization headroom and alert regional member banks on cash refill schedules.",
           "monitorPosAcquiring": "Check POS terminal acquiring response times across commercial hubs during peak retail hours.",
           "verifyCardSwitchHeadroom": "Verify card authorization switch headroom and confirm member bank issuer standby."
-        }
+        },
+        "estimatedSplit": "Estimated split · 58 wilayas"
+      },
+      "load": {
+        "simulatedBadge": "Simulated",
+        "simulatedTip": "Expected load = forecast volume ÷ the bank's declared capacity, with maintenance windows at half capacity. Latency and error rates are simulated from load (tech-sim-v1), not measured.",
+        "liveOnly": "Load risk needs live data. Switch the app to API mode.",
+        "error": "The load outlook is unavailable right now.",
+        "empty": "No stored forecast covers this horizon.",
+        "kpi": {
+          "maxLoad": "Highest expected load",
+          "maxLoadTip": "Forecast volume divided by the declared capacity, at the busiest hour of the horizon.",
+          "maxLoadSub": "{bank} · {time}",
+          "firstRisk": "First hour at risk",
+          "firstRiskTip": "First hour where the chance of exceeding 85 % of capacity is at least 10 % (from the forecast range).",
+          "none": "None",
+          "timeToAct": "Time to act",
+          "timeToActTip": "Hours left before the first hour at risk.",
+          "hours": "{hours} h",
+          "riskyHours": "Hours at risk",
+          "riskyHoursTip": "Medium and high risk hours across the banks in scope."
+        },
+        "banksTitle": "Banks",
+        "capacity": "{capacity} tx/h",
+        "chartTitle": "Expected load vs capacity",
+        "chartInfo": "Expected load per hour with its 80 % range. The dashed line is the 85 % risk threshold; shaded hours are maintenance windows (half capacity). Hover for simulated latency and errors.",
+        "legend": {
+          "load": "Expected load",
+          "band": "80 % range",
+          "threshold": "Risk threshold 85 %",
+          "maintenance": "Maintenance"
+        },
+        "tooltip": {
+          "load": "Expected load",
+          "volume": "Forecast",
+          "p95": "p95 latency (sim.)",
+          "errors": "Tech. errors (sim.)",
+          "risk": "Risk",
+          "availability": "Capacity available"
+        },
+        "risk": {
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
+        },
+        "suggestionsTitle": "AI suggestions",
+        "noRisk": "No hour above the 85 % threshold in this horizon. Highest expected load: {load} ({bank}, {time}).",
+        "details": "Details"
       }
     },
     "events": {
@@ -1282,5 +1330,50 @@
     "activePeaksTitle": "Active Expected Volume Peaks",
     "regionalLoadTitle": "Regional Load",
     "northFocus": "North Algeria"
+  },
+  "opsAdvice": {
+    "button": "Ops suggestions",
+    "title": "Ops suggestions",
+    "subtitle": "Simulating options…",
+    "generated": "AI explanation of simulated options · estimates",
+    "fallbackNote": "AI unavailable: simulated options without explanation",
+    "error": "Suggestions are unavailable right now.",
+    "retry": "Try again",
+    "recommended": "Recommended",
+    "alsoSimulated": "Also simulated",
+    "notEnough": "Not enough on its own",
+    "kinds": {
+      "move_maintenance": "Move “{title}” to {to}",
+      "defer_bill_payments": "Spread {pct} % of bill payments to off-peak hours",
+      "scale_out": "Add {pct} % temporary capacity"
+    },
+    "metrics": {
+      "load": "Peak load",
+      "risk": "Risk",
+      "hours": "Hours at risk"
+    },
+    "why": "Why",
+    "firstCheck": "Check first",
+    "basedOn": "Based on",
+    "fallbackWhy": {
+      "move_maintenance": "The window halves capacity during expected busy hours ({load} expected). Moving it to the quietest hours of the day keeps the peak at {after}.",
+      "defer_bill_payments": "Bill payments are the main deferrable share of online and mobile volume; spreading half of them lowers the peak to {after}.",
+      "scale_out": "Extra capacity lowers the expected load at the peak to {after}."
+    },
+    "fallbackCheck": {
+      "move_maintenance": "Confirm with {bank}'s team that the maintenance can move.",
+      "defer_bill_payments": "Check with {bank} which scheduled bill-payment reminders can move.",
+      "scale_out": "Check with {bank} that standby capacity is available."
+    },
+    "inputs": {
+      "forecast": "Forecast: {models}",
+      "capacity": "Declared capacity: {list}",
+      "maintenance": "Maintenance windows: {list}",
+      "maintenanceNone": "Maintenance windows: none in the next 7 days",
+      "simulator": "Simulator {version}: latency and errors simulated, risk threshold {theta}"
+    },
+    "allClear": "No expected load above the {theta} threshold in the next 7 days.",
+    "allClearPeak": "Highest: {bank} at {load} ({time}).",
+    "humanNote": "Suggestions only: nothing is applied. Confirm with the bank's team before acting."
   }
 }

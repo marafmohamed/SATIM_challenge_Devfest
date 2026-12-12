@@ -389,7 +389,7 @@ export function GeoForecastView({
 
   const titleMeta = React.useMemo(() => {
     const peaksLabel = t("peaksSummary", { count: snapshot.peakWilayaCount });
-    return `${activePeriodLabel} · ${channelSummaryLabel} · ${peaksLabel}`;
+    return `${t("estimatedSplit")} · ${activePeriodLabel} · ${channelSummaryLabel} · ${peaksLabel}`;
   }, [activePeriodLabel, channelSummaryLabel, snapshot.peakWilayaCount, t]);
 
   const horizonOptions: GeoHorizonOption[] =

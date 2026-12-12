@@ -5,6 +5,7 @@ import { ForecastsModule } from '../forecasts/forecasts.module';
 import {
   AlertsActiveTool,
   AssistantDataAccess,
+  CapacityOutlookTool,
   EventImpactTool,
   EventsSearchTool,
   ForecastOverviewTool,
@@ -30,6 +31,7 @@ import { KnowledgeService } from './knowledge.service';
     AlertsActiveTool,
     EventImpactTool,
     ModelQualityTool,
+    CapacityOutlookTool,
     EventsSearchTool,
     KnowledgeSearchTool,
     AssistantChatSkill,
