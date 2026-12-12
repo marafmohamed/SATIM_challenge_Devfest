@@ -1,0 +1,59 @@
+code,name_fr,name_ar,geojson_name,geojson_city_code,lat,lng,area_km2_approx,region_proposed,created,code_in_app_wilayas_meta
+01,Adrar,أدرار,Adrar,01,26.4939,-1.0651,233084,Sud,1984 or earlier,01
+02,Chlef,الشلف,Chlef,02,36.238,1.2552,4077,Centre,1984 or earlier,02
+03,Laghouat,الأغواط,Laghouat,03,33.608,2.7286,27624,Sud,1984 or earlier,03
+04,Oum El Bouaghi,أم الـبـواقي,Oum El Bouaghi,04,35.8366,7.0639,6276,Est,1984 or earlier,04
+05,Batna,باتنة,Batna,05,35.4197,5.8731,12152,Est,1984 or earlier,05
+06,Béjaïa,بجاية,Béjaïa,06,36.5765,4.8343,3232,Est,1984 or earlier,06
+07,Biskra,بسكرة,Biskra,07,34.7481,5.903,10257,Sud,1984 or earlier,07
+08,Béchar,بشار,Béchar,08,31.3676,-1.9181,49762,Sud,1984 or earlier,08
+09,Blida,البليدة,Blida,09,36.4916,2.9174,1484,Centre,1984 or earlier,09
+10,Bouira,البويرة,Bouira,10,36.2526,3.8429,4482,Centre,1984 or earlier,10
+11,Tamanrasset,تمنراست,Tamanrasset,11,23.4853,5.1964,367605,Sud,1984 or earlier,11
+12,Tébessa,تبسة,Tébessa,12,35.0621,7.8537,13258,Est,1984 or earlier,12
+13,Tlemcen,تلمسان,Tlemcen,13,34.7272,-1.4053,9089,Ouest,1984 or earlier,13
+14,Tiaret,تيارت,Tiaret,14,34.9654,1.5295,20160,Ouest,1984 or earlier,14
+15,Tizi Ouzou,تيزي وزو,Tizi Ouzou,15,36.6749,4.203,2973,Centre,1984 or earlier,15
+16,Alger,الجزائر,Algiers,16,36.705,3.055,774,Centre,1984 or earlier,16
+17,Djelfa,الجلفة,Djelfa,17,34.3872,3.5329,32437,Centre,1984 or earlier,17
+18,Jijel,جيجل,Jijel,18,36.7013,5.97,2405,Est,1984 or earlier,18
+19,Sétif,سطيف,Sétif,19,36.1375,5.4376,6678,Est,1984 or earlier,19
+20,Saïda,سعيدة,Saïda,20,34.7376,0.2803,6775,Ouest,1984 or earlier,20
+21,Skikda,سكيكدة,Skikda,21,36.7821,6.8328,4145,Est,1984 or earlier,21
+22,Sidi Bel Abbès,سيدي بلعباس,Sidi Bel Abbès,22,34.7071,-0.5039,9400,Ouest,1984 or earlier,22
+23,Annaba,عنابة,Annaba,23,36.8378,7.5421,1407,Est,1984 or earlier,23
+24,Guelma,قالمة,Guelma,24,36.3959,7.3946,3693,Est,1984 or earlier,24
+25,Constantine,قسنطينة,Constantine,25,36.3486,6.6872,2249,Est,1984 or earlier,25
+26,Médéa,المدية,Médéa,26,35.9791,2.9222,8734,Centre,1984 or earlier,26
+27,Mostaganem,مستغانم,Mostaganem,27,35.9876,0.3325,2211,Ouest,1984 or earlier,27
+28,M'Sila,المسيلة,M'Sila,28,35.2882,4.2579,17958,Centre,1984 or earlier,28
+29,Mascara,معسکر,Mascara,29,35.3918,0.1581,5690,Ouest,1984 or earlier,29
+30,Ouargla,ورقلة,Ouargla,30,31.0024,6.0992,144828,Sud,1984 or earlier,30
+31,Oran,وهران,Oran,31,35.6486,-0.6,2135,Ouest,1984 or earlier,31
+32,El Bayadh,البيض,El Bayadh,32,32.5658,0.9106,71891,Ouest,1984 or earlier,32
+33,Illizi,إليزي,Illizi,33,27.8641,7.9019,206655,Sud,1984 or earlier,33
+34,Bordj Bou Arréridj,برج بوعريريج,Bordj Bou Arreridj,34,36.0813,4.7142,3946,Est,1984 or earlier,34
+35,Boumerdès,بومرداس,Boumerdès,35,36.7284,3.6368,1456,Centre,1984 or earlier,35
+36,El Tarf,الطارف,El Tarf,36,36.7132,8.1445,2883,Est,1984 or earlier,36
+37,Tindouf,تندوف,Tindouf,37,27.6934,-6.0615,162236,Sud,1984 or earlier,37
+38,Tissemsilt,تسمسيلت,Tissemsilt,38,35.7577,1.8107,3217,Centre,1984 or earlier,38
+39,El Oued,الوادي,El Oued,39,33.1336,7.3017,35776,Sud,1984 or earlier,39
+40,Khenchela,خنشلة,Khenchela,40,34.983,6.9955,9599,Est,1984 or earlier,40
+41,Souk Ahras,سوق أهراس,Souk Ahras,41,36.1498,7.8833,4241,Est,1984 or earlier,41
+42,Tipaza,تيبازة,Tipaza,42,36.5191,2.2163,1735,Centre,1984 or earlier,42
+43,Mila,ميلة,Mila,43,36.2934,6.145,3509,Est,1984 or earlier,43
+44,Aïn Defla,عين الدفلى,Aïn Defla,44,36.1844,2.0653,4551,Centre,1984 or earlier,44
+45,Naâma,النعامة,Naâma,45,33.305,-0.7687,29831,Ouest,1984 or earlier,45
+46,Aïn Témouchent,عين تموشنت,Aïn Témouchent,46,35.3504,-1.0556,2393,Ouest,1984 or earlier,46
+47,Ghardaïa,غرداية,Ghardaia,47,32.5353,3.6836,21223,Sud,1984 or earlier,47
+48,Relizane,غلیزان,Relizane,48,35.801,0.8003,4882,Ouest,1984 or earlier,48
+49,Timimoun,تيميمون,Timimoune,,29.7229,0.8656,65676,Sud,2019 (law 19-12),54
+50,Bordj Badji Mokhtar,برج باجي مختار,Bordj Badji Mokhtar,,23.2509,-0.6187,136006,Sud,2019 (law 19-12),52
+51,Ouled Djellal,اولاد جلال,Ouled Djellal,,34.2143,4.8135,11308,Sud,2019 (law 19-12),51
+52,Béni Abbès,بني عباس,Béni Abbès,,29.4754,-2.7192,111601,Sud,2019 (law 19-12),53
+53,In Salah,عين صالح,In Salah,,27.3357,3.4224,138695,Sud,2019 (law 19-12),57
+54,In Guezzam,عين قزام,In Guezzam,,20.4382,4.508,98472,Sud,2019 (law 19-12),58
+55,Touggourt,تقرت,Touggourt,,32.9332,6.3412,9799,Sud,2019 (law 19-12),55
+56,Djanet,جانت,Djanet,,24.1672,9.3273,88608,Sud,2019 (law 19-12),56
+57,El M'Ghair,المغير,El M'Ghair,,33.9159,5.6599,8137,Sud,2019 (law 19-12),49
+58,El Meniaa,المنيعة,El Menia,,30.7191,3.0038,63524,Sud,2019 (law 19-12),50

@@ -41,6 +41,11 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Technical load layer (simulated metrics on top of the forecast; /predict is unchanged).
+from tech_routes import router as tech_router  # noqa: E402
+
+app.include_router(tech_router)
+
 
 class EligibleEventInput(BaseModel):
     id: str = ""

@@ -1,0 +1,139 @@
+{
+  "version": "tech-sim-calibration-v1",
+  "source": "student_pack_devFest: transactions_hourly_train.csv + banks.csv (aggregates only)",
+  "method": "excess decline = decline rate minus the bank's median at that hour of day (hours < 60 % load); hinge least squares per knee, knee chosen on hour-weighted band means above 0.7 load",
+  "caveat": "Declines mix business and technical reasons: the rise above ~80 % load is consistent with saturation but the pack cannot prove the cause.",
+  "error_curve": {
+    "knee": 0.75,
+    "slope": 0.2082,
+    "base_error": 0.002
+  },
+  "knee_candidates": [
+    {
+      "knee": 0.7,
+      "slope": 0.123,
+      "band_sse": 0.027255
+    },
+    {
+      "knee": 0.72,
+      "slope": 0.1522,
+      "band_sse": 0.015202
+    },
+    {
+      "knee": 0.75,
+      "slope": 0.2082,
+      "band_sse": 0.00216
+    },
+    {
+      "knee": 0.78,
+      "slope": 0.2822,
+      "band_sse": 0.001205
+    },
+    {
+      "knee": 0.8,
+      "slope": 0.3484,
+      "band_sse": 0.003883
+    },
+    {
+      "knee": 0.82,
+      "slope": 0.4366,
+      "band_sse": 0.01632
+    }
+  ],
+  "bands": [
+    {
+      "band": "0.00-0.50",
+      "hours": 75683,
+      "mean_load": 0.1636,
+      "observed_excess": 0.0012,
+      "fitted_excess": 0.0
+    },
+    {
+      "band": "0.50-0.60",
+      "hours": 2751,
+      "mean_load": 0.5424,
+      "observed_excess": -0.0018,
+      "fitted_excess": 0.0
+    },
+    {
+      "band": "0.60-0.70",
+      "hours": 1019,
+      "mean_load": 0.6417,
+      "observed_excess": -0.0035,
+      "fitted_excess": 0.0
+    },
+    {
+      "band": "0.70-0.80",
+      "hours": 411,
+      "mean_load": 0.7437,
+      "observed_excess": -0.0016,
+      "fitted_excess": 0.0
+    },
+    {
+      "band": "0.80-0.85",
+      "hours": 107,
+      "mean_load": 0.8235,
+      "observed_excess": 0.0128,
+      "fitted_excess": 0.0153
+    },
+    {
+      "band": "0.85-0.90",
+      "hours": 65,
+      "mean_load": 0.8755,
+      "observed_excess": 0.0278,
+      "fitted_excess": 0.0261
+    },
+    {
+      "band": "0.90-1.00",
+      "hours": 36,
+      "mean_load": 0.9153,
+      "observed_excess": 0.0371,
+      "fitted_excess": 0.0344
+    }
+  ],
+  "business_decline_by_channel": {
+    "ECOMMERCE": 0.1021,
+    "GAB": 0.0375,
+    "GUICHET": 0.0145,
+    "MOBILE": 0.049,
+    "TPE": 0.028
+  },
+  "bill_payment_share": {
+    "BNK_01": {
+      "ECOMMERCE": 0.4489,
+      "GAB": 0.0,
+      "GUICHET": 0.0,
+      "MOBILE": 0.3105,
+      "TPE": 0.0
+    },
+    "BNK_02": {
+      "ECOMMERCE": 0.2785,
+      "GAB": 0.0,
+      "GUICHET": 0.0,
+      "MOBILE": 0.2233,
+      "TPE": 0.0
+    },
+    "BNK_03": {
+      "ECOMMERCE": 0.4796,
+      "GAB": 0.0,
+      "GUICHET": 0.0,
+      "MOBILE": 0.2681,
+      "TPE": 0.0
+    },
+    "BNK_04": {
+      "ECOMMERCE": 0.4461,
+      "GAB": 0.0,
+      "GUICHET": 0.0,
+      "MOBILE": 0.3053,
+      "TPE": 0.0
+    },
+    "BNK_05": {
+      "ECOMMERCE": 0.2784,
+      "GAB": 0.0,
+      "GUICHET": 0.0,
+      "MOBILE": 0.2258,
+      "TPE": 0.0
+    }
+  },
+  "bank_hours": 80072
+}

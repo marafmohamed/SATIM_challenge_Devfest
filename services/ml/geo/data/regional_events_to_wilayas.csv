@@ -1,0 +1,13 @@
+event_id,title,category,start_datetime,end_datetime,scope,channels_concerned,expected_impact,validation_status,wilaya_codes,note
+CAL_0079,Saison Estivale & Tourisme Littoral 2025,activité touristique,2025-07-01T09:00:00+01:00,2025-08-24T22:00:00+01:00,"Littoral (Alger, Oran, Béjaïa, Annaba, Jijel)","TPE,GAB,ECOMMERCE",moyen,confirmé,16;31;06;23;18,
+CAL_0080,Foire Internationale d'Alger — FIA 2025 (SAFEX),activité touristique,2025-06-18T10:00:00+01:00,2025-06-23T19:00:00+01:00,Centre (Alger),"TPE,ECOMMERCE,MOBILE,GAB",moyen,confirmé,16,
+CAL_0081,Salon International du Livre d'Alger — SILA 2025 (SAFEX),activité touristique,2025-10-29T10:00:00+01:00,2025-11-07T20:00:00+01:00,Centre (Alger),"TPE,GAB,MOBILE",moyen,confirmé,16,
+CAL_0082,Salon Commercial & Automnal d'Oran 2025 (CCO),activité touristique,2025-10-08T10:00:00+01:00,2025-10-11T20:00:00+01:00,Ouest (Oran),"TPE,GAB,MOBILE",faible,confirmé,31,
+CAL_0083,Foire de la Production Algérienne — FPA 2025 & Tourisme Saharien,activité touristique,2025-12-18T10:00:00+01:00,2025-12-31T21:00:00+01:00,"Grand Sud (Taghit, Timimoun, Djanet, Tamanrasset)","TPE,GAB,ECOMMERCE",moyen,confirmé,08;49;56;11,Taghit is a district of Béchar (08)
+CAL_0084,Saison Estivale & Tourisme Littoral 2026,activité touristique,2026-07-01T09:00:00+01:00,2026-08-24T22:00:00+01:00,"Littoral (Alger, Oran, Béjaïa, Annaba, Jijel)","TPE,GAB,ECOMMERCE",moyen,confirmé,16;31;06;23;18,
+CAL_0085,Foire Internationale d'Alger — FIA 2026 (SAFEX),activité touristique,2026-06-18T10:00:00+01:00,2026-06-23T19:00:00+01:00,Centre (Alger),"TPE,ECOMMERCE,MOBILE,GAB",moyen,confirmé,16,
+CAL_0086,Salon International du Livre d'Alger — SILA 2026 (SAFEX),activité touristique,2026-10-29T10:00:00+01:00,2026-11-07T20:00:00+01:00,Centre (Alger),"TPE,GAB,MOBILE",moyen,estimé,16,
+CAL_0087,Salon Commercial & Automnal d'Oran 2026 (CCO),activité touristique,2026-10-08T10:00:00+01:00,2026-10-11T20:00:00+01:00,Ouest (Oran),"TPE,GAB,MOBILE",faible,confirmé,31,
+CAL_0088,Foire de la Production Algérienne — FPA 2026 & Tourisme Saharien,activité touristique,2026-12-18T10:00:00+01:00,2026-12-31T21:00:00+01:00,"Grand Sud (Taghit, Timimoun, Djanet, Tamanrasset)","TPE,GAB,ECOMMERCE",moyen,estimé,08;49;56;11,Taghit is a district of Béchar (08)
+CAL_0098,Derby de l'Est Ligue 1 (Constantine — Sétif),sport,2025-11-08T17:00:00+01:00,2025-11-08T19:00:00+01:00,"Est (Constantine, Sétif)","TPE,ECOMMERCE,MOBILE,GAB",moyen,confirmé,25;19,
+CAL_0101,Match International Équipe Nationale (Stade Miloud Hadefi Oran),sport,2026-09-08T20:00:00+01:00,2026-09-08T22:00:00+01:00,Ouest (Oran),"TPE,ECOMMERCE,MOBILE,GAB",moyen,confirmé,31,
