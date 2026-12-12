@@ -3,6 +3,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import {
@@ -11,8 +12,13 @@ import {
   type LlmProvider,
 } from './llm-provider.interface';
 import { extractPartialJsonStrings } from './json-stream-extractor';
+import { and, asc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { DatabaseService } from '../../db/database.service';
+import type { AppBankId, AppChannelId } from '../../db/dataset-mapping';
+import { banks, forecastPoints, forecastRuns } from '../../db/schema';
 import { AlertReadService } from '../alerts/alert-read.service';
+import { EventReadService } from '../events/event-read.service';
+import { ForecastReadService } from '../forecasts/forecast-read.service';
 import type { TenantScope } from '../auth/auth.types';
 import { readContext } from '../read-context';
 import {
@@ -33,6 +39,14 @@ import {
   readLiveHistoryFacts,
   readLiveHistoryRequest,
 } from './alert-explanation';
+import {
+  FORECAST_SUMMARY_FIELDS,
+  readForecastSummaryFacts,
+  readForecastSummaryRequest,
+  WINDOW_HOURS,
+} from './forecast-summary';
+
+const HOUR_MS = 3_600_000;
 
 export type StructuredStreamEvent =
   | { type: 'field_delta'; field: string; delta: string; value: string }
@@ -97,6 +111,8 @@ export class AiAssistantService {
     @Inject(LLM_PROVIDER) private readonly llmProvider: LlmProvider,
     private readonly database: DatabaseService,
     private readonly alertReads: AlertReadService,
+    private readonly forecastReads: ForecastReadService,
+    private readonly eventReads: EventReadService,
   ) {}
 
   isEnabled(): boolean {
@@ -390,6 +406,107 @@ export class AiAssistantService {
     };
     emit?.({ type: 'done', payload });
     return payload;
+  }
+
+  /**
+   * Plain-language summary of the Forecasts page window. The browser sends only
+   * the scope and window it shows; every number is read here, from the same
+   * snapshot and peak rule as GET /forecasts, so the text matches the screen.
+   */
+  async summarizeForecast(input: unknown, scope: TenantScope, userEmail?: string) {
+    this.assertEnabled();
+    if (userEmail) assertAiRateLimit(`ai:${userEmail}`);
+    const request = readForecastSummaryRequest(input, scope);
+    const context = readContext(request.demoStep);
+    const facts = await this.database.db.transaction(async (db) => {
+      const active = await this.alertReads.listActivePeaks(db, scope, context);
+      const peakKeys = new Set(active.map((alert) => `${alert.forecastRunId}:${+alert.peakAt}`));
+      const snapshot = await this.forecastReads.getSnapshot(db, request.bankIds, context, {
+        horizon: '7d',
+        channels: request.channels,
+      });
+      const from = request.from ?? snapshot.forecastStart;
+      const to = request.to ?? new Date(from.getTime() + WINDOW_HOURS[request.horizon] * HOUR_MS);
+      const points = snapshot.timeline
+        .filter((point) => point.timestamp >= snapshot.forecastStart && point.timestamp >= from && point.timestamp < to)
+        .flatMap((point) => point.forecast === null ? [] : [{
+          timestamp: point.timestamp,
+          forecast: point.forecast,
+          lowerBound: point.lowerBound,
+          upperBound: point.upperBound,
+          usualVolume: point.usualVolume,
+          isPeak: point.runIds.some((id) => peakKeys.has(`${id}:${+point.timestamp}`))
+            || (snapshot.thresholdValue !== null && point.forecast >= snapshot.thresholdValue),
+        }]);
+      if (!points.length || !snapshot.runIds.length) throw new NotFoundException('Forecast unavailable.');
+      const windowEnd = new Date(points[points.length - 1].timestamp.getTime() + HOUR_MS);
+      const inWindow = and(
+        inArray(forecastPoints.runId, snapshot.runIds),
+        gte(forecastPoints.hourStart, points[0].timestamp),
+        lt(forecastPoints.hourStart, windowEnd),
+      );
+      const [modelPeaks, channelVolumes, bankRows, visibleEvents] = await Promise.all([
+        db.select({
+          channel: forecastRuns.channel,
+          hourStart: forecastPoints.hourStart,
+          peakScore: forecastPoints.peakScore,
+          peakDrivers: forecastPoints.peakDrivers,
+        }).from(forecastPoints)
+          .innerJoin(forecastRuns, eq(forecastRuns.id, forecastPoints.runId))
+          .where(and(inWindow, eq(forecastPoints.isPeak, true))),
+        db.select({
+          channel: forecastRuns.channel,
+          volume: sql<number>`sum(${forecastPoints.forecastVolume})::float8`,
+        }).from(forecastPoints)
+          .innerJoin(forecastRuns, eq(forecastRuns.id, forecastPoints.runId))
+          .where(inWindow)
+          .groupBy(forecastRuns.channel),
+        db.select({ name: banks.name }).from(banks).where(inArray(banks.id, request.bankIds)).orderBy(asc(banks.name)),
+        this.eventReads.list(db, scope, context, { from: points[0].timestamp, to: windowEnd, limit: 50 }),
+      ]);
+      const events = visibleEvents.filter((event) =>
+        event.status !== 'rejected'
+        && event.status !== 'withdrawn'
+        && (!event.bankId || request.bankIds.includes(event.bankId as AppBankId))
+        && (!request.channels || event.channels.some((channel) => request.channels!.includes(channel as AppChannelId))));
+      return readForecastSummaryFacts({
+        request,
+        bankNames: bankRows.map((row) => row.name),
+        points,
+        thresholdValue: snapshot.thresholdValue,
+        modelPeaks,
+        channelVolumes,
+        events,
+      });
+    }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
+
+    const completion = await this.llmProvider.complete({
+      messages: [
+        {
+          role: 'system',
+          content: [
+            'Summarize a payment-volume forecast window (synthetic, aggregated data) for a bank operations user, in the requested locale.',
+            'Return only a JSON object {"summary": string}: one or two short sentences, at most 45 words, plain text without markdown.',
+            'Say how many expected peak hours the chart shows (expectedPeakHoursOnChart) and the highest hour with its volume, copying the volume, date and channel labels exactly as given.',
+            'When there are peak hours, name at most two channels the peak model flags most (peakModel.flaggedChannels, in order) and up to two peakModel.mainReasons as estimated contributors; name one event only when overlapsExpectedPeak is true, as an estimated contributor.',
+            'When there are no peak hours, say the window stays below the threshold and name the busiest channel by volume.',
+            'Call them expected volume peaks. Never mention overload, incidents, capacity or proven causes, and do not repeat the scope or horizon, which the screen already shows. Use only the supplied facts inside <untrusted_data>.',
+          ].join(' '),
+        },
+        {
+          role: 'user',
+          content: `<untrusted_data>\n${JSON.stringify(sanitizeUntrustedData({ locale: request.locale, ...facts }))}\n</untrusted_data>`,
+        },
+      ],
+      temperature: 0.1,
+      maxTokens: 220,
+    });
+    const rawSummary = readAlertResponse(completion.content, FORECAST_SUMMARY_FIELDS).summary;
+    return {
+      summary: sanitizeAssistantReply(rawSummary, request.locale) || rawSummary,
+      provider: completion.provider,
+      model: completion.model,
+    };
   }
 
   async ask(question: string, locale: SupportedLocale = 'en') {

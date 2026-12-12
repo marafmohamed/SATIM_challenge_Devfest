@@ -48,7 +48,8 @@ export class AlertEvaluatorService {
   constructor(private readonly database: DatabaseService) {}
 
   /**
-   * Evaluates a newly saved forecast run against peak flags and configured 1h thresholds,
+   * Evaluates a newly saved forecast run: an hour qualifies only when the peak model flags it
+   * and it crosses the configured 1h volume or surge threshold,
    * upserting the highest-signal expected_volume_peak alert for the series without
    * duplicating or losing existing acknowledgement state.
    */
@@ -93,7 +94,10 @@ export class AlertEvaluatorService {
         : 0;
       const crossesAbs = point.forecastVolume >= cutoff;
       const crossesSurge = point.usualVolume >= 80 && surgePct >= surgeThresholdPct;
-      if (!point.isPeak && !crossesAbs && !crossesSurge) continue;
+      // An alert needs both signals: the peak model flags the hour (score at or above its
+      // 0.30 cutoff) AND the volume or surge threshold is crossed. Thresholds alone fired on
+      // routine busy hours the model scores near zero.
+      if (!point.isPeak || (!crossesAbs && !crossesSurge)) continue;
 
       const trigger: AlertTrigger =
         crossesAbs && crossesSurge ? 'both' : crossesAbs ? 'absolute' : 'surge';
@@ -229,11 +233,12 @@ export class AlertEvaluatorService {
       .from(forecastPoints)
       .where(inArray(forecastPoints.runId, runIds));
 
-    // Count distinct (bankId, localDay) peak windows that breach either proposed rule
+    // Count distinct (bankId, localDay) model-flagged peak hours that breach either proposed
+    // rule (same two-signal rule as evaluateRun)
     const triggeredKeys = new Set<string>();
     for (const pt of points) {
       const bankId = runBankMap.get(pt.runId);
-      if (!bankId) continue;
+      if (!bankId || !pt.isPeak) continue;
       const bankCutoff = bankHourlyThresholdFor(bankId, channel, approxHourlyNetwork);
       const usual = pt.usualVolume ?? 0;
       const surge = usual > 0 ? ((pt.forecastVolume - usual) / usual) * 100 : 0;

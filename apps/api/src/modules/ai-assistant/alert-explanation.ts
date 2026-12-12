@@ -1,6 +1,6 @@
 import { BadGatewayException, BadRequestException, NotFoundException } from '@nestjs/common';
 import { algiersDate, algiersTime, algiersWeekday } from '../../common/algiers-time';
-import type { AlertReadService } from '../alerts/alert-read.service';
+import { PEAK_MODEL_CUTOFF, type AlertReadService } from '../alerts/alert-read.service';
 import type { TenantScope } from '../auth/auth.types';
 
 const PAYDAY_CARDS = {
@@ -149,7 +149,7 @@ export function readAlertResponse<T extends string>(content: string, fields: rea
 // ---------------------------------------------------------------------------
 
 /** The peak model's fixed alert cutoff (see docs/BACKEND_DASHBOARD_HANDOFF.md). */
-export const PEAK_ALERT_CUTOFF = 0.3;
+export const PEAK_ALERT_CUTOFF = PEAK_MODEL_CUTOFF;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HISTORY_PERIODS = ['24h', '7d', '30d'] as const;
 const CHANNELS = ['internet', 'mobile', 'cards', 'pos', 'atm'] as const;
@@ -160,16 +160,16 @@ export function isLiveAlertId(value: unknown): value is string {
   return typeof value === 'string' && UUID_PATTERN.test(value);
 }
 
-function algiersLabel(date: Date) {
+export function algiersLabel(date: Date) {
   return `${algiersWeekday(date)} ${algiersDate(date)} ${algiersTime(date)} (Algiers)`;
 }
 
-function readLocale(value: unknown): 'en' | 'fr' {
+export function readLocale(value: unknown): 'en' | 'fr' {
   if (value !== 'en' && value !== 'fr') throw new BadRequestException('Invalid locale.');
   return value;
 }
 
-function readDemoStep(value: unknown): string | undefined {
+export function readDemoStep(value: unknown): string | undefined {
   if (value === undefined || value === null || value === '') return undefined;
   if (typeof value !== 'string' || value.length > 32) throw new BadRequestException('Invalid demoStep.');
   return value;

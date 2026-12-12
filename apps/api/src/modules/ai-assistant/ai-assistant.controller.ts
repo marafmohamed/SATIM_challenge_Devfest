@@ -59,6 +59,12 @@ export class AiAssistantController {
     );
   }
 
+  @Post('summarize-forecast')
+  @UseGuards(AuthGuard)
+  summarizeForecast(@Body() body: unknown, @Req() request: AuthenticatedRequest) {
+    return this.aiAssistant.summarizeForecast(body, request.tenantScope!, request.user?.email);
+  }
+
   @Post('ask')
   @UseGuards(AuthGuard)
   ask(@Body() body: { question?: string; locale?: SupportedLocale }) {
