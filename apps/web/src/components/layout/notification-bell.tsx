@@ -8,12 +8,7 @@ import { useRouter } from "@/i18n/navigation";
 import { useNotificationsQuery } from "@/lib/api/hooks";
 import type { NotificationItem } from "@/lib/data/types";
 import { Button } from "@/components/ui/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PAYMENT_TIME_ZONE } from "@/lib/payment-time";
 import { cn } from "@/lib/utils";
 
@@ -39,6 +34,7 @@ export function NotificationBell() {
   const format = useFormatter();
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
+  const titleId = React.useId();
   const { items, unreadCount, markRead, markAllRead } = useNotificationsQuery();
 
   function handleSelect(item: NotificationItem) {
@@ -76,105 +72,106 @@ export function NotificationBell() {
       <PopoverContent
         align="end"
         sideOffset={8}
-        className="w-[min(23rem,calc(100vw-2rem))] overflow-hidden p-0"
+        collisionPadding={8}
+        bezel={false}
+        aria-labelledby={titleId}
+        className="flex max-h-[min(26rem,var(--radix-popover-content-available-height))] w-[min(23rem,calc(100dvw-1rem))] flex-col rounded-2xl border-border/90 bg-surface-subtle/95 p-1.5 ring-1 ring-black/[0.04] dark:ring-white/[0.06]"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-subtle/60 px-3.5 py-2.5">
-          <div className="flex items-center gap-2">
-            <h2 className="text-xs font-semibold text-foreground">
-              {t("title")}
-            </h2>
-            {unreadCount > 0 && (
-              <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-tint px-1.5 py-0.5 text-[11px] font-semibold text-brand-primary tabular-nums">
-                {unreadCount}
-              </span>
-            )}
+        <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card">
+          <div className="shrink-0 border-b border-border px-4 py-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <h2 id={titleId} className="font-heading text-base font-semibold tracking-tight text-foreground">{t("title")}</h2>
+              {unreadCount > 0 && (
+                <span
+                  aria-label={t("unreadCount", { count: unreadCount })}
+                  className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-tint px-1.5 py-0.5 text-xs font-semibold text-brand-primary tabular-nums"
+                >
+                  {unreadCount}
+                </span>
+              )}
+              {unreadCount > 0 && (
+                <Button type="button" variant="ghost" size="sm" className="ml-auto"
+                  onClick={() => void markAllRead()}>
+                  <CheckIcon aria-hidden="true" data-icon="inline-start" />
+                  {t("markAllRead")}
+                </Button>
+              )}
+            </div>
           </div>
-          {unreadCount > 0 && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 gap-1 px-2 text-[11px] font-medium text-muted-foreground hover:text-foreground"
-              onClick={() => void markAllRead()}
-            >
-              <CheckIcon aria-hidden="true" className="size-3.5" />
-              {t("markAllRead")}
-            </Button>
-          )}
-        </div>
 
-        {items.length === 0 ? (
-          <div className="px-4 py-8 text-center text-xs text-muted-foreground">
-            {t("empty")}
-          </div>
-        ) : (
-          <ScrollArea className="max-h-80">
-            <ul className="divide-y divide-border/75">
-              {items.map((item) => {
-                const unread = !item.readAt;
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => handleSelect(item)}
-                      className={cn(
-                        "flex w-full cursor-pointer items-start gap-2.5 px-3.5 py-3 text-left transition-colors hover:bg-surface-subtle/70 focus-visible:outline-2 focus-visible:outline-ring",
-                        unread && "bg-surface-subtle/40"
-                      )}
-                    >
-                      <span
-                        aria-hidden="true"
+          {items.length === 0 ? (
+            <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+              {t("empty")}
+            </p>
+          ) : (
+            <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain">
+              <ul className="divide-y divide-border/75">
+                {items.map((item) => {
+                  const unread = !item.readAt;
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => handleSelect(item)}
                         className={cn(
-                          "mt-1.5 size-2 shrink-0 rounded-full",
-                          notificationDotColor(item.type)
+                          "flex w-full min-w-0 cursor-pointer items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-subtle/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                          unread && "bg-surface-subtle/40"
                         )}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="text-[11px] font-medium text-muted-foreground">
-                            {t(`types.${item.type}`)}
-                          </span>
-                          <time
-                            dateTime={item.createdAt}
-                            className="shrink-0 text-[10px] text-muted-foreground tabular-nums"
-                          >
-                            {format.dateTime(new Date(item.createdAt), {
-                              day: "numeric",
-                              month: "short",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                              hour12: false,
-                              timeZone: PAYMENT_TIME_ZONE,
-                            })}
-                          </time>
-                        </div>
-                        <p
-                          className={cn(
-                            "mt-0.5 truncate text-xs text-foreground",
-                            unread ? "font-semibold" : "font-medium"
-                          )}
-                        >
-                          {item.title}
-                        </p>
-                        {item.body && (
-                          <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
-                            {item.body}
-                          </p>
-                        )}
-                      </div>
-                      {unread && (
+                      >
                         <span
                           aria-hidden="true"
-                          className="mt-1.5 size-1.5 shrink-0 rounded-full bg-accent-blue"
+                          className={cn(
+                            "mt-1.5 size-2 shrink-0 rounded-full",
+                            notificationDotColor(item.type)
+                          )}
                         />
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </ScrollArea>
-        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                            <span className="font-medium">
+                              {t(`types.${item.type}`)}
+                            </span>
+                            <time
+                              dateTime={item.createdAt}
+                              className="tabular-nums"
+                            >
+                              {format.dateTime(new Date(item.createdAt), {
+                                day: "numeric",
+                                month: "short",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                hour12: false,
+                                timeZone: PAYMENT_TIME_ZONE,
+                              })}
+                            </time>
+                          </div>
+                          <p
+                            className={cn(
+                              "mt-1 text-sm leading-snug text-foreground [overflow-wrap:anywhere]",
+                              unread ? "font-semibold" : "font-medium"
+                            )}
+                          >
+                            {item.title}
+                          </p>
+                          {item.body && (
+                            <p className="mt-1 text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+                              {item.body}
+                            </p>
+                          )}
+                        </div>
+                        {unread && (
+                          <span
+                            aria-hidden="true"
+                            className="mt-1.5 size-1.5 shrink-0 rounded-full bg-accent-blue"
+                          />
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
       </PopoverContent>
     </Popover>
   );
