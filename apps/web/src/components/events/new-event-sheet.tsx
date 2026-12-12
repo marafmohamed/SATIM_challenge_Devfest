@@ -9,7 +9,7 @@ import {
   DocumentTextIcon,
   GlobeAltIcon,
   LockClosedIcon,
-  SparklesIcon,
+  PaperAirplaneIcon,
 } from "@heroicons/react/20/solid";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -26,6 +26,9 @@ import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/componen
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupTextarea } from "@/components/ui/input-group";
 import { AiButton } from "@/components/ui/ai-button";
+import { AiBotIcon } from "@/components/console/ai-bot-icon";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import { Message, MessageAvatar, MessageContent } from "@/components/ui/message";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -668,7 +671,7 @@ export function NewEventSheet({
                 </AiButton>
               </CollapsibleTrigger>
               <CollapsibleContent className="border-t border-border p-3">
-                {conversation.length > 0 && (
+                {(conversation.length > 0 || isDrafting) && (
                   <ol
                     ref={threadRef}
                     role="log"
@@ -676,21 +679,49 @@ export function NewEventSheet({
                     aria-label={t("draft.conversation")}
                     className="mb-3 flex max-h-72 flex-col gap-2.5 overflow-y-auto pr-1"
                   >
-                    {conversation.map((turn, index) =>
-                      turn.role === "user" ? (
-                        <li key={index} className="ml-10 self-end rounded-lg border border-border bg-card px-3 py-2 text-sm whitespace-pre-wrap wrap-anywhere">
-                          <span className="sr-only">{t("draft.you")}: </span>
-                          {turn.content}
-                        </li>
-                      ) : (
-                        <li key={index} className="mr-4 flex gap-2 text-sm leading-relaxed">
-                          <SparklesIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-primary" />
-                          <p className="wrap-anywhere">
-                            <span className="sr-only">{t("draft.agent")}: </span>
-                            {turn.content}
-                          </p>
-                        </li>
-                      ),
+                    {conversation.map((turn, index) => (
+                      <li key={index}>
+                        {turn.role === "user" ? (
+                          <Message align="end">
+                            <MessageContent>
+                              <Bubble variant="outline" align="end">
+                                <BubbleContent className="bg-card text-foreground whitespace-pre-wrap">
+                                  <span className="sr-only">{t("draft.you")}: </span>
+                                  {turn.content}
+                                </BubbleContent>
+                              </Bubble>
+                            </MessageContent>
+                          </Message>
+                        ) : (
+                          <Message align="start">
+                            <MessageAvatar className="size-6 min-w-6 self-start border border-brand-primary/25 bg-brand-tint text-brand-primary dark:bg-brand-primary/15">
+                              <AiBotIcon className="size-3.5" />
+                            </MessageAvatar>
+                            <MessageContent>
+                              <Bubble variant="ghost" align="start">
+                                <BubbleContent className="wrap-anywhere">
+                                  <span className="sr-only">{t("draft.agent")}: </span>
+                                  {turn.content}
+                                </BubbleContent>
+                              </Bubble>
+                            </MessageContent>
+                          </Message>
+                        )}
+                      </li>
+                    ))}
+                    {isDrafting && (
+                      <li>
+                        <Message align="start">
+                          <MessageAvatar className="size-6 min-w-6 self-start border border-brand-primary/25 bg-brand-tint text-brand-primary dark:bg-brand-primary/15">
+                            <AiBotIcon className="size-3.5" />
+                          </MessageAvatar>
+                          <MessageContent>
+                            <span className="shimmer text-xs text-muted-foreground">
+                              {t(isFollowUp ? "draft.sending" : "draft.filling")}
+                            </span>
+                          </MessageContent>
+                        </Message>
+                      </li>
                     )}
                   </ol>
                 )}
@@ -719,7 +750,12 @@ export function NewEventSheet({
                           {t("draft.restart")}
                         </Button>
                       )}
-                      <AiButton onClick={() => void fillFromDraft()} loading={isDrafting} disabled={!draftText.trim()}>
+                      <AiButton
+                        icon={PaperAirplaneIcon}
+                        onClick={() => void fillFromDraft()}
+                        loading={isDrafting}
+                        disabled={!draftText.trim()}
+                      >
                         {t(isDrafting ? (isFollowUp ? "draft.sending" : "draft.filling") : isFollowUp ? "draft.send" : "draft.fill")}
                       </AiButton>
                     </InputGroupAddon>

@@ -45,6 +45,19 @@ export interface LlmCompletionResponse {
   finishReason?: string;
 }
 
+export interface LlmStreamToolCallDelta {
+  index: number;
+  id?: string;
+  name?: string;
+  argumentsDelta: string;
+  argumentsSoFar: string;
+}
+
+export interface LlmStreamCallbacks {
+  onContentDelta?: (delta: string) => void;
+  onToolCallDelta?: (update: LlmStreamToolCallDelta) => void;
+}
+
 export interface LlmProvider {
   readonly providerName: string;
   readonly modelName?: string;
@@ -52,4 +65,8 @@ export interface LlmProvider {
   readonly toolMode?: 'native' | 'prompted';
   isConfigured(): boolean;
   complete(request: LlmCompletionRequest): Promise<LlmCompletionResponse>;
+  completeStream?(
+    request: LlmCompletionRequest,
+    callbacks?: LlmStreamCallbacks,
+  ): Promise<LlmCompletionResponse>;
 }

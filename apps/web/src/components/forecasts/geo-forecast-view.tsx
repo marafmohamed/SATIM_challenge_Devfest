@@ -6,6 +6,7 @@ import { fr as frDateLocale, enUS as enDateLocale } from "date-fns/locale";
 import type { DateRange } from "react-day-picker";
 import {
   ArrowsRightLeftIcon,
+  ArrowTrendingUpIcon,
   CalendarDaysIcon,
   InformationCircleIcon,
   MagnifyingGlassPlusIcon,
@@ -45,6 +46,7 @@ import {
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { WilayaDetailPanel } from "@/components/forecasts/wilaya-detail-panel";
 import { WilayaComparePanel } from "@/components/forecasts/wilaya-compare-panel";
+import { TopSurgingWilayasDialog } from "@/components/forecasts/top-surging-wilayas-dialog";
 import type { MapCameraCommand } from "@/components/forecasts/algeria-geo-map";
 import { useChartTheme } from "@/lib/use-chart-theme";
 import { cn } from "@/lib/utils";
@@ -151,6 +153,7 @@ export function GeoForecastView({
   const [rangePopoverOpen, setRangePopoverOpen] = React.useState(false);
 
   const [peaksOnly, setPeaksOnly] = React.useState(false);
+  const [topSurgingOpen, setTopSurgingOpen] = React.useState(false);
   const [compareMode, setCompareMode] = React.useState(false);
   const [compareCodes, setCompareCodes] = React.useState<string[]>([]);
   const [magnifierEnabled, setMagnifierEnabled] = React.useState(false);
@@ -639,6 +642,25 @@ export function GeoForecastView({
             selected={selectedChannels}
             onChange={onChannelsChange}
           />
+
+          {/* Top 5 Surging Wilayas Dialog Trigger */}
+          <button
+            type="button"
+            onClick={() => setTopSurgingOpen(true)}
+            className="inline-flex h-9 items-center gap-2 rounded-md border border-border/80 bg-card px-3 text-xs font-medium text-foreground shadow-2xs transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <ArrowTrendingUpIcon
+              aria-hidden="true"
+              className="size-3.5 shrink-0 text-brand-primary"
+            />
+            <span>{t("topSurgingTitle")}</span>
+            {snapshot.topSurging.some((w) => w.isPeak) && (
+              <span
+                aria-hidden="true"
+                className="peak-pulse size-1.5 rounded-full bg-brand-primary"
+              />
+            )}
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -947,97 +969,22 @@ export function GeoForecastView({
         />
       )}
 
-      {/* 3. High-Impact Strip Below the Map: Top 5 Surging Wilayas */}
-      <section aria-label={t("topSurgingTitle")} className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h3 className="text-xs font-semibold tracking-tight text-foreground">
-              {t("topSurgingTitle")}
-            </h3>
-            <span className="text-[11px] text-muted-foreground">
-              {t("topSurgingHint")}
-            </span>
-          </div>
-          {selectedWilaya && (
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedCode(null);
-                handleSelectRegion("north");
-              }}
-              className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              {t("controls.clearSelection")}
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
-          {snapshot.topSurging.map((w, idx) => {
-            const isSelected = w.code === selectedCode;
-            const localizedName = getWilayaName(w, locale);
-            const deltaStr = format.number(w.deltaPct / 100, {
-              style: "percent",
-              signDisplay: "always",
-              maximumFractionDigits: 0,
-            });
-
-            return (
-              <button
-                key={w.code}
-                type="button"
-                onClick={() => handleFocusWilaya(w, true)}
-                className={cn(
-                  "group flex flex-col gap-1.5 rounded-xl border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-                  isSelected
-                    ? "border-brand-primary/55 bg-brand-tint/40"
-                    : "border-border bg-card hover:border-border hover:bg-surface-subtle/75"
-                )}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="font-mono text-[10.5px] font-semibold text-muted-foreground tabular-nums">
-                      #{idx + 1}
-                    </span>
-                    <span className="truncate text-xs font-semibold text-foreground">
-                      {localizedName}
-                    </span>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
-                      {w.code}
-                    </span>
-                    {w.isPeak && (
-                      <span
-                        aria-label={tCommon("status.expectedPeak")}
-                        className="peak-pulse size-1.5 rounded-full bg-brand-primary"
-                      />
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-sm font-bold tracking-tight text-foreground tabular-nums">
-                    {compactNum(w.volume)}
-                  </span>
-                  <span
-                    className={cn(
-                      "text-xs font-semibold tabular-nums",
-                      w.isPeak
-                        ? "text-brand-primary"
-                        : w.deltaPct > 0
-                          ? "text-status-ok"
-                          : "text-muted-foreground"
-                    )}
-                  >
-                    {deltaStr}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+      {/* 3. Reusable Top 5 Surging Wilayas Dialog */}
+      <TopSurgingWilayasDialog
+        open={topSurgingOpen}
+        onOpenChange={setTopSurgingOpen}
+        wilayas={snapshot.topSurging}
+        mode={mode}
+        periodLabel={activePeriodLabel}
+        channelSummary={channelSummaryLabel}
+        selectedCode={selectedCode}
+        comparedCodes={compareCodes}
+        onFocusWilaya={(wilaya) => handleFocusWilaya(wilaya, true)}
+        onToggleCompare={(code) => {
+          toggleCompareCode(code);
+          setCompareMode(true);
+        }}
+      />
     </div>
   );
 }

@@ -11,7 +11,7 @@ import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { AiButton } from "@/components/ui/ai-button";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { API_BASE_URL, requestDemoToken } from "@/lib/demo-accounts";
+import { streamStructuredAi } from "@/lib/agent-client";
 import { useAlertsQuery, useEventsQuery } from "@/lib/api/hooks";
 import { IS_API_MODE } from "@/lib/api/config";
 import { DEMO_STEPS, dataSource, getDemoStepMeta, resolveEventTitle, type AlertItem, type ChannelId, type DataQueryContext, type DemoStepId } from "@/lib/data";
@@ -218,64 +218,122 @@ function HistoryAnalysis({ through, period, entries, factors, liveFilters }: {
   const { account, token } = useDemoSession();
   const { activeReplayStep } = useDemoReplay();
   const controller = React.useRef<AbortController | null>(null);
-  const [result, setResult] = React.useState<{ status: "idle" | "loading" | "unavailable" } |
-    { status: "ready"; analysis: { assessment: string; drivers: string; nextCheck: string } }>({ status: "idle" });
+  const [result, setResult] = React.useState<
+    | { status: "idle" | "unavailable" }
+    | { status: "streaming"; partial: Partial<{ assessment: string; drivers: string; nextCheck: string }> }
+    | { status: "ready"; analysis: { assessment: string; drivers: string; nextCheck: string } }
+  >({ status: "idle" });
   React.useEffect(() => () => controller.current?.abort(), []);
 
   async function analyze() {
+    controller.current?.abort();
     const request = new AbortController();
     controller.current = request;
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(25_000)]);
-    setResult({ status: "loading" });
+    setResult({ status: "streaming", partial: {} });
     try {
-      const accessToken = token ?? await requestDemoToken(account.email, signal);
-      const response = await fetch(`${API_BASE_URL}/ai/analyze-alert-history`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
-        // Live mode: the server reads the alerts from the database with these filters; no alert data is sent.
-        body: JSON.stringify(IS_API_MODE
+      const payload = await streamStructuredAi<{
+        analysis?: Partial<{ assessment: string; drivers: string; nextCheck: string }>;
+      }>({
+        path: "/ai/analyze-alert-history/stream",
+        body: IS_API_MODE
           ? { locale, period, demoStep: activeReplayStep ?? undefined, ...liveFilters }
-          : { locale, through, period, alerts: entries.map(({ alert, firstSeen }) => ({
-            alertId: alert.id, bankId: alert.bankId, severity: alert.severity, trigger: alert.trigger, firstSeen,
-          })) }),
+          : {
+              locale,
+              through,
+              period,
+              alerts: entries.map(({ alert, firstSeen }) => ({
+                alertId: alert.id,
+                bankId: alert.bankId,
+                severity: alert.severity,
+                trigger: alert.trigger,
+                firstSeen,
+              })),
+            },
+        email: account.email,
+        token,
         signal,
+        onFieldDelta: (field, value) => {
+          if (request.signal.aborted) return;
+          if (!["assessment", "drivers", "nextCheck"].includes(field)) return;
+          setResult((prev) =>
+            prev.status === "streaming"
+              ? { status: "streaming", partial: { ...prev.partial, [field]: value } }
+              : prev,
+          );
+        },
       });
-      if (!response.ok) throw new Error();
-      const { analysis } = await response.json();
+      const analysis = payload.analysis;
       if (!analysis || !["assessment", "drivers", "nextCheck"].every((field) =>
-        typeof analysis[field] === "string" && analysis[field].trim())) throw new Error();
-      if (!request.signal.aborted) setResult({ status: "ready", analysis });
+        typeof analysis[field as keyof typeof analysis] === "string" &&
+        analysis[field as keyof typeof analysis]?.trim(),
+      )) throw new Error();
+      if (!request.signal.aborted) {
+        setResult({
+          status: "ready",
+          analysis: analysis as { assessment: string; drivers: string; nextCheck: string },
+        });
+      }
     } catch {
       if (!request.signal.aborted) setResult({ status: "unavailable" });
     }
   }
 
+  const isStreaming = result.status === "streaming";
+  const hasStreamedAny = isStreaming && Object.keys(result.partial).length > 0;
+
   const firstCheck = PRIORITIES.flatMap((severity) =>
     entries.filter(({ alert }) => alert.severity === severity))[0]?.alert;
-  const analysis = result.status === "ready" ? result.analysis : result.status === "unavailable" ? {
-    assessment: t("fallbackAssessment", {
-      count: entries.length,
-      high: entries.filter(({ alert }) => alert.severity === "high").length,
-    }),
-    drivers: format.list(factors, { type: "conjunction" }),
-    nextCheck: firstCheck ? alertContent(firstCheck.suggestedActionKey) : "",
-  } : null;
+  const analysis =
+    result.status === "ready"
+      ? result.analysis
+      : result.status === "streaming"
+        ? result.partial
+        : result.status === "unavailable"
+          ? {
+              assessment: t("fallbackAssessment", {
+                count: entries.length,
+                high: entries.filter(({ alert }) => alert.severity === "high").length,
+              }),
+              drivers: format.list(factors, { type: "conjunction" }),
+              nextCheck: firstCheck ? alertContent(firstCheck.suggestedActionKey) : "",
+            }
+          : null;
 
   return (
     <section className="flex flex-col items-start gap-2 border-t border-border pt-3">
-      <AiButton size="sm" onClick={analyze} loading={result.status === "loading"}>
-        {t(result.status === "loading" ? "loading" : result.status === "unavailable" ? "retry" : "analyze")}
+      <AiButton size="sm" onClick={analyze} loading={isStreaming}>
+        {t(isStreaming ? "loading" : result.status === "unavailable" ? "retry" : "analyze")}
       </AiButton>
-      <div aria-live="polite" aria-busy={result.status === "loading"} className="w-full empty:hidden">
+      <div aria-live="polite" aria-busy={isStreaming} className="w-full empty:hidden">
+        {isStreaming && !hasStreamedAny && (
+          <p className="border-t border-border/80 pt-3 text-xs text-muted-foreground">
+            <span className="shimmer">{t("loading")}</span>
+          </p>
+        )}
         {result.status === "unavailable" && <p className="pb-2 text-xs text-muted-foreground">{t("unavailable")}</p>}
-        {analysis && (
+        {analysis && (!isStreaming || hasStreamedAny) && (
           <dl className="grid gap-2.5 border-t border-border/80 pt-3">
-            {(["assessment", "drivers", "nextCheck"] as const).map((field) => (
-              <div key={field}>
-                <dt className="text-xs font-semibold text-foreground">{t(field)}</dt>
-                <dd className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{analysis[field]}</dd>
-              </div>
-            ))}
+            {(["assessment", "drivers", "nextCheck"] as const).map((field) => {
+              const text = analysis[field];
+              if (!text && isStreaming) {
+                return (
+                  <div key={field}>
+                    <dt className="text-xs font-semibold text-foreground">{t(field)}</dt>
+                    <dd className="mt-1 text-xs text-muted-foreground">
+                      <span className="shimmer">…</span>
+                    </dd>
+                  </div>
+                );
+              }
+              if (!text) return null;
+              return (
+                <div key={field}>
+                  <dt className="text-xs font-semibold text-foreground">{t(field)}</dt>
+                  <dd className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{text}</dd>
+                </div>
+              );
+            })}
           </dl>
         )}
       </div>

@@ -4,6 +4,7 @@ import * as React from "react";
 import {
   ArrowRightIcon,
   ChevronDownIcon,
+  LightBulbIcon,
   SparklesIcon,
 } from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
@@ -120,6 +121,7 @@ export function AiRecommendedCheck({
         {(featuredAlert || (isOperator && topPendingEvent)) && (
           <div>
             <AiButton
+              icon={LightBulbIcon}
               aria-expanded={expanded}
               onClick={() => setExpanded((prev) => !prev)}
             >
