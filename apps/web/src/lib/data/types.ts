@@ -85,6 +85,10 @@ export interface ForecastPoint {
   threshold: number;
   thresholdRules?: { absoluteVolume: number; surgeVolume: number; surgePct: number };
   isPeak: boolean;
+  thresholdCrossed?: boolean;
+  forecastAvailable?: boolean;
+  intervalAvailable?: boolean;
+  channels?: Record<string, { forecast: number; usual: number; isPeak: boolean }>;
   eventId?: string;
 }
 
@@ -110,7 +114,17 @@ export interface ForecastSummary {
   nextPeakDeltaPct?: number;
 }
 
+export interface ForecastProvenance {
+  source: "model" | "saved_model" | "fallback" | "mixed" | "replay" | "unavailable";
+  issuedAt: string | null;
+  modelVersions: string[];
+  intervalLevel: number | null;
+}
+
 export interface ForecastResponse {
+  provenance?: ForecastProvenance;
+  status?: "loading" | "unavailable" | "ready" | "stale";
+  totalAvailable?: boolean;
   horizon: ForecastHorizon;
   nowIso: string;
   thresholdValue: number;
@@ -129,6 +143,7 @@ export interface DailyTimelinePoint {
   baseline: number;
   threshold: number;
   isPeak: boolean;
+  forecastAvailable?: boolean;
   peakDetected?: "caught" | "missed" | "false_alarm";
   eventId?: string;
 }
@@ -170,9 +185,9 @@ export interface EventImpactChannelSummary {
   threshold: number;
   hoursAboveThreshold: number;
   crossesThreshold: boolean;
-  liftPct: number;
-  liftRangeLowPct: number;
-  liftRangeHighPct: number;
+  liftPct: number | null;
+  liftRangeLowPct: number | null;
+  liftRangeHighPct: number | null;
 }
 
 export interface PeakComposition {
@@ -187,6 +202,7 @@ export interface PeakComposition {
 }
 
 export interface EventImpactDetail {
+  modelVersion?: string | null;
   event: EventItem;
   primaryChannel: ChannelId;
   selectedChannel: ChannelId;

@@ -444,8 +444,7 @@ export class AiAssistantService {
           lowerBound: point.lowerBound,
           upperBound: point.upperBound,
           usualVolume: point.usualVolume,
-          isPeak: point.runIds.some((id) => peakKeys.has(`${id}:${+point.timestamp}`))
-            || (snapshot.thresholdValue !== null && point.forecast >= snapshot.thresholdValue),
+          isPeak: point.isModelPeak || point.runIds.some((id) => peakKeys.has(`${id}:${+point.timestamp}`)),
         }]);
       if (!points.length || !snapshot.runIds.length) throw new NotFoundException('Forecast unavailable.');
       const windowEnd = new Date(points[points.length - 1].timestamp.getTime() + HOUR_MS);
@@ -498,7 +497,7 @@ export class AiAssistantService {
             'Return only a JSON object {"summary": string}: one or two short sentences, at most 45 words, plain text without markdown.',
             'Say how many expected peak hours the chart shows (expectedPeakHoursOnChart) and the highest hour with its volume, copying the volume, date and channel labels exactly as given.',
             'When there are peak hours, name at most two channels the peak model flags most (peakModel.flaggedChannels, in order) and up to two peakModel.mainReasons as estimated contributors; name one event only when overlapsExpectedPeak is true, as an estimated contributor.',
-            'When there are no peak hours, say the window stays below the threshold and name the busiest channel by volume.',
+            'When there are no peak hours, say the model flags no peak hours and name the busiest channel by volume.',
             'Call them expected volume peaks. Never mention overload, incidents, capacity or proven causes, and do not repeat the scope or horizon, which the screen already shows. Use only the supplied facts inside <untrusted_data>.',
           ].join(' '),
         },

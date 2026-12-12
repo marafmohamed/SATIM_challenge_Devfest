@@ -38,6 +38,22 @@ interface RawMlResponse {
 export class HttpMlForecastEngine implements ForecastEnginePort {
   private readonly logger = new Logger(HttpMlForecastEngine.name);
 
+  modelAvailable: boolean | null = process.env.ML_ENGINE_MODE?.trim().toLowerCase() === 'http' ? null : false;
+
+  async checkAvailability(): Promise<boolean> {
+    const baseUrl = process.env.ML_SERVICE_URL?.trim();
+    if ((process.env.ML_ENGINE_MODE ?? 'fallback').trim().toLowerCase() !== 'http' || !baseUrl) {
+      return this.modelAvailable = false;
+    }
+    try {
+      const response = await fetch(`${baseUrl.replace(/\/$/, '')}/health`, { signal: AbortSignal.timeout(3000) });
+      const health = response.ok ? await response.json() as { modelLoaded?: boolean } : null;
+      return this.modelAvailable = health?.modelLoaded === true;
+    } catch {
+      return this.modelAvailable = false;
+    }
+  }
+
   constructor(private readonly fallback: DeterministicFallbackEngine) {}
 
   async predictSeries(request: EnginePredictRequest): Promise<EnginePredictResponse> {
@@ -88,8 +104,11 @@ export class HttpMlForecastEngine implements ForecastEnginePort {
       }
 
       const data = (await res.json()) as RawMlResponse;
-      if (!Array.isArray(data.forecasts) || data.forecasts.length === 0) {
-        throw new Error('ML service response missing forecasts array');
+      if (!Array.isArray(data.forecasts) || data.forecasts.length !== request.horizonHours
+        || !data.model_version || data.forecasts.some((row, index) =>
+          Date.parse(row.timestamp_hour) !== +request.forecastStart + index * 3_600_000
+          || ![row.forecast_tx_count, row.lower_tx_count, row.upper_tx_count].every(Number.isFinite))) {
+        throw new Error('Incomplete or invalid model forecast');
       }
 
       const points = data.forecasts.map((row, idx) => {
@@ -113,7 +132,8 @@ export class HttpMlForecastEngine implements ForecastEnginePort {
         };
       });
 
-      const modelVersion = data.model_version ?? 'nounou-jury-v2';
+      const modelVersion = data.model_version;
+      this.modelAvailable = true;
       this.logger.log(
         `ML ${modelVersion} scored ${request.bankId}/${request.channel} (${points.length}h, ${request.eligibleEvents.length} events)`,
       );
@@ -129,6 +149,7 @@ export class HttpMlForecastEngine implements ForecastEnginePort {
         points,
       };
     } catch (err) {
+      this.modelAvailable = false;
       this.logger.warn(
         `ML service call failed for ${request.bankId}/${request.channel}, using fallback engine: ${(err as Error).message}`,
       );

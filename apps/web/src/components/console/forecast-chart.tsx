@@ -7,6 +7,8 @@ import {
   PlusIcon,
 } from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { ForecastResponse } from "@/lib/data/types";
 import type { EChartsCoreOption } from "echarts/core";
 import {
   resolveEventTitle,
@@ -55,6 +57,7 @@ export function useSeriesFocus(
 }
 
 interface ForecastChartProps {
+  status?: ForecastResponse["status"];
   series: ForecastPoint[];
   granularity: "hourly" | "daily";
   nowIso?: string;
@@ -83,6 +86,7 @@ function subscribeToCompactChart(onChange: () => void) {
 
 export function ForecastChartLegend({
   showActual = true,
+  showForecast = true,
   showBaseline = false,
   showPeakZone = true,
   showUncertainty = true,
@@ -93,6 +97,7 @@ export function ForecastChartLegend({
   onToggleSeries,
 }: {
   showActual?: boolean;
+  showForecast?: boolean;
   showBaseline?: boolean;
   showPeakZone?: boolean;
   showUncertainty?: boolean;
@@ -165,7 +170,7 @@ export function ForecastChartLegend({
             className="w-3.5 border-t-2 border-foreground"
           />
         )}
-      {renderInteractiveItem(
+      {showForecast && renderInteractiveItem(
         "forecast",
         t("forecast"),
         <span
@@ -319,8 +324,29 @@ export function EventComparisonLegend({
   );
 }
 
+export function ForecastSourceLabel({ forecast }: { forecast: ForecastResponse }) {
+  const t = useTranslations("common.chart.source");
+  const format = useFormatter();
+  const provenance = forecast.provenance;
+  const source = forecast.status === "stale" ? "saved_view" : provenance?.source
+    ?? (forecast.status === "loading" ? "loading" : forecast.status === "unavailable" ? "unavailable" : "replay");
+  const issued = provenance?.issuedAt
+    ? format.dateTime(new Date(provenance.issuedAt), { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Algiers" })
+    : null;
+  return (
+    <span className="inline-flex items-center rounded-full border border-border bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+      title={[...(provenance?.modelVersions ?? []), issued,
+        provenance?.intervalLevel && provenance.source !== "fallback" && provenance.source !== "mixed"
+          ? t("interval", { value: format.number(provenance.intervalLevel, { style: "percent" }) }) : null
+      ].filter(Boolean).join(" · ") || undefined}>
+      {t(source)}
+    </span>
+  );
+}
+
 export function ForecastChart({
   series,
+  status,
   granularity,
   nowIso,
   thresholdValue,
@@ -399,10 +425,10 @@ export function ForecastChart({
     });
 
     const actualData = series.map((p) => p.actual ?? null);
-    const forecastData = series.map((p) => p.forecast);
-    const lowerBand = series.map((p) => p.lowerBound);
+    const forecastData = series.map((p) => p.forecastAvailable === false ? null : p.forecast);
+    const lowerBand = series.map((p) => p.intervalAvailable === false || p.forecastAvailable === false ? null : p.lowerBound);
     const bandDelta = series.map((p) =>
-      Math.max(0, p.upperBound - p.lowerBound)
+      p.intervalAvailable === false || p.forecastAvailable === false ? null : Math.max(0, p.upperBound - p.lowerBound)
     );
     const baselineData = series.map((p) => p.baseline ?? null);
     const withoutEventData = series.map((p) => p.withoutEvent ?? null);
@@ -989,7 +1015,7 @@ export function ForecastChart({
               `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;"><span style="color:${SLATE};"><span style="display:inline-block;width:8px;height:2px;background:${INK};vertical-align:middle;margin-right:6px;"></span>${tChart("actual")}</span><strong style="font-variant-numeric:tabular-nums;">${format.number(pt.actual)}</strong></div>`
             );
           }
-          if (!hidePrimary) {
+          if (!hidePrimary && pt.forecastAvailable !== false) {
             rows.push(
               `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;"><span style="color:${SLATE};"><span style="display:inline-block;width:8px;height:2px;border-top:2px dashed ${compareWithoutEvent ? SATIM_RED : FORECAST_BLUE};vertical-align:middle;margin-right:6px;"></span>${compareWithoutEvent ? tChart("withEvent") : tChart("forecast")}</span><strong style="font-variant-numeric:tabular-nums;color:${pt.isPeak ? SATIM_RED : FORECAST_BLUE};">${format.number(pt.forecast)}</strong></div>`
             );
@@ -1013,10 +1039,13 @@ export function ForecastChart({
               `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;"><span style="color:${SLATE};"><span style="display:inline-block;width:8px;height:2px;border-top:2px dotted ${WARN_AMBER};vertical-align:middle;margin-right:6px;"></span>${tChart("baseline")}</span><span style="font-variant-numeric:tabular-nums;">${format.number(pt.baseline)}</span></div>`
             );
           }
-          if (!hidePrimary && !hideUncertainty) {
+          if (!hidePrimary && !hideUncertainty && pt.intervalAvailable !== false && pt.forecastAvailable !== false) {
             rows.push(
               `<div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;font-size:11px;color:${MUTED};"><span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(124,58,237,0.2);border:1px solid ${UNCERTAINTY_PURPLE};vertical-align:middle;margin-right:6px;"></span>${tChart("uncertainty")}</span><span style="font-variant-numeric:tabular-nums;">${format.number(pt.lowerBound, { notation: "compact" })} – ${format.number(pt.upperBound, { notation: "compact" })}</span></div>`
             );
+          }
+          if (pt.thresholdCrossed) {
+            rows.push(`<div style="margin-top:4px;color:${WARN_AMBER};">${tChart("thresholdCrossed")}</div>`);
           }
           const ann = peakAnnotations?.[idx]?.peakDetected;
           if (ann === "caught" && !hideCaughtPeak) {
@@ -1140,6 +1169,13 @@ export function ForecastChart({
     },
     [onSelectEvent]
   );
+
+  if (!series.some((point) => point.actual !== undefined || point.forecastAvailable !== false)) {
+    return status === "loading" ? <Skeleton className="w-full" style={{ height }} />
+      : <div className="grid place-items-center text-sm text-muted-foreground" style={{ height }}>
+          {tChart("unavailable")}
+        </div>;
+  }
 
   const canZoom = enableZoom && series.length > 6;
   const showFloatingZoom = canZoom && !externalZoom;

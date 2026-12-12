@@ -204,7 +204,7 @@ export class EventWriteService {
           body:
             comment
             ?? (status === 'approved'
-              ? 'Approved by SATIM operations and included in the forecast.'
+              ? 'Approved by SATIM operations for the network calendar.'
               : 'Rejected during SATIM governance review.'),
           eventId: updated.id,
           actorEmail: user.email,

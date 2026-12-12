@@ -37,7 +37,7 @@ function enrichLift<T extends { expectedImpact: string; estimatedLiftPct: number
           liftRangeLowPct: Math.round((est - spread) * 10) / 10,
           liftRangeHighPct: Math.round((est + spread) * 10) / 10,
         }),
-    linkedToPeak: row.expectedImpact === 'high' && (row.status === 'approved' || row.status === 'org_private'),
+    linkedToPeak: false,
     sharedOnly,
   };
 }

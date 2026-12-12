@@ -33,7 +33,7 @@ services:
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
       DEMO_ACCOUNT_PASSWORD: ${DEMO_ACCOUNT_PASSWORD:-demo1234}
       APP_REFERENCE_TIME: ${APP_REFERENCE_TIME:-2026-11-01T00:00:00+01:00}
-      ML_ENGINE_MODE: ${ML_ENGINE_MODE:-fallback}
+      ML_ENGINE_MODE: ${ML_ENGINE_MODE:-http}
       # Inside Docker the ML container is reachable as "ml", not localhost (ML_SERVICE_URL in .env is for local dev).
       ML_SERVICE_URL: ${DOCKER_ML_SERVICE_URL:-http://ml:8000}
       STUDENT_PACK_DIR: /app/student_pack_devFest
@@ -75,7 +75,6 @@ services:
       - "3000:3000"
 
   ml:
-    profiles: ["ml"]
     build:
       context: ./services/ml
       dockerfile: Dockerfile

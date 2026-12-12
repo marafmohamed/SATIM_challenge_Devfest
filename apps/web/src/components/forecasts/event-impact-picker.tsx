@@ -132,7 +132,7 @@ export function EventImpactPicker({
         const evtTier: DayTier =
           evt.status === "pending_approval"
             ? "pending"
-            : evt.linkedToPeak || evt.expectedImpact === "high"
+            : evt.linkedToPeak
               ? "peak"
               : evt.category === "eid" ||
                   evt.category === "ramadan" ||
@@ -265,7 +265,7 @@ export function EventImpactPicker({
                 className="size-1.5 rounded-full bg-brand-primary"
               />
             )}
-            +{evt.estimatedLiftPct}%
+            {tCommon(`impact.${evt.expectedImpact}`)}
           </span>
         </button>
       </li>

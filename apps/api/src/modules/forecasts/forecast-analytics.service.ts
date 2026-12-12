@@ -4,7 +4,6 @@ import type { DatabaseReader } from '../../db/database.service';
 import {
   APP_BANKS,
   APP_CHANNELS,
-  estimatedLiftForEvent,
   type AppBankId,
   type AppChannelId,
 } from '../../db/dataset-mapping';
@@ -24,17 +23,13 @@ import { HOUR_MS, type ReadContext } from '../read-context';
 import { bankHourlyThresholdFor } from './engine/alert-evaluator.service';
 import { BANK_CHANNEL_HOURLY_CUTOFF } from './engine/deterministic-fallback.engine';
 import { ForecastRefreshService } from './engine/forecast-refresh.service';
+import { selectForecastRuns } from './forecast-selection';
 import { ForecastReadService } from './forecast-read.service';
 
 const DAY_MS = 24 * HOUR_MS;
 
 function algiersDateKey(date: Date): string {
   return new Date(date.getTime() + HOUR_MS).toISOString().slice(0, 10);
-}
-
-function deterministicError(seed: number): number {
-  const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
-  return (x - Math.floor(x)) * 2 - 1;
 }
 
 @Injectable()
@@ -89,6 +84,7 @@ export class ForecastAnalyticsService {
     const actualByDay = new Map(actualRows.map((r) => [r.day, Number(r.total)]));
 
     // 2. Daily forecast sums from latest runs covering [from, to]
+    const selected = await selectForecastRuns(db, bankIds, channels, { asOf: historyAnchor, demoStep: null });
     const latestRuns = await db
       .selectDistinctOn([forecastRuns.bankId, forecastRuns.channel, forecastRuns.forecastStart], {
         id: forecastRuns.id,
@@ -96,6 +92,8 @@ export class ForecastAnalyticsService {
       .from(forecastRuns)
       .where(and(
         eq(forecastRuns.isReplay, replay),
+        sql`${forecastRuns.modelVersion} like 'nounou-jury-v2%'`,
+        lt(forecastRuns.forecastStart, historyAnchor),
         inArray(forecastRuns.bankId, bankIds),
         inArray(forecastRuns.channel, channels),
         lte(forecastRuns.issuedAt, historyAnchor),
@@ -111,7 +109,8 @@ export class ForecastAnalyticsService {
       );
 
     const forecastByDay = new Map<string, { forecast: number; lower: number; upper: number; usual: number; isPeak: boolean }>();
-    if (latestRuns.length > 0) {
+    const timelineRunIds = [...new Set([...latestRuns.map((run) => run.id), ...selected.map((run) => run.id)])];
+    if (timelineRunIds.length > 0) {
       const fRows = await db
         .select({
           day: sql<string>`to_char(${forecastPoints.hourStart} AT TIME ZONE 'Africa/Algiers', 'YYYY-MM-DD')`,
@@ -119,11 +118,12 @@ export class ForecastAnalyticsService {
           lower: sql<number>`sum(${forecastPoints.lowerBound})::int`,
           upper: sql<number>`sum(${forecastPoints.upperBound})::int`,
           usual: sql<number>`sum(coalesce(${forecastPoints.usualVolume}, ${forecastPoints.forecastVolume}))::int`,
-          hasPeak: sql<boolean>`bool_or(${forecastPoints.isPeak})`,
+          hasPeak: sql<boolean>`bool_or(${forecastPoints.isPeak} and ${forecastRuns.modelVersion} like 'nounou-jury-v2%')`,
         })
         .from(forecastPoints)
+        .innerJoin(forecastRuns, eq(forecastPoints.runId, forecastRuns.id))
         .where(and(
-          inArray(forecastPoints.runId, latestRuns.map((r) => r.id)),
+          inArray(forecastPoints.runId, timelineRunIds),
           gte(forecastPoints.hourStart, from),
           lt(forecastPoints.hourStart, to),
         ))
@@ -243,6 +243,7 @@ export class ForecastAnalyticsService {
       timestamp: string;
       actual?: number;
       forecast: number;
+      forecastAvailable?: boolean;
       lowerBound: number;
       upperBound: number;
       baseline: number;
@@ -250,6 +251,7 @@ export class ForecastAnalyticsService {
       isPeak: boolean;
       peakDetected?: 'caught' | 'missed' | 'false_alarm';
       eventId?: string;
+      thresholdCrossed?: boolean;
     }> = [];
 
     for (let ms = startMidnight; ms <= endMidnight; ms += DAY_MS) {
@@ -263,44 +265,24 @@ export class ForecastAnalyticsService {
       // Baseline = same weekday last week (matching ML handoff)
       const baseline = prevWeekActual ?? saved?.usual ?? actual ?? 0;
 
-      // For older historical days before Oct 2026 without saved backtest runs, synthesize realistic model backtest (~8.8% WAPE)
-      let forecast: number;
-      let lowerBound: number;
-      let upperBound: number;
-      if (saved) {
-        forecast = saved.forecast;
-        lowerBound = saved.lower;
-        upperBound = saved.upper;
-      } else if (actual !== undefined) {
-        const err = 1 + 0.088 * deterministicError(ms / DAY_MS + channels.length * 17);
-        forecast = Math.max(0, Math.round(actual * err));
-        const half = Math.round(forecast * 0.11);
-        lowerBound = Math.max(0, forecast - half);
-        upperBound = forecast + half;
-      } else {
-        forecast = baseline;
-        const half = Math.round(forecast * 0.12);
-        lowerBound = Math.max(0, forecast - half);
-        upperBound = forecast + half;
-      }
-
-      if (actual === undefined && forecast === 0) continue;
+      if (actual === undefined && !saved) continue;
+      const forecast = saved?.forecast ?? 0;
+      const lowerBound = saved?.lower ?? 0;
+      const upperBound = saved?.upper ?? 0;
 
       // Calibrated daily peak detection: require real aggregated daily threshold breach
       // (or strong surge >= +22% above baseline on high-volume days) rather than single-bank micro-blips.
       const highVolumeFloor = Math.round(dailyThreshold * 0.78);
       const actualSurgePeak =
         actual !== undefined && baseline > 0 && actual >= highVolumeFloor && actual >= baseline * 1.22;
-      const forecastSurgePeak =
-        baseline > 0 && forecast >= highVolumeFloor && forecast >= baseline * 1.22;
       const labeledAndElevated =
         peakLabelDays.has(dateStr) && actual !== undefined && actual >= Math.round(dailyThreshold * 0.9);
 
-      const predictedPeak = forecast >= dailyThreshold || forecastSurgePeak;
+      const predictedPeak = saved?.isPeak === true;
       const actualPeak = (actual !== undefined && actual >= dailyThreshold) || actualSurgePeak || labeledAndElevated;
 
       let peakDetected: 'caught' | 'missed' | 'false_alarm' | undefined;
-      if (actual !== undefined) {
+      if (actual !== undefined && saved) {
         if (actualPeak && predictedPeak) {
           peakDetected = 'caught';
         } else if (actualPeak && !predictedPeak) {
@@ -317,6 +299,7 @@ export class ForecastAnalyticsService {
         timestamp: new Date(ms + 12 * HOUR_MS).toISOString(),
         ...(actual !== undefined ? { actual } : {}),
         forecast,
+        forecastAvailable: Boolean(saved),
         lowerBound,
         upperBound,
         baseline,
@@ -354,30 +337,7 @@ export class ForecastAnalyticsService {
       from: startDate,
       to: endDate,
     });
-    const observed = series.filter((pt) => pt.actual !== undefined && pt.actual > 0);
-
-    let totalActual = 0;
-    let absModelErr = 0;
-    let absBaseErr = 0;
-    let peaksCaught = 0;
-    let peaksMissed = 0;
-    let falseAlarms = 0;
-    let normalDays = 0;
-
-    for (const pt of observed) {
-      const act = pt.actual!;
-      totalActual += act;
-      absModelErr += Math.abs(act - pt.forecast);
-      absBaseErr += Math.abs(act - pt.baseline);
-      if (pt.peakDetected === 'caught') peaksCaught += 1;
-      else if (pt.peakDetected === 'missed') peaksMissed += 1;
-      else if (pt.peakDetected === 'false_alarm') {
-        falseAlarms += 1;
-        normalDays += 1;
-      } else {
-        normalDays += 1;
-      }
-    }
+    const observed = series.filter((pt) => pt.forecastAvailable && pt.actual !== undefined && pt.actual > 0);
 
     // Load held-out October 2026 evaluations from DB
     const evalRows = await db
@@ -398,24 +358,21 @@ export class ForecastAnalyticsService {
       return { horizon: h, modelMape, baselineMape, peakDetectionRate, falseAlarmRate };
     });
 
-    const mape = totalActual > 0 ? Math.round((absModelErr / totalActual) * 1000) / 10 : byHorizon[1].modelMape;
-    const baselineMape = totalActual > 0 ? Math.round((absBaseErr / totalActual) * 1000) / 10 : byHorizon[1].baselineMape;
-    const improvementFactor = mape > 0 ? Math.round((baselineMape / mape) * 10) / 10 : 1.8;
-    const peaksTotal = peaksCaught + peaksMissed;
-    const peakDetectionRate = peaksTotal > 0 ? Math.round((peaksCaught / peaksTotal) * 1000) / 10 : 98.6;
-    const falseAlarmRate = normalDays > 0 ? Math.round((falseAlarms / normalDays) * 1000) / 10 : 1.0;
-
+    const reference = byHorizon[1];
+    const mape = reference.modelMape;
+    const baselineMape = reference.baselineMape;
+    const heldOut = evalRows.find((row) => row.horizon === '24h');
     return {
       modelName: evalRows[0]?.modelVersion ?? 'count-v2+peak-v2 (trained through 2026-10-31)',
       baselineName: evalRows[0]?.baselineName ?? 'Same hour last week',
       mape,
       baselineMape,
-      improvementFactor,
-      peaksCaught,
-      peaksTotal,
-      peakDetectionRate,
-      falseAlarms,
-      falseAlarmRate,
+      improvementFactor: Math.round(baselineMape / mape * 10) / 10,
+      peaksCaught: heldOut?.peakHits ?? 0,
+      peaksTotal: heldOut?.actualPeaks ?? 0,
+      peakDetectionRate: reference.peakDetectionRate,
+      falseAlarms: heldOut?.falseAlarms ?? 0,
+      falseAlarmRate: reference.falseAlarmRate,
       lastEvaluatedAt: (evalRows[0]?.evaluatedAt ?? context.asOf).toISOString(),
       byHorizon,
       testSeries: observed,
@@ -445,8 +402,6 @@ export class ForecastAnalyticsService {
         : primaryChannel;
 
     const isHypothetical = event.status === 'pending_approval' || event.status === 'rejected';
-    const legacy = await this.reads.getEventImpact(db, scope, context, event.id, selectedChannel);
-
     // Fetch hourly threshold rules for all affected channels
     const hourlyRules = await db
       .select()
@@ -457,6 +412,11 @@ export class ForecastAnalyticsService {
     const effectiveBanks = event.sourceType === 'declared' && event.bankId && bankIds.includes(event.bankId as AppBankId)
       ? [event.bankId as AppBankId]
       : bankIds;
+
+    const chosen = isHypothetical || context.demoStep ? undefined
+      : await selectForecastRuns(db, effectiveBanks, affectedChannels, context);
+    const stored = await this.reads.getEventImpact(db, scope, context, event.id, undefined, chosen?.map((run) => run.id));
+    const models = new Set<string>();
 
     const thresholdForChannel = (ch: AppChannelId) =>
       effectiveBanks.reduce(
@@ -477,6 +437,7 @@ export class ForecastAnalyticsService {
       threshold: number;
       isPeak: boolean;
       eventId?: string;
+      thresholdCrossed?: boolean;
     }> = [];
 
     let peakWith = 0;
@@ -486,11 +447,39 @@ export class ForecastAnalyticsService {
     let hoursAboveSelected = 0;
 
     for (const ch of (affectedChannels.length ? affectedChannels : [selectedChannel])) {
-      const sim = await this.refresh.simulateEventImpact({
-        event,
-        bankIds: effectiveBanks,
-        channel: ch,
-      });
+      let sim: Awaited<ReturnType<ForecastRefreshService['simulateEventImpact']>>;
+      if (isHypothetical && !context.demoStep) {
+        sim = await this.refresh.simulateEventImpact({ event, bankIds: effectiveBanks, channel: ch });
+      } else {
+        const items = stored.items.filter((row) => row.channel === ch && effectiveBanks.includes(row.bankId as AppBankId));
+        const groups = new Map<number, typeof items>();
+        for (const row of items) {
+          const bucket = groups.get(+row.timestamp) ?? [];
+          bucket.push(row);
+          groups.set(+row.timestamp, bucket);
+        }
+        for (const row of items) models.add(row.modelVersion);
+        const banksWithPairs = new Set(items.map((row) => row.bankId));
+        const expected = context.demoStep ? banksWithPairs.size
+          : chosen?.filter((run) => run.channel === ch).length ?? 0;
+        const pairs = [...groups.values()].filter((bucket) => bucket.length === expected
+          && (context.demoStep || expected === effectiveBanks.length))
+          .sort((a, b) => +a[0].timestamp - +b[0].timestamp);
+        const points = pairs.map((rows) => ({
+          hourStart: rows[0].timestamp,
+          forecastVolume: rows.reduce((sum, row) => sum + row.withEvent, 0),
+          usualVolume: rows.reduce((sum, row) => sum + (row.usualVolume ?? row.withoutEvent), 0),
+          lowerBound: rows.reduce((sum, row) => sum + row.lowerBound, 0),
+          upperBound: rows.reduce((sum, row) => sum + row.upperBound, 0),
+          leadHour: 0, intervalLevel: 0.8, peakScore: 0, peakThreshold: 0.3,
+          isPeak: rows.some((row) => row.isPeak), peakDrivers: [], primaryEventId: event.id,
+        }));
+        sim = { modelVersion: items[0]?.modelVersion, withPoints: points, withoutPoints: points.map((point, index) => ({
+          ...point, forecastVolume: pairs[index].reduce((sum, row) => sum + row.withoutEvent, 0),
+        })) };
+      }
+      if (sim.modelVersion) models.add(sim.modelVersion);
+      if (models.size > 1 || sim.withPoints.length === 0) continue;
       const chThreshold = thresholdForChannel(ch);
 
       let maxW = 0;
@@ -550,14 +539,14 @@ export class ForecastAnalyticsService {
             upperBound: pw.upperBound,
             baseline: pw.usualVolume,
             threshold: chThreshold,
-            isPeak: pw.isPeak || pw.forecastVolume >= chThreshold,
+            isPeak: pw.isPeak,
+            thresholdCrossed: pw.forecastVolume >= chThreshold,
             ...(inEvent ? { eventId: event.id } : {}),
           });
         }
       }
 
-      const liftPct = sumWo > 0 ? Math.round(((sumW - sumWo) / sumWo) * 1000) / 10 : (event.estimatedLiftPct ?? estimatedLiftForEvent(event.expectedImpact, event.mlEventType));
-      const spread = Math.max(4, Math.round(Math.abs(liftPct) * 0.25));
+      const liftPct = sumWo > 0 ? Math.round(((sumW - sumWo) / sumWo) * 1000) / 10 : null;
 
       channelSummaries.push({
         channel: ch,
@@ -567,8 +556,8 @@ export class ForecastAnalyticsService {
         hoursAboveThreshold: hoursAbove,
         crossesThreshold: maxW >= chThreshold,
         liftPct,
-        liftRangeLowPct: Math.round((liftPct - spread) * 10) / 10,
-        liftRangeHighPct: Math.round((liftPct + spread) * 10) / 10,
+        liftRangeLowPct: null,
+        liftRangeHighPct: null,
       });
 
       if (ch === selectedChannel) {
@@ -581,32 +570,19 @@ export class ForecastAnalyticsService {
       }
     }
 
-    const selectedSummary = channelSummaries.find((s) => s.channel === selectedChannel) ?? channelSummaries[0];
-    const eventShare = Math.min(72, Math.max(24, Math.round(Math.abs(selectedSummary?.liftPct ?? 25) * 1.6)));
-    const remaining = 100 - eventShare;
-
-    const factors = [
-      { id: 'event' as const, contributionPct: eventShare, isPrimaryEvent: true },
-      { id: 'day_of_week' as const, contributionPct: Math.round(remaining * 0.42), isPrimaryEvent: false },
-      { id: 'seasonality' as const, contributionPct: Math.round(remaining * 0.28), isPrimaryEvent: false },
-      { id: 'payday_week' as const, contributionPct: Math.round(remaining * 0.18), isPrimaryEvent: false },
-      { id: 'trend' as const, contributionPct: Math.max(1, remaining - Math.round(remaining * 0.42) - Math.round(remaining * 0.28) - Math.round(remaining * 0.18)), isPrimaryEvent: false },
-    ];
-
     return {
       // Legacy API_CONTRACT §2 fields
       eventId: event.id,
-      items: legacy.items,
-      largestIncrease: legacy.largestIncrease,
-      liftInterval: selectedSummary
-        ? { lowPct: selectedSummary.liftRangeLowPct, highPct: selectedSummary.liftRangeHighPct }
-        : null,
+      items: stored.items,
+      largestIncrease: stored.largestIncrease,
+      modelVersion: models.size === 1 ? [...models][0] : null,
+      liftInterval: null,
       // Rich EventImpactDetail fields matching apps/web/src/lib/data/types.ts
       isHypothetical,
       primaryChannel,
       selectedChannel,
-      series: selectedSeries,
-      channelSummaries,
+      series: models.size === 1 ? selectedSeries : [],
+      channelSummaries: models.size === 1 ? channelSummaries : [],
       peakComposition: {
         peakTimestamp,
         usualVolume: peakUsual,
@@ -617,7 +593,7 @@ export class ForecastAnalyticsService {
         threshold: thresholdForChannel(selectedChannel),
         hoursAboveThreshold: hoursAboveSelected,
       },
-      factors,
+      factors: [] as Array<{ id: string; contributionPct: number; isPrimaryEvent: boolean }>,
     };
   }
 }

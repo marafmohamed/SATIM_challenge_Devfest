@@ -144,7 +144,7 @@ export function EventSheet({
 
   const impact = useEventImpactQuery(
     queryContext,
-    event && showImpact && !isOperator ? event : null
+    open && event && showImpact ? event : null
   );
   const liveHistory = useEventHistoryQuery(open && event ? event : null);
   const resolvedEvent = React.useMemo(
@@ -300,7 +300,7 @@ export function EventSheet({
                                 : "bg-surface-subtle text-foreground ring-1 ring-border/70"
                             )}
                           >
-                            +{item.estimatedLiftPct}%
+                            {tCommon(`impact.${item.expectedImpact}`)}
                           </span>
                           <ChevronRightIcon
                             aria-hidden="true"
@@ -390,6 +390,7 @@ export function EventSheet({
   const showFooter =
     isPendingOperator || canEdit || canWithdraw || showViewForecast;
   const isHighLift = event.linkedToPeak || event.expectedImpact === "high";
+  const pairedLift = impact?.channelSummaries.find((entry) => entry.channel === impact.selectedChannel)?.liftPct;
   const primaryChannel = event.channels[0] ?? "all";
 
   const formattedWindow = spansDays
@@ -575,7 +576,7 @@ export function EventSheet({
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/80 bg-surface-subtle/60 px-4 py-3">
                 <div className="flex flex-col gap-0.5">
                   <span className="text-[11px] font-medium text-muted-foreground">
-                    {tSheet("estimatedEffect")}
+                    {pairedLift != null ? tSheet("estimatedEffect") : tCommon("chart.declaredImpact")}
                   </span>
                   <div className="flex flex-wrap items-baseline gap-2">
                     <span
@@ -584,13 +585,9 @@ export function EventSheet({
                         isHighLift ? "text-brand-primary" : "text-foreground"
                       )}
                     >
-                      +{event.estimatedLiftPct}%
-                    </span>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {tSheet("rangeCompact", {
-                        low: event.liftRangeLowPct,
-                        high: event.liftRangeHighPct,
-                      })}
+                      {pairedLift != null
+                        ? format.number(pairedLift / 100, { style: "percent", signDisplay: "exceptZero" })
+                        : tCommon(`impact.${event.expectedImpact}`)}
                     </span>
                   </div>
                 </div>

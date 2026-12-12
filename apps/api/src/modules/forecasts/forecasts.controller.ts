@@ -22,6 +22,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { TenantIsolationGuard } from '../auth/tenant-isolation.guard';
 import { EventReadService } from '../events/event-read.service';
 import { choice, isoDate, readContext, tenant, uuid } from '../read-context';
+import { HttpMlForecastEngine } from './engine/http-ml.engine';
 import { ForecastRefreshService } from './engine/forecast-refresh.service';
 import { ForecastAnalyticsService } from './forecast-analytics.service';
 import { ForecastReadService, forecastHorizons } from './forecast-read.service';
@@ -66,6 +67,7 @@ export class ForecastsController {
     private readonly geo: GeoForecastService,
     private readonly capacity: CapacityService,
     private readonly refresh: ForecastRefreshService,
+    private readonly engine: HttpMlForecastEngine,
     private readonly events: EventReadService,
     private readonly alerts: AlertReadService,
   ) {}
@@ -122,27 +124,30 @@ export class ForecastsController {
         if (channels && !channels.includes(pinned.channel as AppChannelId)) {
           throw new BadRequestException('Channel does not match the forecast run.');
         }
-        const markPeak = <T extends { timestamp: Date }>(point: T) =>
-          ({ ...point, isPeak: peakKeys.has(`${runId}:${+point.timestamp}`) });
+        const markPeak = <T extends { timestamp: Date; isModelPeak: boolean }>(point: T) =>
+          ({ ...point, isPeak: (pinned.provenance.source === 'model' && point.isModelPeak)
+            || peakKeys.has(`${runId}:${+point.timestamp}`) });
         return { ...pinned, series: pinned.series.map(markPeak), focusPoint: markPeak(pinned.focusPoint) };
       }
 
       const bankIds = await this.resolveScopedBanks(db, scope, query.bankIds);
       const snapshot = await this.reads.getSnapshot(db, bankIds, context, { horizon, channels });
+      const windowEnd = +snapshot.forecastStart + ({ '1h': 1, '24h': 24, '7d': 168 }[horizon]) * 3_600_000;
       const scopedAlerts = active.filter(
         (a) =>
           (!a.bankId || bankIds.includes(a.bankId as AppBankId))
-          && (!channels || channels.includes(a.channel as AppChannelId)),
+          && (!channels || channels.includes(a.channel as AppChannelId))
+          && a.forecastRunId !== null && snapshot.runIds.includes(a.forecastRunId) && +a.peakAt < windowEnd,
       );
       const activePeakChannels = new Set(
-        active
+        scopedAlerts
           .filter((a) => !a.bankId || bankIds.includes(a.bankId as AppBankId))
           .map((a) => a.channel),
       );
-      const channelMix = await this.reads.getChannelMix(db, bankIds, context, horizon, activePeakChannels);
+      const channelMix = await this.reads.getChannelMix(db, bankIds, context, horizon, activePeakChannels, channels);
 
       const series = snapshot.timeline.map((point) => {
-        const crossed = snapshot.thresholdValue !== null
+        const crossed = point.timestamp >= snapshot.forecastStart && snapshot.thresholdValue !== null
           && point.forecast !== null
           && point.forecast >= snapshot.thresholdValue;
         const flagged = point.runIds.some((id) => peakKeys.has(`${id}:${+point.timestamp}`));
@@ -150,7 +155,8 @@ export class ForecastsController {
           ...point,
           baseline: point.usualVolume ?? undefined,
           threshold: snapshot.thresholdValue ?? undefined,
-          isPeak: flagged || crossed,
+          isPeak: flagged || point.isModelPeak,
+          thresholdCrossed: crossed,
           eventId: undefined as string | undefined,
         };
       });
@@ -209,7 +215,7 @@ export class ForecastsController {
         .map((pt) => (((pt.upperBound! - pt.lowerBound!) / 2) / pt.forecast!) * 100);
       const avgUncertaintyPct = uncPcts.length
         ? Math.round((uncPcts.reduce((s, v) => s + v, 0) / uncPcts.length) * 10) / 10
-        : 11.2;
+        : null;
 
       const nextAlert = scopedAlerts[0];
       const baseSummary = snapshot.horizons.find((item) => item.horizon === horizon);
@@ -221,6 +227,11 @@ export class ForecastsController {
         forecastStart: snapshot.forecastStart,
         availability: baseSummary?.totalForecast != null ? 'available' : snapshot.availability,
         runIds: snapshot.runIds,
+        provenance: {
+          ...snapshot.provenance,
+          source: snapshot.provenance.source === 'model' && this.engine.modelAvailable === false
+            ? 'saved_model' : snapshot.provenance.source,
+        },
         thresholdValue: snapshot.thresholdValue,
         series,
         channelMix,
@@ -228,7 +239,7 @@ export class ForecastsController {
           ...baseSummary,
           peakTimestamp: peak?.timestamp ?? null,
           peakVolume: peak?.forecast ?? null,
-          peakCount: Math.max(peakCount, scopedAlerts.length),
+          peakCount,
           highPeakCount: scopedAlerts.filter((a) => a.severity === 'high').length,
           avgUncertaintyPct,
           nextPeakAt: nextAlert?.peakAt.toISOString(),

@@ -25,7 +25,7 @@ import {
   type NetworkTrendResponse,
   type NotificationItem,
 } from "@/lib/data";
-import { apiFetch } from "./client";
+import { ApiRequestError, apiFetch } from "./client";
 import { IS_API_MODE } from "./config";
 import {
   mapApiAlert,
@@ -72,32 +72,41 @@ function useApiQuery<T>(
   path: string | null,
   fallback: T,
   transform: (raw: unknown) => T,
-  revision: number
+  revision: number,
+  apiEmpty: T = fallback,
+  setStatus?: (data: T, status: "loading" | "unavailable" | "ready" | "stale") => T,
 ): T {
   const { token } = useDemoSession();
-  const [data, setData] = React.useState<T | null>(null);
+  const [result, setResult] = React.useState<{ path: string; token: string; data: T | null; failed: boolean } | null>(null);
   const transformRef = React.useRef(transform);
   transformRef.current = transform;
 
   React.useEffect(() => {
-    if (!enabled || !token || !path) {
-      setData(null);
-      return;
-    }
+    if (!enabled || !token || !path) return;
     const controller = new AbortController();
     apiFetch<unknown>(path, { token, signal: controller.signal })
       .then((raw) => {
         if (!controller.signal.aborted) {
-          setData(transformRef.current(raw));
+          setResult({ path, token, data: transformRef.current(raw), failed: false });
         }
       })
-      .catch(() => {
-        // Keep last valid snapshot or fallback quietly on abort/transient error
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        const denied = error instanceof ApiRequestError && [401, 403, 404].includes(error.status);
+        setResult((previous) => ({
+          path, token, failed: true,
+          data: !denied && previous?.path === path && previous.token === token ? previous.data : null,
+        }));
       });
     return () => controller.abort();
   }, [enabled, token, path, revision]);
 
-  return enabled && data !== null ? data : fallback;
+  if (!enabled) return fallback;
+  const current = result?.path === path && result.token === token ? result : null;
+  const data = current?.data ?? apiEmpty;
+  const status = current?.data != null ? current.failed ? "stale" : "ready"
+    : current?.failed ? "unavailable" : "loading";
+  return setStatus ? setStatus(data, status) : data;
 }
 
 export function useForecastQuery(
@@ -122,7 +131,9 @@ export function useForecastQuery(
     path,
     fallback,
     (raw) => mapApiForecast(raw as ApiForecastDto, horizon),
-    apiRevision
+    apiRevision,
+    mapApiForecast({ horizon, thresholdValue: null, series: [], summary: {} }, horizon),
+    (data, status) => ({ ...data, status }),
   );
 }
 
@@ -148,7 +159,7 @@ export function useTimelineQuery(
     path,
     fallback,
     (raw) => (raw as ApiTimelineDto).items ?? [],
-    apiRevision
+    apiRevision, []
   );
 }
 
@@ -177,7 +188,10 @@ export function useModelMetricsQuery(
     path,
     fallback,
     (raw) => raw as ApiMetricsDto,
-    apiRevision
+    apiRevision,
+    { modelName: "", baselineName: "", mape: 0, baselineMape: 0, improvementFactor: 0,
+      peaksCaught: 0, peaksTotal: 0, peakDetectionRate: 0, falseAlarms: 0, falseAlarmRate: 0,
+      lastEvaluatedAt: "", byHorizon: [], testSeries: [] }
   );
 }
 
@@ -199,7 +213,7 @@ export function useEventsQuery(ctx: DataQueryContext): EventItem[] {
     path,
     fallback,
     (raw) => (Array.isArray(raw) ? (raw as ApiEventDto[]).map((d) => mapApiEvent(d)) : []),
-    apiRevision
+    apiRevision, []
   );
 
   // Apply client-side multi-channel / multi-bank filter if caller narrowed beyond query params
@@ -269,7 +283,7 @@ export function useEventImpactQuery(
     path,
     fallback,
     (raw) => (event ? mapApiEventImpact(raw as ApiEventImpactDto, event) : null),
-    apiRevision
+    apiRevision, null
   );
 }
 
@@ -300,7 +314,7 @@ export function useAlertFeedQuery(ctx: DataQueryContext) {
       const feed = raw as { items?: ApiAlertDto[]; asOf?: string };
       return { items: (feed.items ?? []).map(mapApiAlert), asOf: feed.asOf };
     },
-    apiRevision
+    apiRevision, { items: [], asOf: undefined }
   );
 }
 
@@ -497,7 +511,9 @@ export function useGeoForecastQuery(
     path,
     fallback,
     (raw) => mapApiGeo(raw as ApiGeoDto),
-    apiRevision
+    apiRevision,
+    { ...options, nowIso: "", wilayas: [], topSurging: [], totalVolume: 0,
+      peakWilayaCount: 0, northPeakCount: 0, minVolume: 0, maxVolume: 0 }
   );
 }
 
@@ -546,7 +562,7 @@ export function useNetworkTrendQuery(
     path,
     fallback,
     (raw) => raw as NetworkTrendResponse,
-    apiRevision
+    apiRevision, { horizon, nowIso: "", deltaPct: 0, horizons: [], series: [] }
   );
 }
 

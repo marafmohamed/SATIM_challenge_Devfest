@@ -158,8 +158,11 @@ The model roughly **halves the baseline error** at every horizon. The +1h first-
 2. Put the challenge pack CSV files in `student_pack_devFest/` at the repository root (the folder is gitignored; the pack is not redistributed). The API seed imports the real hourly history from it, and the ML service reads its history from it.
 3. Start PostgreSQL, the API, the web app and the ML service. The API applies versioned migrations and seeds the data. If you have a volume initialized by an earlier `db:push`, follow the one-time [legacy upgrade steps](docs/BACKEND_SCAFFOLD.md#database-migrations) first.
    ```bash
-   docker compose --profile ml up --build
+   docker compose up --build
    ```
+
+The API warms missing forecasts after the model becomes healthy. Check for **Model forecast** and the issue time in the chart legend before presenting. The default application clock is anchored to the first hour after the challenge history. The five-step replay has its own explicitly simulated observations. A model outage uses a compatible saved run or a labeled baseline estimate.
+
 4. Open the services:
    - **Frontend (FR / EN):** `http://localhost:3000` (`/en` or `/fr`)
    - **API Health:** `http://localhost:4000/api/health`

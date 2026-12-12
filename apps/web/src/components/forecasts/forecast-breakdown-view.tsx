@@ -153,13 +153,13 @@ export function ForecastBreakdownView() {
   const activeSeries: ForecastPoint[] = React.useMemo(() => {
     const nowMs = Date.parse(hourly7d.nowIso);
     const future = hourly7d.series.filter(
-      (p) => Date.parse(p.timestamp) >= nowMs
+      (p) => Date.parse(p.timestamp) >= nowMs && p.forecastAvailable !== false
     );
-    const source = (future.length >= 2 ? future : hourly7d.series.slice(-169)).map(
+    const source = future.map(
       (p) => ({ ...p, actual: undefined })
     );
-    if (horizonMode === "1h") return source.slice(0, 2);
-    if (horizonMode === "24h") return source.slice(0, 25);
+    if (horizonMode === "1h") return source.slice(0, 1);
+    if (horizonMode === "24h") return source.slice(0, 24);
     return source;
   }, [hourly7d.series, hourly7d.nowIso, horizonMode]);
 

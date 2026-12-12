@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, desc, eq, gt, gte, inArray, lt, lte, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import type { DatabaseReader } from '../../db/database.service';
 import {
   APP_CHANNELS,
@@ -10,7 +10,6 @@ import {
   banks,
   events,
   forecastPoints,
-  forecastRuns,
   hourlyVolumes,
   type EventRecord,
   type ForecastHorizon,
@@ -19,6 +18,7 @@ import type { TenantScope } from '../auth/auth.types';
 import { visibleEvent } from '../events/event-read.service';
 import { HOUR_MS, type ReadContext } from '../read-context';
 import { suggestedActionForChannel } from './engine/alert-evaluator.service';
+import { selectForecastRuns } from './forecast-selection';
 import { WILAYAS_META, type WilayaMetaRecord } from './wilayas-meta';
 import { WILAYA_SHARES } from './wilaya-shares';
 
@@ -128,21 +128,7 @@ export class GeoForecastService {
     let peakScoreMax: number | null = null;
 
     if (options.mode === 'forecast') {
-      const runs = await db
-        .selectDistinctOn([forecastRuns.bankId, forecastRuns.channel], {
-          id: forecastRuns.id,
-          channel: forecastRuns.channel,
-        })
-        .from(forecastRuns)
-        .where(and(
-          eq(forecastRuns.isReplay, replay),
-          inArray(forecastRuns.bankId, bankIds),
-          inArray(forecastRuns.channel, channels),
-          lte(forecastRuns.issuedAt, asOf),
-          lte(forecastRuns.forecastStart, windowStart),
-          gt(sql`${forecastRuns.forecastStart} + ${forecastRuns.horizonHours} * interval '1 hour'`, windowStart),
-        ))
-        .orderBy(forecastRuns.bankId, forecastRuns.channel, desc(forecastRuns.issuedAt), desc(forecastRuns.id));
+      const runs = await selectForecastRuns(db, bankIds, channels, context);
 
       if (runs.length > 0) {
         const runChannel = new Map(runs.map((r) => [r.id, r.channel as AppChannelId]));

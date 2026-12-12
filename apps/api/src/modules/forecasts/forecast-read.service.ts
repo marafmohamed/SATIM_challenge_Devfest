@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, desc, eq, gt, gte, inArray, lt, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lt, lte, ne, sql } from 'drizzle-orm';
 import type { DatabaseReader } from '../../db/database.service';
 import { APP_BANKS, APP_CHANNELS, type AppBankId, type AppChannelId } from '../../db/dataset-mapping';
 import {
@@ -10,6 +10,8 @@ import type { ReadContext } from '../read-context';
 import { HOUR_MS, REPLAY_BANKS, REPLAY_CHANNELS } from '../read-context';
 import type { TenantScope } from '../auth/auth.types';
 import { bankHourlyThresholdFor } from './engine/alert-evaluator.service';
+
+import { runSource, selectForecastRuns } from './forecast-selection';
 
 const HISTORY_HOURS = 24;
 const CHART_HOURS = 24;
@@ -91,6 +93,7 @@ export class ForecastReadService {
     if (expectedSeries === 0) {
       return {
         availability: 'unavailable' as const,
+        provenance: { source: 'unavailable' as const, issuedAt: null, modelVersions: [], intervalLevel: null },
         forecastStart: new Date(forecastStart),
         runIds: [] as string[],
         horizons: horizons.map(({ horizon, hours }) => ({
@@ -101,26 +104,16 @@ export class ForecastReadService {
       };
     }
 
-    const runs = await db.selectDistinctOn([forecastRuns.bankId, forecastRuns.channel], {
-      id: forecastRuns.id,
-    }).from(forecastRuns)
-      .where(and(
-        inArray(forecastRuns.bankId, bankIds),
-        inArray(forecastRuns.channel, channelCodes),
-        eq(forecastRuns.isReplay, replay),
-        lte(forecastRuns.issuedAt, asOf),
-        lte(forecastRuns.forecastStart, new Date(forecastStart)),
-        gt(
-          sql`${forecastRuns.forecastStart} + ${forecastRuns.horizonHours} * interval '1 hour'`,
-          new Date(forecastStart),
-        ),
-      ))
-      .orderBy(
-        asc(forecastRuns.bankId),
-        asc(forecastRuns.channel),
-        desc(forecastRuns.issuedAt),
-        desc(forecastRuns.id),
-      );
+    const runs = await selectForecastRuns(db, bankIds, channelCodes, context);
+    const sources = new Set(runs.map(runSource));
+    const source = sources.size > 1 ? 'mixed' : sources.values().next().value ?? 'unavailable';
+    const provenance = {
+      source,
+      issuedAt: runs.length ? new Date(Math.min(...runs.map((run) => +run.issuedAt))) : null,
+      modelVersions: [...new Set(runs.map((run) => run.modelVersion))],
+      intervalLevel: runs.length && runs.every((run) => run.intervalLevel === runs[0].intervalLevel)
+        ? Number(runs[0].intervalLevel) : null,
+    };
     const runIds = runs.map(({ id }) => id);
 
     const forecastRows = await db.select().from(forecastPoints)
@@ -150,13 +143,14 @@ export class ForecastReadService {
       .where(and(
         inArray(forecastRuns.bankId, bankIds), inArray(forecastRuns.channel, channelCodes),
         eq(forecastRuns.isReplay, replay), lt(forecastRuns.issuedAt, forecastPoints.hourStart),
+        replay ? undefined : sql`${forecastRuns.modelVersion} like 'nounou-jury-v2%'`,
         gte(forecastPoints.hourStart, new Date(historyStart)),
         lt(forecastPoints.hourStart, new Date(historyEnd)),
       ))
       .orderBy(forecastRuns.bankId, forecastRuns.channel, forecastPoints.hourStart,
         desc(forecastRuns.issuedAt), desc(forecastRuns.id));
 
-    const forecastsByHour = new Map<number, Point[]>();
+    const forecastsByHour = new Map<number, typeof forecastRows>();
     for (const row of forecastRows) {
       const hour = row.hourStart.getTime();
       const points = forecastsByHour.get(hour) ?? [];
@@ -171,17 +165,29 @@ export class ForecastReadService {
       actualsByHour.set(hour, volumes);
     }
 
+    const runChannel = new Map(runs.map((run) => [run.id, run.channel]));
+    const modelRunIds = new Set(runs.filter((run) => runSource(run) === 'model').map((run) => run.id));
     const future = Array.from({ length: horizons[2].hours }, (_, offset) => {
       const hour = forecastStart + offset * HOUR_MS;
       const points = forecastsByHour.get(hour) ?? [];
       const bounds = combineBounds(points, expectedSeries);
+      const channels: Record<string, { forecast: number; usual: number; isPeak: boolean }> = {};
+      for (const point of points) {
+        const channel = runChannel.get(point.runId)!;
+        const entry = channels[channel] ??= { forecast: 0, usual: 0, isPeak: false };
+        entry.forecast += point.forecastVolume;
+        entry.usual += point.usualVolume ?? point.forecastVolume;
+        entry.isPeak ||= point.isPeak && modelRunIds.has(point.runId);
+      }
       return {
+        channels,
         timestamp: new Date(hour),
         forecast: sumComplete(points.map((point) => point.forecastVolume), expectedSeries),
         usualVolume: sumComplete(points.map((point) => point.usualVolume), expectedSeries),
         lowerBound: bounds.lowerBound,
         upperBound: bounds.upperBound,
         runIds: points.map((point) => point.runId).sort(),
+        isModelPeak: points.some((point) => point.isPeak && modelRunIds.has(point.runId)),
       };
     });
     const summaries = horizons.map(({ horizon, hours }) => {
@@ -217,6 +223,8 @@ export class ForecastReadService {
         lowerBound: bounds.lowerBound,
         upperBound: bounds.upperBound,
         runIds: points.map((point) => point.runId).sort(),
+        isModelPeak: false,
+        channels: undefined,
       };
     });
     const selectedHours = filters.horizon ? horizonHours[filters.horizon] : CHART_HOURS;
@@ -229,6 +237,8 @@ export class ForecastReadService {
       lowerBound: point.lowerBound,
       upperBound: point.upperBound,
       runIds: point.runIds,
+      isModelPeak: point.isModelPeak,
+      channels: point.channels,
     }));
     const availability = summaries[2].totalForecast !== null
       ? 'available'
@@ -253,6 +263,7 @@ export class ForecastReadService {
 
     return {
       availability,
+      provenance,
       forecastStart: new Date(forecastStart),
       runIds,
       horizons: summaries,
@@ -267,6 +278,7 @@ export class ForecastReadService {
     context: ReadContext,
     horizon: ForecastHorizon,
     activePeakChannels: Set<string>,
+    channels: string[] = [...APP_CHANNELS],
   ) {
     const replay = Boolean(context.demoStep);
     const bankIds = replay ? scopedBanks.filter((bank) => REPLAY_BANKS.includes(bank)) : scopedBanks;
@@ -274,20 +286,7 @@ export class ForecastReadService {
     const hours = horizonHours[horizon];
     const forecastEnd = forecastStart + hours * HOUR_MS;
 
-    const runs = await db.selectDistinctOn([forecastRuns.bankId, forecastRuns.channel], {
-      id: forecastRuns.id,
-      bankId: forecastRuns.bankId,
-      channel: forecastRuns.channel,
-    }).from(forecastRuns)
-      .where(and(
-        inArray(forecastRuns.bankId, bankIds),
-        inArray(forecastRuns.channel, [...APP_CHANNELS]),
-        eq(forecastRuns.isReplay, replay),
-        lte(forecastRuns.issuedAt, context.asOf),
-        lte(forecastRuns.forecastStart, new Date(forecastStart)),
-        gt(sql`${forecastRuns.forecastStart} + ${forecastRuns.horizonHours} * interval '1 hour'`, new Date(forecastStart)),
-      ))
-      .orderBy(asc(forecastRuns.bankId), asc(forecastRuns.channel), desc(forecastRuns.issuedAt), desc(forecastRuns.id));
+    const runs = await selectForecastRuns(db, bankIds, channels, context);
 
     const runChannel = new Map(runs.map((r) => [r.id, r.channel]));
     const runIds = runs.map((r) => r.id);
@@ -315,7 +314,7 @@ export class ForecastReadService {
     }
 
     const total = Array.from(volByChannel.values()).reduce((sum, v) => sum + v.forecast, 0);
-    return APP_CHANNELS.map((channel) => {
+    return APP_CHANNELS.filter((channel) => channels.includes(channel)).map((channel) => {
       const { forecast, usual } = volByChannel.get(channel)!;
       const sharePct = total > 0 ? Math.round((forecast / total) * 100) : 0;
       const deltaPct = usual > 0 ? Math.round(((forecast - usual) / usual) * 1000) / 10 : 0;
@@ -346,7 +345,7 @@ export class ForecastReadService {
     const series = await db.select({
       timestamp: forecastPoints.hourStart, forecast: forecastPoints.forecastVolume,
       lowerBound: forecastPoints.lowerBound, upperBound: forecastPoints.upperBound,
-      usualVolume: forecastPoints.usualVolume, actual: hourlyVolumes.volume,
+      usualVolume: forecastPoints.usualVolume, actual: hourlyVolumes.volume, isModelPeak: forecastPoints.isPeak,
     }).from(forecastPoints)
       .leftJoin(hourlyVolumes, and(
         eq(hourlyVolumes.bankId, run.bankId), eq(hourlyVolumes.channel, run.channel),
@@ -357,14 +356,18 @@ export class ForecastReadService {
       .orderBy(forecastPoints.hourStart);
     const focusPoint = series.find((point) => +point.timestamp === +focus);
     if (!focusPoint) throw new NotFoundException('Forecast run or bucket not found.');
-    return { runId, bankId: run.bankId, channel: run.channel, issuedAt: run.issuedAt, horizon, series, focusPoint };
+    return { runId, bankId: run.bankId, channel: run.channel, issuedAt: run.issuedAt, horizon, series, focusPoint,
+      provenance: { source: runSource(run), issuedAt: run.issuedAt,
+        modelVersions: [run.modelVersion], intervalLevel: Number(run.intervalLevel) } };
   }
 
-  async getEventImpact(db: DatabaseReader, scope: TenantScope, context: ReadContext, eventId: string, channel?: string) {
+  async getEventImpact(db: DatabaseReader, scope: TenantScope, context: ReadContext, eventId: string, channel?: string, selectedRunIds?: string[]) {
     const rows = await db.selectDistinctOn([forecastRuns.bankId, forecastRuns.channel, forecastPoints.hourStart], {
       bankId: forecastRuns.bankId, channel: forecastRuns.channel, runId: forecastRuns.id,
       eventVersion: forecastRunEvents.version, timestamp: forecastPoints.hourStart,
       withEvent: forecastPoints.forecastVolume, withoutEvent: forecastEventComparisons.forecastWithoutEvent,
+      usualVolume: forecastPoints.usualVolume, lowerBound: forecastPoints.lowerBound, upperBound: forecastPoints.upperBound,
+      isPeak: forecastPoints.isPeak, modelVersion: forecastRuns.modelVersion,
     }).from(forecastEventComparisons)
       .innerJoin(forecastPoints, and(eq(forecastPoints.runId, forecastEventComparisons.runId),
         eq(forecastPoints.hourStart, forecastEventComparisons.hourStart)))
@@ -376,6 +379,7 @@ export class ForecastReadService {
         lte(forecastRuns.issuedAt, context.asOf),
         scope.effectiveBankId ? eq(forecastRuns.bankId, scope.effectiveBankId) : undefined,
         channel ? eq(forecastRuns.channel, channel) : undefined,
+        selectedRunIds ? inArray(forecastRuns.id, selectedRunIds) : undefined,
       ))
       .orderBy(forecastRuns.bankId, forecastRuns.channel, forecastPoints.hourStart,
         desc(forecastRuns.issuedAt), desc(forecastRuns.id));

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, ServiceUnavailableException, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { and, desc, eq, gte, inArray, lt, or } from 'drizzle-orm';
 import { DatabaseService } from '../../../db/database.service';
 import {
@@ -43,6 +43,7 @@ import {
 } from './event-timing';
 import { HttpMlForecastEngine } from './http-ml.engine';
 import { topReasons } from './peak-drivers';
+import { runSource, selectForecastRuns } from '../forecast-selection';
 
 const HOUR_MS = 3_600_000;
 
@@ -72,8 +73,43 @@ export interface RefreshResult {
 }
 
 @Injectable()
-export class ForecastRefreshService {
+export class ForecastRefreshService implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(ForecastRefreshService.name);
+
+  private warmTimer?: NodeJS.Timeout;
+  private warming = false;
+
+  onApplicationBootstrap() {
+    if (process.env.ML_ENGINE_MODE?.trim().toLowerCase() !== 'http') return;
+    void this.warmForecasts();
+    this.warmTimer = setInterval(() => void this.warmForecasts(), 30_000).unref();
+  }
+
+  onApplicationShutdown() {
+    clearInterval(this.warmTimer);
+  }
+
+  private async warmForecasts() {
+    if (this.warming) return;
+    this.warming = true;
+    try {
+      const available = await this.engine.checkAvailability();
+      const asOf = getAppReferenceTime();
+      const runs = await selectForecastRuns(this.database.db, [...APP_BANKS], [...APP_CHANNELS], { asOf, demoStep: null });
+      const nextHour = Math.ceil(+asOf / HOUR_MS) * HOUR_MS;
+      for (const bankId of APP_BANKS) {
+        const channels = APP_CHANNELS.filter((channel) => {
+          const run = runs.find((item) => item.bankId === bankId && item.channel === channel);
+          return !run || +run.forecastStart !== nextHour || (available && runSource(run) !== 'model');
+        });
+        if (channels.length) await this.refreshScope({ bankIds: [bankId], channels, reason: 'Forecast warm-up' });
+      }
+    } catch (error) {
+      this.logger.warn(`Forecast warm-up failed: ${(error as Error).message}`);
+    } finally {
+      this.warming = false;
+    }
+  }
 
   constructor(
     private readonly database: DatabaseService,
@@ -230,7 +266,7 @@ export class ForecastRefreshService {
             eligibleEvents: withoutEvents,
             history,
           });
-          withoutByEvent.set(ev.id, withoutRun);
+          if (withoutRun.modelVersion === withRun.modelVersion) withoutByEvent.set(ev.id, withoutRun);
         }
 
         await this.database.db.transaction(async (tx) => {
@@ -295,7 +331,7 @@ export class ForecastRefreshService {
             }
           }
 
-          await this.alertEvaluator.evaluateRun(tx, {
+          if (!withRun.modelVersion.startsWith('fallback')) await this.alertEvaluator.evaluateRun(tx, {
             runId: savedRun.id,
             bankId,
             channel,
@@ -354,6 +390,7 @@ export class ForecastRefreshService {
   }): Promise<{
     withPoints: EnginePredictResponse['points'];
     withoutPoints: EnginePredictResponse['points'];
+    modelVersion: string;
   }> {
     const { event, bankIds, channel } = params;
     const asOf = getAppReferenceTime();
@@ -406,6 +443,7 @@ export class ForecastRefreshService {
     const aggWith = new Map<number, EnginePredictResponse['points'][number]>();
     const aggWithout = new Map<number, EnginePredictResponse['points'][number]>();
 
+    const versions = new Set<string>();
     for (const bankId of effectiveBanks) {
       const bankRegions = bankRegionsMap.get(bankId) ?? [];
       const history = historyMap.get(`${bankId}|${channel}`) ?? [];
@@ -432,6 +470,12 @@ export class ForecastRefreshService {
           history,
         }),
       ]);
+
+      if (rWith.modelVersion !== rWithout.modelVersion) {
+        throw new ServiceUnavailableException('Matching forecast runs are unavailable.');
+      }
+      versions.add(rWith.modelVersion);
+      if (versions.size > 1) throw new ServiceUnavailableException('Matching forecast runs are unavailable.');
 
       for (let i = 0; i < rWith.points.length; i += 1) {
         const pw = rWith.points[i];
@@ -475,6 +519,7 @@ export class ForecastRefreshService {
 
     const sortedKeys = Array.from(aggWith.keys()).sort((a, b) => a - b);
     return {
+      modelVersion: [...versions][0],
       withPoints: sortedKeys.map((k) => aggWith.get(k)!),
       withoutPoints: sortedKeys.map((k) => aggWithout.get(k)!),
     };

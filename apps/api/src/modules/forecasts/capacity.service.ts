@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { and, desc, eq, gt, gte, ilike, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, eq, gt, gte, ilike, inArray, isNull, lt, or } from 'drizzle-orm';
 import type { DatabaseReader } from '../../db/database.service';
-import type { AppBankId, AppChannelId } from '../../db/dataset-mapping';
-import { banks, events, forecastPoints, forecastRuns } from '../../db/schema';
+import { APP_CHANNELS, type AppBankId, type AppChannelId } from '../../db/dataset-mapping';
+import { banks, events, forecastPoints } from '../../db/schema';
 import type { TenantScope } from '../auth/auth.types';
 import { visibleEvent } from '../events/event-read.service';
+import { selectForecastRuns } from './forecast-selection';
 import { HOUR_MS, type ReadContext } from '../read-context';
 import {
   RISK_THETA,
@@ -36,21 +37,7 @@ export class CapacityService {
         .from(banks).where(inArray(banks.id, bankIds))
       : [];
 
-    const runs = bankIds.length
-      ? await db
-        .selectDistinctOn([forecastRuns.bankId, forecastRuns.channel], {
-          id: forecastRuns.id, bankId: forecastRuns.bankId, channel: forecastRuns.channel, modelVersion: forecastRuns.modelVersion,
-        })
-        .from(forecastRuns)
-        .where(and(
-          eq(forecastRuns.isReplay, replay),
-          inArray(forecastRuns.bankId, bankIds),
-          lte(forecastRuns.issuedAt, context.asOf),
-          lte(forecastRuns.forecastStart, windowStart),
-          gt(sql`${forecastRuns.forecastStart} + ${forecastRuns.horizonHours} * interval '1 hour'`, windowStart),
-        ))
-        .orderBy(forecastRuns.bankId, forecastRuns.channel, desc(forecastRuns.issuedAt), desc(forecastRuns.id))
-      : [];
+    const runs = await selectForecastRuns(db, bankIds, [...APP_CHANNELS], context);
     const runById = new Map(runs.map((run) => [run.id, run]));
     const points = runs.length
       ? await db.select().from(forecastPoints).where(and(

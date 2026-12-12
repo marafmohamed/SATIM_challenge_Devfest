@@ -20,6 +20,7 @@ import { EventSheet } from "@/components/console/event-sheet";
 import {
   ForecastChart,
   ForecastChartLegend,
+  ForecastSourceLabel,
   useSeriesFocus,
 } from "@/components/console/forecast-chart";
 import { ChannelIcon } from "@/components/console/icons";
@@ -241,7 +242,7 @@ export function OverviewView() {
             className="mt-1.5 text-xl font-semibold text-foreground tabular-nums sm:text-2xl"
             title={format.number(forecast.summary.totalForecast)}
           >
-            {number(forecast.summary.totalForecast)}
+            {forecast.totalAvailable === false ? "—" : number(forecast.summary.totalForecast)}
           </dd>
           <dd
             className={cn(
@@ -254,7 +255,7 @@ export function OverviewView() {
             )}
           >
             <span>
-              {t("forecastVsUsual", {
+              {forecast.totalAvailable === false ? "—" : t("forecastVsUsual", {
                 change: format.number(forecast.summary.deltaPct / 100, {
                   style: "percent",
                   signDisplay: "exceptZero",
@@ -380,13 +381,13 @@ export function OverviewView() {
             </>
           }
           legend={
-            <ForecastChartLegend
+            <div className="flex flex-wrap items-center gap-2"><ForecastSourceLabel forecast={forecast} /><ForecastChartLegend
               showUncertainty
               hoveredSeries={chartFocus.hoveredSeries}
               onHoverSeries={chartFocus.setHoveredSeries}
               hiddenSeries={chartFocus.hiddenSeries}
               onToggleSeries={chartFocus.toggleSeries}
-            />
+            /></div>
           }
           footer={
             forecast.summary.eventDayAccuracyPct !== undefined ? (
@@ -461,6 +462,7 @@ export function OverviewView() {
           renderFullView={(modalZoom) => (
             <ForecastChart
               series={forecast.series}
+                status={forecast.status}
               granularity="hourly"
               nowIso={forecast.nowIso}
               thresholdValue={forecast.thresholdValue}
@@ -475,6 +477,7 @@ export function OverviewView() {
         >
           <ForecastChart
             series={forecast.series}
+                status={forecast.status}
             granularity="hourly"
             nowIso={forecast.nowIso}
             thresholdValue={forecast.thresholdValue}

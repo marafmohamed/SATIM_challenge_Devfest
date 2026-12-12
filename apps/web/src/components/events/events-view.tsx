@@ -431,7 +431,7 @@ export function EventsView({
         ),
       },
       {
-        accessorKey: "estimatedLiftPct",
+        accessorKey: "expectedImpact",
         header: t("table.impact"),
         cell: ({ row }) => {
           const evt = row.original;
@@ -445,7 +445,7 @@ export function EventsView({
                   : "bg-surface-subtle text-foreground ring-1 ring-border/70"
               )}
             >
-              +{evt.estimatedLiftPct}%
+              {tCommon(`impact.${evt.expectedImpact}`)}
             </span>
           );
         },
@@ -503,7 +503,7 @@ export function EventsView({
       columnVisibility: {
         updatedAt: !isOperator,
         bankId: isOperator,
-        estimatedLiftPct: isOperator,
+        expectedImpact: isOperator,
       },
     },
     onSortingChange: setSorting,
@@ -864,7 +864,7 @@ export function EventsView({
                                   : "bg-surface-subtle text-foreground ring-1 ring-border/70"
                               )}
                             >
-                              +{evt.estimatedLiftPct}%
+                              {tCommon(`impact.${evt.expectedImpact}`)}
                             </span>
                           </div>
 

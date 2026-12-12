@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, gt, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { DatabaseReader } from '../../db/database.service';
+import { APP_BANKS, APP_CHANNELS } from '../../db/dataset-mapping';
+import { runSource, selectForecastRuns } from '../forecasts/forecast-selection';
 import { alerts, events, forecastPoints, forecastRuns, type ForecastHorizon } from '../../db/schema';
 import type { TenantScope } from '../auth/auth.types';
 import { visibleEvent } from '../events/event-read.service';
@@ -42,6 +44,10 @@ export class AlertReadService {
           ? eq(alerts.bankId, bankId)
           : undefined;
 
+    const selectedRunIds = filters.status === 'acknowledged' ? [] : (
+      await selectForecastRuns(db, bankId ? [bankId] : filters.bankIds ?? [...APP_BANKS],
+        filters.channels ?? [...APP_CHANNELS], context)
+    ).filter((run) => ['model', 'replay'].includes(runSource(run))).map((run) => run.id);
     const rows = await db.select({
       id: alerts.id,
       type: alerts.type,
@@ -89,6 +95,8 @@ export class AlertReadService {
         filters.horizon ? eq(alerts.horizon, filters.horizon) : undefined,
         filters.status === 'acknowledged' ? acknowledgedCond : undefined,
         filters.status === 'active' ? activeCond : undefined,
+        or(acknowledgedCond, and(inArray(alerts.forecastRunId, selectedRunIds),
+          gte(alerts.peakAt, asOf))),
         // Hide unacknowledged alerts on hours the peak model scored below its cutoff (fired by
         // thresholds alone before the rule required both). Acknowledged ones stay as history;
         // alerts without a score (demo replay) are kept.

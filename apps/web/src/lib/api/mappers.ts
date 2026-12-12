@@ -234,6 +234,7 @@ export function mapApiAlert(dto: ApiAlertDto): AlertItem {
 }
 
 export interface ApiForecastDto {
+  provenance?: ForecastResponse["provenance"];
   horizon: ForecastHorizon;
   nowIso?: string;
   asOf?: string;
@@ -248,6 +249,8 @@ export interface ApiForecastDto {
     usualVolume?: number | null;
     threshold?: number | null;
     isPeak?: boolean;
+    thresholdCrossed?: boolean;
+    channels?: ForecastResponse["series"][number]["channels"];
     eventId?: string;
     eventIds?: string[];
   }>;
@@ -267,18 +270,19 @@ export interface ApiForecastDto {
 }
 
 export function mapApiForecast(dto: ApiForecastDto, fallbackHorizon: ForecastHorizon): ForecastResponse {
-  const threshold = dto.thresholdValue ?? 45_000;
+  const threshold = dto.thresholdValue ?? 0;
   const series: ForecastPoint[] = (dto.series ?? [])
-    .filter((pt) => pt.forecast !== null || pt.actual !== null)
     .map((pt) => {
-      const f = pt.forecast ?? pt.actual ?? 0;
-      const half = Math.round(f * 0.11);
       return {
         timestamp: pt.timestamp,
         ...(pt.actual !== null && pt.actual !== undefined ? { actual: pt.actual } : {}),
-        forecast: f,
-        lowerBound: pt.lowerBound ?? Math.max(0, f - half),
-        upperBound: pt.upperBound ?? f + half,
+        forecast: pt.forecast ?? 0,
+        forecastAvailable: pt.forecast != null,
+        lowerBound: pt.lowerBound ?? 0,
+        upperBound: pt.upperBound ?? 0,
+        intervalAvailable: pt.lowerBound != null && pt.upperBound != null,
+        thresholdCrossed: pt.thresholdCrossed,
+        channels: pt.channels,
         ...(pt.baseline !== null && pt.baseline !== undefined
           ? { baseline: pt.baseline }
           : pt.usualVolume !== null && pt.usualVolume !== undefined
@@ -300,18 +304,20 @@ export function mapApiForecast(dto: ApiForecastDto, fallbackHorizon: ForecastHor
 
   return {
     horizon: dto.horizon ?? fallbackHorizon,
+    provenance: dto.provenance,
+    totalAvailable: dto.summary?.totalForecast != null,
     nowIso: dto.nowIso ?? dto.asOf ?? new Date().toISOString(),
     thresholdValue: threshold,
     series,
     channelMix,
     summary: {
-      totalForecast: dto.summary?.totalForecast ?? series.reduce((s, p) => s + p.forecast, 0),
+      totalForecast: dto.summary?.totalForecast ?? 0,
       deltaPct: dto.summary?.deltaPct ?? 0,
       peakTimestamp: dto.summary?.peakTimestamp ?? series[0]?.timestamp ?? new Date().toISOString(),
       peakVolume: dto.summary?.peakVolume ?? 0,
       peakCount: dto.summary?.peakCount ?? series.filter((p) => p.isPeak).length,
       highPeakCount: dto.summary?.highPeakCount ?? 0,
-      avgUncertaintyPct: dto.summary?.avgUncertaintyPct ?? 11.2,
+      avgUncertaintyPct: dto.summary?.avgUncertaintyPct ?? 0,
       nextPeakAt: dto.summary?.nextPeakAt,
       nextPeakChannel: dto.summary?.nextPeakChannel ? asChannel(dto.summary.nextPeakChannel) : undefined,
       nextPeakDeltaPct: dto.summary?.nextPeakDeltaPct,
@@ -320,6 +326,7 @@ export function mapApiForecast(dto: ApiForecastDto, fallbackHorizon: ForecastHor
 }
 
 export interface ApiEventImpactDto {
+  modelVersion?: string | null;
   eventId: string;
   isHypothetical?: boolean;
   primaryChannel: string;
@@ -341,6 +348,7 @@ export function mapApiEventImpact(dto: ApiEventImpactDto, event: EventItem): Eve
       channel: asChannel(s.channel),
     })),
     peakComposition: dto.peakComposition,
+    modelVersion: dto.modelVersion,
     factors: dto.factors ?? [],
     isHypothetical: Boolean(dto.isHypothetical),
   };

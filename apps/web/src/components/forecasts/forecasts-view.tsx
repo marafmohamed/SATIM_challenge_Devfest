@@ -72,6 +72,7 @@ import {
   EventComparisonLegend,
   ForecastChart,
   ForecastChartLegend,
+  ForecastSourceLabel,
   useSeriesFocus,
 } from "@/components/console/forecast-chart";
 import { ChannelMixChart } from "@/components/console/channel-mix-chart";
@@ -215,7 +216,7 @@ export function ForecastsView() {
   const forecastHourlyWindow: ForecastPoint[] = hourly7d.series;
   const maxHourlyIdx = Math.max(1, forecastHourlyWindow.length - 1);
   const nowIdx = React.useMemo(() => {
-    const idx = forecastHourlyWindow.findIndex((p) => p.timestamp >= nowIso);
+    const idx = forecastHourlyWindow.findIndex((p) => Date.parse(p.timestamp) >= Date.parse(nowIso));
     return idx >= 0 ? idx : Math.floor(maxHourlyIdx / 2);
   }, [forecastHourlyWindow, nowIso, maxHourlyIdx]);
 
@@ -224,13 +225,13 @@ export function ForecastsView() {
       if (mode === "1h") {
         return {
           start: Math.max(0, nowIdx - 3),
-          end: Math.min(maxHourlyIdx, nowIdx + 1),
+          end: Math.min(maxHourlyIdx, nowIdx),
         };
       }
       if (mode === "24h") {
         return {
           start: Math.max(0, nowIdx - 24),
-          end: Math.min(maxHourlyIdx, nowIdx + 24),
+          end: Math.min(maxHourlyIdx, nowIdx + 23),
         };
       }
       if (mode === "custom") {
@@ -253,10 +254,16 @@ export function ForecastsView() {
   );
 
   React.useEffect(() => {
-    const minFutureEnd = Math.min(maxHourlyIdx, nowIdx + 1);
-    setWindowEnd((prev) => Math.max(minFutureEnd, Math.min(prev, maxHourlyIdx)));
-    setWindowStart((prev) => Math.min(prev, nowIdx));
-  }, [maxHourlyIdx, nowIdx]);
+    if (forecastHourlyWindow.length === 0) return;
+    if (horizonMode !== "custom") {
+      const bounds = computeHorizonBounds(horizonMode);
+      setWindowStart(bounds.start);
+      setWindowEnd(bounds.end);
+    } else {
+      setWindowStart((previous) => Math.min(previous, nowIdx));
+      setWindowEnd((previous) => Math.max(nowIdx, Math.min(previous, maxHourlyIdx)));
+    }
+  }, [computeHorizonBounds, forecastHourlyWindow.length, horizonMode, maxHourlyIdx, nowIdx]);
 
   const historicalTimeline = React.useMemo(
     () => fullTimeline.filter((p) => p.actual !== undefined),
@@ -500,22 +507,23 @@ export function ForecastsView() {
 
   // KPIs, Channel Mix, and AI Summary calculate strictly over the future forecast portion (> Now)
   const activeFuturePoints: ForecastPoint[] = React.useMemo(() => {
-    const future = activeSeries.filter((p) => p.actual === undefined);
-    return future.length > 0 ? future : activeSeries;
-  }, [activeSeries]);
+    return activeSeries.filter((p) => Date.parse(p.timestamp) >= Date.parse(nowIso) && p.forecastAvailable !== false);
+  }, [activeSeries, nowIso]);
 
   // Reconcile channel mix volumes to the selected future forecast window total
   const scopedChannelMix = React.useMemo(() => {
-    const windowTotal = activeFuturePoints.reduce(
-      (acc, p) => acc + p.forecast,
-      0
-    );
-    const baseTotal = hourly7d.channelMix.reduce((acc, c) => acc + c.volume, 0);
-    if (baseTotal <= 0) return hourly7d.channelMix;
-    return hourly7d.channelMix.map((item) => ({
-      ...item,
-      volume: Math.round((item.volume / baseTotal) * windowTotal),
-    }));
+    if (!activeFuturePoints.some((point) => point.channels)) return hourly7d.channelMix;
+    const windowTotal = activeFuturePoints.reduce((sum, point) => sum + point.forecast, 0);
+    return hourly7d.channelMix.map((item) => {
+      const entries = activeFuturePoints.flatMap((point) => point.channels?.[item.channel] ?? []);
+      const volume = entries.reduce((sum, entry) => sum + entry.forecast, 0);
+      const usual = entries.reduce((sum, entry) => sum + entry.usual, 0);
+      return {
+        ...item, volume, sharePct: windowTotal > 0 ? Math.round(volume / windowTotal * 100) : 0,
+        deltaPct: usual > 0 ? Math.round((volume / usual - 1) * 1000) / 10 : 0,
+        hasPeak: entries.some((entry) => entry.isPeak),
+      };
+    }).sort((a, b) => b.volume - a.volume);
   }, [activeFuturePoints, hourly7d.channelMix]);
 
   // History tab sliced timeline (retains DailyTimelinePoint peakDetected annotations)
@@ -529,6 +537,8 @@ export function ForecastsView() {
       slicedHistoryTimeline.map((d) => ({
         timestamp: d.timestamp,
         actual: d.actual,
+        forecastAvailable: d.forecastAvailable,
+        intervalAvailable: d.forecastAvailable,
         forecast: d.forecast,
         lowerBound: d.lowerBound,
         upperBound: d.upperBound,
@@ -665,7 +675,8 @@ export function ForecastsView() {
         id: "total-selected",
         label: t("kpi.totalSelected"),
         tooltip: t("kpi.totalSelectedTip"),
-        numericValue: peakStats.total,
+        numericValue: activeFuturePoints.length ? peakStats.total : undefined,
+        displayValue: activeFuturePoints.length ? undefined : "—",
         hero: true,
         compact: peakStats.total >= 100_000_000,
       },
@@ -673,7 +684,8 @@ export function ForecastsView() {
         id: "peak-volume",
         label: t("kpi.peakVolume"),
         tooltip: t("kpi.peakVolumeTip"),
-        numericValue: peakStats.peakPt?.forecast ?? 0,
+        numericValue: peakStats.peakPt?.forecast,
+        displayValue: peakStats.peakPt ? undefined : "—",
         tone: peakStats.peakPt?.isPeak ? "alert" : "default",
         subline: peakStats.peakPt
           ? format.dateTime(new Date(peakStats.peakPt.timestamp), {
@@ -690,7 +702,8 @@ export function ForecastsView() {
         id: "peaks-in-range",
         label: t("kpi.peaksInRange"),
         tooltip: t("kpi.peaksInRangeTip"),
-        numericValue: peakStats.peaksInRange,
+        numericValue: activeFuturePoints.length ? peakStats.peaksInRange : undefined,
+        displayValue: activeFuturePoints.length ? undefined : "—",
         tone: peakStats.peaksInRange > 0 ? "alert" : "positive",
       },
       {
@@ -700,7 +713,7 @@ export function ForecastsView() {
         displayValue: `±${formatPercent(peakStats.avgUnc)}`,
       },
     ],
-    [peakStats, t, format, formatPercent]
+    [peakStats, activeFuturePoints, t, format, formatPercent]
   );
 
   const scopeSummaryLabel = React.useMemo(() => {
@@ -814,14 +827,10 @@ export function ForecastsView() {
         id: "impact-lift",
         label: t("impact.kpi.estimatedLift"),
         tooltip: t("impact.kpi.estimatedLiftTip"),
-        displayValue: `+${activeChannelSummary.liftPct}%`,
+        displayValue: activeChannelSummary.liftPct === null ? "—" : formatPercent(activeChannelSummary.liftPct, "always"),
         hero: true,
         tone: activeChannelSummary.crossesThreshold ? "alert" : "default",
-        subline: t("impact.kpi.liftVolumeSub", {
-          delta: compactNum(comp.selectedEventLift),
-          low: activeChannelSummary.liftRangeLowPct,
-          high: activeChannelSummary.liftRangeHighPct,
-        }),
+        subline: t("impact.kpi.pairedDifference", { delta: compactNum(comp.selectedEventLift) }),
       },
       {
         id: "impact-before-after",
@@ -844,7 +853,7 @@ export function ForecastsView() {
         }),
       },
     ];
-  }, [activeImpact, activeChannelSummary, compactNum, format, t]);
+  }, [activeImpact, activeChannelSummary, compactNum, format, formatPercent, t]);
 
   // "What drives this forecast" horizontal attribution bar chart (tuned for compact left rail)
   const driversOption = React.useMemo<EChartsCoreOption>(() => {
@@ -1187,7 +1196,7 @@ export function ForecastsView() {
                 </Button>
               </div>
               <p className="text-xs leading-relaxed text-foreground">
-                {aiSummaryText ?? (peakStats.peaksInRange > 0
+                {activeFuturePoints.length === 0 ? tCommon("chart.unavailable") : aiSummaryText ?? (peakStats.peaksInRange > 0
                   ? t("aiSummaryPeak", {
                       scope: scopeSummaryLabel,
                       horizon: tCommon(`horizon.${horizonMode}`),
@@ -1268,7 +1277,7 @@ export function ForecastsView() {
               infoTooltip={t("chartInfo")}
               fullViewZoomable
               className={cn(showChannelMix && "lg:col-span-8")}
-              headerActions={<ChartZoomButtons zoom={forecastZoom} />}
+              headerActions={<><ForecastSourceLabel forecast={hourly7d} /><ChartZoomButtons zoom={forecastZoom} /></>}
               legend={
                 <ForecastChartLegend
                   showActual={hasPastInWindow}
@@ -1282,6 +1291,7 @@ export function ForecastsView() {
               renderFullView={(modalZoom) => (
                 <ForecastChart
                   series={activeSeries}
+                  status={hourly7d.status}
                   granularity="hourly"
                   nowIso={nowIso}
                   thresholdValue={activeSeries[0]?.threshold}
@@ -1301,6 +1311,7 @@ export function ForecastsView() {
             >
               <ForecastChart
                 series={activeSeries}
+                status={hourly7d.status}
                 granularity="hourly"
                 nowIso={nowIso}
                 thresholdValue={activeSeries[0]?.threshold}
@@ -1500,8 +1511,9 @@ export function ForecastsView() {
                 <ForecastChartLegend
                   showActual
                   showBaseline
-                  showUncertainty
-                  showQualityMarkers
+                  showForecast={slicedHistorySeries.some((p) => p.forecastAvailable !== false)}
+                  showUncertainty={slicedHistorySeries.some((p) => p.forecastAvailable !== false)}
+                  showQualityMarkers={slicedHistoryTimeline.some((p) => p.peakDetected !== undefined)}
                   hoveredSeries={historyFocus.hoveredSeries}
                   onHoverSeries={historyFocus.setHoveredSeries}
                   hiddenSeries={historyFocus.hiddenSeries}
@@ -1542,9 +1554,7 @@ export function ForecastsView() {
             {/* Live Model Quality side panel synced to filters, Year/Month & Scrubber */}
             <ChartCard
               title={t("quality.title")}
-              titleMeta={t("history.daysCount", {
-                count: slicedHistorySeries.length,
-              })}
+              titleMeta={t("quality.heldOut")}
               infoTooltip={t("quality.info")}
               className="lg:col-span-4"
               bodyClassName="flex flex-col justify-center px-5 py-6"
@@ -1573,7 +1583,7 @@ export function ForecastsView() {
                       </TooltipContent>
                     </Tooltip>
                     <span className="text-3xl font-bold leading-none tracking-tight text-status-ok tabular-nums">
-                      {formatPercent(qualityMetrics.mape)}
+                      {qualityMetrics.byHorizon.length ? formatPercent(qualityMetrics.mape) : "—"}
                     </span>
                   </div>
 
@@ -1599,7 +1609,7 @@ export function ForecastsView() {
                       </TooltipContent>
                     </Tooltip>
                     <span className="text-2xl font-semibold leading-none tracking-tight text-foreground tabular-nums sm:text-[26px]">
-                      {formatPercent(qualityMetrics.baselineMape)}
+                      {qualityMetrics.byHorizon.length ? formatPercent(qualityMetrics.baselineMape) : "—"}
                     </span>
                   </div>
                 </div>
@@ -1629,19 +1639,7 @@ export function ForecastsView() {
                       </TooltipContent>
                     </Tooltip>
                     <span className="text-2xl font-semibold leading-none tracking-tight text-foreground tabular-nums sm:text-[26px]">
-                      {qualityMetrics.peaksTotal > 0
-                        ? t("quality.ofTotal", {
-                            caught: qualityMetrics.peaksCaught,
-                            total: qualityMetrics.peaksTotal,
-                          })
-                        : "—"}
-                    </span>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {qualityMetrics.peaksTotal > 0
-                        ? t("quality.ratePct", {
-                            pct: formatPercent(qualityMetrics.peakDetectionRate),
-                          })
-                        : t("quality.noPeaksInRange")}
+                      {qualityMetrics.byHorizon.length ? formatPercent(qualityMetrics.peakDetectionRate) : "—"}
                     </span>
                   </div>
 
@@ -1674,12 +1672,7 @@ export function ForecastsView() {
                           : "text-foreground"
                       )}
                     >
-                      {format.number(qualityMetrics.falseAlarms)}
-                    </span>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {t("quality.ratePct", {
-                        pct: formatPercent(qualityMetrics.falseAlarmRate),
-                      })}
+                      {qualityMetrics.byHorizon.length ? formatPercent(qualityMetrics.falseAlarmRate) : "—"}
                     </span>
                   </div>
                 </div>
@@ -1708,7 +1701,7 @@ export function ForecastsView() {
                 nowIso={nowIso}
               />
 
-              {activeImpact && (
+              {!!activeImpact?.factors.length && (
                 <ChartCard
                   title={t("impact.driversTitle")}
                   infoTooltip={t("impact.driversInfo")}
@@ -1722,6 +1715,11 @@ export function ForecastsView() {
             </div>
 
             {/* Right Column: Event Identity, Channel Selector, Impact KPIs & Counterfactual Chart */}
+            {activeImpactEventObj && (!activeImpact || !activeChannelSummary) && (
+              <div className="grid min-h-48 place-items-center rounded-xl border bg-card px-5 text-sm text-muted-foreground lg:col-span-8">
+                {t("impact.comparisonPending")}
+              </div>
+            )}
             {activeImpact && activeChannelSummary && (
               <div className="flex flex-col gap-5 lg:col-span-8">
                 {/* 1. Event Title + Status (left) · Approve, View forecast & Details inline on the right */}
@@ -1759,6 +1757,7 @@ export function ForecastsView() {
                                     setSelectedChannels([
                                       activeImpact.selectedChannel,
                                     ]);
+                                    if (activeImpact.event.bankId) setSelectedBanks([activeImpact.event.bankId]);
                                     setHighlightedTs(
                                       activeImpact.peakComposition.peakTimestamp
                                     );
@@ -1777,6 +1776,7 @@ export function ForecastsView() {
                           className="h-8 gap-1 bg-card px-2.5 text-xs shadow-2xs"
                           onClick={() => {
                             setSelectedChannels([activeImpact.selectedChannel]);
+                            if (isOperator && activeImpact.event.bankId) setSelectedBanks([activeImpact.event.bankId]);
                             setHighlightedTs(
                               activeImpact.peakComposition.peakTimestamp
                             );
@@ -1823,8 +1823,8 @@ export function ForecastsView() {
                 <ChartCard
                   title={t("impact.chartTitle")}
                   titleMeta={`${tCommon(`channels.${activeImpact.selectedChannel}`)} · ${
-                    !isOperator
-                      ? tCommon(`banks.${account.bankId ?? "bank_a"}`)
+                    activeImpact.event.bankId || !isOperator
+                      ? tCommon(`banks.${activeImpact.event.bankId ?? account.bankId ?? "bank_a"}`)
                       : selectedBanks.length === 0
                         ? tCommon("banks.all")
                         : selectedBanks
@@ -1833,7 +1833,15 @@ export function ForecastsView() {
                   }`}
                   infoTooltip={t("impact.chartInfo")}
                   fullViewZoomable
-                  headerActions={<ChartZoomButtons zoom={impactZoom} />}
+                  headerActions={<>
+                    <span className="text-xs text-muted-foreground" title={activeImpact.modelVersion ?? undefined}>
+                      {activeImpact.modelVersion?.startsWith("fallback") ? tCommon("chart.source.fallback")
+                        : activeImpact.modelVersion?.startsWith("synthetic-replay") ? tCommon("chart.source.replay")
+                        : activeImpact.isHypothetical ? tCommon("chart.hypothetical")
+                        : tCommon("chart.source.model")}
+                    </span>
+                    <ChartZoomButtons zoom={impactZoom} />
+                  </>}
                   legend={
                     <EventComparisonLegend
                       showUncertainty
