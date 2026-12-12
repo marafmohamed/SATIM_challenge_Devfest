@@ -198,6 +198,11 @@
 }
 
 /* Subtle live peak pulse (respects prefers-reduced-motion) */
+@keyframes voice-recording-bar {
+  from { transform: scaleY(0.45); }
+  to { transform: scaleY(1); }
+}
+
 @keyframes satim-peak-pulse {
   0%,
   100% {

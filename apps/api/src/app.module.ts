@@ -10,6 +10,7 @@ import { DemoModule } from './modules/demo/demo.module';
 import { EventsModule } from './modules/events/events.module';
 import { HealthModule } from './modules/health/health.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { TranscriptionModule } from './modules/transcription/transcription.module';
 import { UsersModule } from './modules/users/users.module';
 
 @Module({
@@ -27,6 +28,7 @@ import { UsersModule } from './modules/users/users.module';
     AiAssistantModule,
     AgentModule,
     AssistantModule,
+    TranscriptionModule,
   ],
 })
 export class AppModule {}

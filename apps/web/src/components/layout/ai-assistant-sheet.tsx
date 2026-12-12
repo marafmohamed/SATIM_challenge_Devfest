@@ -16,11 +16,13 @@ import {
   DocumentTextIcon,
   ExclamationCircleIcon,
   MagnifyingGlassIcon,
+  MicrophoneIcon,
   PaperAirplaneIcon,
   PencilSquareIcon,
   StopIcon,
   TrashIcon,
   WrenchScrewdriverIcon,
+  XMarkIcon,
 } from "@heroicons/react/20/solid";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import ReactMarkdown, { type Components } from "react-markdown";
@@ -107,6 +109,7 @@ import {
 import { IS_API_MODE } from "@/lib/api/config";
 import { dataSource, type ChannelId, type EventCategory } from "@/lib/data";
 import { isSatimRole } from "@/lib/demo-accounts";
+import { useVoicePrompt } from "@/lib/use-voice-prompt";
 import { cn } from "@/lib/utils";
 
 interface AiAssistantContextValue {
@@ -867,6 +870,27 @@ export function AiAssistantProvider({
     ],
   );
 
+  const voice = useVoicePrompt({
+    scope: IS_API_MODE && open && view === "chat" && !pending ? `${account.email}:${chatId}:${pathname}` : "",
+    email: account.email,
+    token,
+    onTranscript: (transcript, send) => {
+      const prompt = [input.trim(), transcript].filter(Boolean).join("\n").slice(0, MESSAGE_LIMIT);
+      if (send && !pendingRun.current) void sendPrompt(prompt);
+      else setInput(prompt);
+    },
+  });
+  const recordingVoice = voice.phase === "recording";
+  const transcribingVoice = voice.phase === "transcribing";
+  const voiceBusy = voice.phase === "requesting" || transcribingVoice;
+  const microphoneLabel = t(recordingVoice ? "voice.review" : "voice.start");
+
+  function submitComposer() {
+    if (voiceBusy) return;
+    if (recordingVoice) void voice.finish(true);
+    else void sendPrompt(input);
+  }
+
   const regenerateLast = React.useCallback(() => {
     if (pending) return;
     let lastUserIdx = -1;
@@ -1383,10 +1407,43 @@ export function AiAssistantProvider({
                 if (pending) {
                   stopGeneration();
                 } else {
-                  void sendPrompt(input);
+                  submitComposer();
                 }
               }}
             >
+              {(voice.phase !== "idle" || voice.error) && (
+                <div className="mb-2 flex min-h-7 items-center gap-2 px-1">
+                  {recordingVoice && (
+                    <span aria-hidden="true" className="flex h-4 items-center gap-[3px] text-brand-primary">
+                      {[5, 11, 15, 10, 6].map((height, index) => (
+                        <span
+                          key={index}
+                          className="w-[3px] rounded-full bg-current motion-safe:animate-[voice-recording-bar_950ms_ease-in-out_infinite_alternate]"
+                          style={{ height, animationDelay: `${index * -145}ms` }}
+                        />
+                      ))}
+                    </span>
+                  )}
+                  <span
+                    role={voice.error ? "alert" : "status"}
+                    className={cn("text-xs font-medium", recordingVoice || voice.error ? "text-brand-primary" : "text-muted-foreground")}
+                  >
+                    {voice.error ? t(`voice.${voice.error}`) : recordingVoice ? t("voice.recording")
+                      : transcribingVoice ? t("voice.transcribing") : t("voice.requesting")}
+                  </span>
+                  {recordingVoice && (
+                    <time aria-hidden="true" className="text-xs tabular-nums text-muted-foreground">
+                      0:{String(Math.min(voice.elapsed, 30)).padStart(2, "0")}
+                    </time>
+                  )}
+                  {voice.phase !== "idle" && (
+                    <Button type="button" variant="ghost" size="icon-sm" className="ml-auto"
+                      onClick={voice.cancel} aria-label={t("voice.cancel")} title={t("voice.cancel")}>
+                      <XMarkIcon />
+                    </Button>
+                  )}
+                </div>
+              )}
               <InputGroup className="h-auto items-end bg-card">
                 <InputGroupTextarea
                   value={input}
@@ -1396,7 +1453,7 @@ export function AiAssistantProvider({
                   onKeyDown={(event) => {
                     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                       event.preventDefault();
-                      if (!pending) void sendPrompt(input);
+                      if (!pending) submitComposer();
                     }
                   }}
                   placeholder={t("inputPlaceholder")}
@@ -1404,6 +1461,23 @@ export function AiAssistantProvider({
                   className="max-h-[min(7rem,22dvh)] min-h-10 resize-none overflow-y-auto py-2.5 text-sm"
                 />
                 <InputGroupAddon align="inline-end" className="self-end pb-1.5 pr-1.5">
+                  {IS_API_MODE && !pending && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant={recordingVoice ? "secondary" : "ghost"}
+                          size="icon-sm"
+                          disabled={voiceBusy}
+                          aria-label={microphoneLabel}
+                          onClick={() => recordingVoice ? void voice.finish(false) : void voice.start()}
+                        >
+                          <MicrophoneIcon className={cn(recordingVoice && "text-brand-primary")} />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{microphoneLabel}</TooltipContent>
+                    </Tooltip>
+                  )}
                   {pending ? (
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -1424,10 +1498,10 @@ export function AiAssistantProvider({
                     <Button
                       type="submit"
                       size="icon-sm"
-                      disabled={!input.trim()}
-                      aria-label={t("send")}
+                      disabled={voiceBusy || (!recordingVoice && !input.trim())}
+                      aria-label={recordingVoice ? t("voice.send") : t("send")}
                     >
-                      <PaperAirplaneIcon />
+                      {transcribingVoice ? <ArrowPathIcon className="motion-safe:animate-spin" /> : <PaperAirplaneIcon />}
                     </Button>
                   )}
                 </InputGroupAddon>

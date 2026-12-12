@@ -4,6 +4,8 @@ topic: ai
 ---
 ## What the assistant can do
 Open the SATIM AI Agent with Ask AI in the top bar. The chat streams its progress and answer. It understands French, English and a mix of both, and local terms such as TPE, GAB, CIB, Edahabia or AADL.
+
+When voice input is configured, click the microphone, speak in English or French, then click Send. The agent receives the transcribed prompt. Click the microphone again to stop and review the transcript in the composer before sending.
 - Answer questions from the same database the dashboard uses, scoped to the signed-in role and bank. Ask about the next expected peak, forecast volumes, alerts and verification checks, estimated event impact and History model quality.
 - Look up events and their status: "status of my AADL declaration", "what is pending review", an event's history.
 - Explain the page you are on and the platform's features, roles and terms, using this guide, with its sources.
