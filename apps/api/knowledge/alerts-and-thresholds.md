@@ -3,7 +3,7 @@ title: Alerts and thresholds
 topic: alerts
 ---
 ## Expected volume peak alerts
-An alert fires when a forecast is expected to cross a configured threshold on a channel. It is called an "expected volume peak": it describes expected payment volume, not a technical overload. System health would need technical metrics (latency, error rate), which are not modelled here.
+An alert fires when two signals agree on an hour: the peak model flags it (peak score at or above its 0.30 cutoff) and the forecast crosses a configured threshold on the channel. A busy hour the model scores as routine does not raise an alert, even above the threshold. It is called an "expected volume peak": it describes expected payment volume, not a technical overload. System health would need technical metrics (latency, error rate), which are not modelled here.
 
 Each alert shows the channel, the horizon (1h, 24h, 7d), the expected peak time, the forecast volume versus the threshold, the 80% range, the priority (high, medium, low), the linked event when there is one, the reason, and a suggested verification action. Example: "Projected 24h volume of 2.48M exceeds the 2M threshold. The forecast accounts for Bank A's approved AADL campaign." with the action "Verify 3DS/OTP capacity with the acquiring bank and freeze gateway deployments during the window."
 

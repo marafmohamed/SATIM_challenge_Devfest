@@ -1,10 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { DatabaseReader } from '../../db/database.service';
 import { alerts, events, forecastPoints, forecastRuns, type ForecastHorizon } from '../../db/schema';
 import type { TenantScope } from '../auth/auth.types';
 import { visibleEvent } from '../events/event-read.service';
 import type { ReadContext } from '../read-context';
+
+/** The peak model's alert cutoff: an hour scored below it is not an expected volume peak. */
+export const PEAK_MODEL_CUTOFF = 0.3;
 import { pickSuggestedAction } from './suggested-action';
 
 const severityOrder = sql`case ${alerts.severity} when 'high' then 1 when 'medium' then 2 else 3 end`;
@@ -86,6 +89,10 @@ export class AlertReadService {
         filters.horizon ? eq(alerts.horizon, filters.horizon) : undefined,
         filters.status === 'acknowledged' ? acknowledgedCond : undefined,
         filters.status === 'active' ? activeCond : undefined,
+        // Hide unacknowledged alerts on hours the peak model scored below its cutoff (fired by
+        // thresholds alone before the rule required both). Acknowledged ones stay as history;
+        // alerts without a score (demo replay) are kept.
+        or(acknowledgedCond, isNull(forecastPoints.peakScore), gte(forecastPoints.peakScore, PEAK_MODEL_CUTOFF)),
         filters.status === 'active' && !scope.isOperator
           ? gt(sql`${alerts.peakAt} + interval '1 hour'`, asOf) : undefined,
         filters.id ? eq(alerts.id, filters.id) : undefined,
