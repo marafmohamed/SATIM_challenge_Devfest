@@ -39,6 +39,12 @@ export class AiAssistantController {
     return this.aiAssistant.summarizeForecast(body, request.tenantScope!);
   }
 
+  @Post('daily-brief')
+  @UseGuards(AuthGuard)
+  dailyBrief(@Body() body: unknown, @Req() request: AuthenticatedRequest) {
+    return this.aiAssistant.dailyBrief(body, request.tenantScope!);
+  }
+
   @Post('ask')
   @UseGuards(AuthGuard)
   ask(@Body() body: { question?: string; locale?: SupportedLocale }) {

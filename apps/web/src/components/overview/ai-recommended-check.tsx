@@ -18,6 +18,8 @@ import { AiButton } from "@/components/ui/ai-button";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { fetchAlertDetection } from "@/lib/ai-summaries";
+import { IS_API_MODE } from "@/lib/api/config";
+import { DailyBriefSheet } from "@/components/overview/daily-brief-sheet";
 
 type AiDetection = { alertId: string; status: "loading" | "failed" } | { alertId: string; status: "ready"; text: string };
 
@@ -56,6 +58,7 @@ export function AiRecommendedCheck({
   const eventsCopy = useTranslations("eventsData");
   const format = useFormatter();
   const [expanded, setExpanded] = React.useState(false);
+  const [briefOpen, setBriefOpen] = React.useState(false);
   const locale = useLocale();
   const { account, token } = useDemoSession();
   const { activeReplayStep } = useDemoReplay();
@@ -152,23 +155,32 @@ export function AiRecommendedCheck({
               : t("allClearDesc")}
         </p>
 
-        {(featuredAlert || (isOperator && topPendingEvent)) && (
-          <div>
-            <AiButton
-              aria-expanded={expanded}
-              onClick={() => setExpanded((prev) => !prev)}
-            >
-              {t("aiExplainToggle")}
-              <ChevronDownIcon
-                aria-hidden="true"
-                className={cn(
-                  "size-3.5 transition-transform duration-150",
-                  expanded && "rotate-180"
-                )}
-              />
-            </AiButton>
+        {((featuredAlert || (isOperator && topPendingEvent)) || IS_API_MODE) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {(featuredAlert || (isOperator && topPendingEvent)) && (
+              <AiButton
+                aria-expanded={expanded}
+                onClick={() => setExpanded((prev) => !prev)}
+              >
+                {t("aiExplainToggle")}
+                <ChevronDownIcon
+                  aria-hidden="true"
+                  className={cn(
+                    "size-3.5 transition-transform duration-150",
+                    expanded && "rotate-180"
+                  )}
+                />
+              </AiButton>
+            )}
+            {/* Daily brief: live data only (API mode), opens in a side sheet */}
+            {IS_API_MODE && (
+              <AiButton aria-haspopup="dialog" onClick={() => setBriefOpen(true)}>
+                {t("brief.button")}
+              </AiButton>
+            )}
           </div>
         )}
+        {IS_API_MODE && <DailyBriefSheet open={briefOpen} onOpenChange={setBriefOpen} />}
 
         {/* Expandable grounded explanation (compact stacked rows for right rail) */}
         {expanded && (featuredAlert || (isOperator && topPendingEvent)) && (
