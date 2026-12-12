@@ -1332,8 +1332,8 @@
     "northFocus": "North Algeria"
   },
   "opsAdvice": {
-    "button": "Ops suggestions",
-    "title": "Ops suggestions",
+    "button": "Ways to reduce load",
+    "title": "Ways to reduce load",
     "subtitle": "Simulating options…",
     "generated": "AI explanation of simulated options · estimates",
     "fallbackNote": "AI unavailable: simulated options without explanation",

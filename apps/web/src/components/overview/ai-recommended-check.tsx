@@ -3,8 +3,6 @@
 import * as React from "react";
 import {
   ArrowRightIcon,
-  ChevronDownIcon,
-  LightBulbIcon,
   SparklesIcon,
 } from "@heroicons/react/20/solid";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
@@ -114,17 +112,9 @@ export function AiRecommendedCheck({
     >
       {/* Subtle gray top header band */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-        <div className="flex min-w-0 items-center gap-2">
-          <h2 className="truncate text-sm font-semibold text-foreground">
-            {t("recommendedCheck")}
-          </h2>
-          {/* Ops suggestions (load risk + simulated options): live data only */}
-          {IS_API_MODE && (
-            <AiButton size="xs" aria-haspopup="dialog" icon={SparklesIcon} onClick={() => setOpsOpen(true)}>
-              {opsCopy("button")}
-            </AiButton>
-          )}
-        </div>
+        <h2 className="min-w-0 truncate text-sm font-semibold text-foreground">
+          {t("recommendedCheck")}
+        </h2>
 
         {featuredAlert ? (
           <Link
@@ -159,32 +149,29 @@ export function AiRecommendedCheck({
                   })
                 : tBank("pendingReviewCheck", { event: resolveEventTitle(topPendingEvent, eventsCopy) })
               : t("allClearDesc")}
-        </p>
-
-        {((featuredAlert || (isOperator && topPendingEvent)) || IS_API_MODE) && (
-          <div className="flex flex-wrap items-center gap-2">
-            {(featuredAlert || (isOperator && topPendingEvent)) && (
-              <AiButton
-                icon={LightBulbIcon}
+          {(featuredAlert || (isOperator && topPendingEvent)) && (
+            <>
+              {" "}
+              <button
+                type="button"
+                className="cursor-pointer whitespace-nowrap rounded-sm font-medium text-[color:color-mix(in_srgb,var(--status-warn),var(--foreground)_25%)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 aria-expanded={expanded}
                 onClick={() => setExpanded((prev) => !prev)}
               >
                 {t("aiExplainToggle")}
-                <ChevronDownIcon
-                  aria-hidden="true"
-                  className={cn(
-                    "size-3.5 transition-transform duration-150",
-                    expanded && "rotate-180"
-                  )}
-                />
-              </AiButton>
-            )}
-            {/* Daily brief: live data only (API mode), opens in a side sheet */}
-            {IS_API_MODE && (
-              <AiButton aria-haspopup="dialog" onClick={() => setBriefOpen(true)}>
-                {t("brief.button")}
-              </AiButton>
-            )}
+              </button>
+            </>
+          )}
+        </p>
+
+        {IS_API_MODE && (
+          <div className="flex flex-wrap items-center gap-2">
+            <AiButton aria-haspopup="dialog" icon={SparklesIcon} onClick={() => setOpsOpen(true)}>
+              {opsCopy("button")}
+            </AiButton>
+            <AiButton aria-haspopup="dialog" onClick={() => setBriefOpen(true)}>
+              {t("brief.button")}
+            </AiButton>
           </div>
         )}
         {IS_API_MODE && <DailyBriefSheet open={briefOpen} onOpenChange={setBriefOpen} />}

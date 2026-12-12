@@ -1332,8 +1332,8 @@
     "northFocus": "Nord Algérie"
   },
   "opsAdvice": {
-    "button": "Suggestions ops",
-    "title": "Suggestions ops",
+    "button": "Options pour réduire la charge",
+    "title": "Options pour réduire la charge",
     "subtitle": "Simulation des options…",
     "generated": "Explication IA des options simulées · estimations",
     "fallbackNote": "IA indisponible : options simulées sans explication",
