@@ -34,7 +34,9 @@ services:
       DEMO_ACCOUNT_PASSWORD: ${DEMO_ACCOUNT_PASSWORD:-demo1234}
       APP_REFERENCE_TIME: ${APP_REFERENCE_TIME:-2026-11-01T00:00:00+01:00}
       ML_ENGINE_MODE: ${ML_ENGINE_MODE:-fallback}
-      ML_SERVICE_URL: ${ML_SERVICE_URL:-http://ml:8000}
+      # Inside Docker the ML container is reachable as "ml", not localhost (ML_SERVICE_URL in .env is for local dev).
+      ML_SERVICE_URL: ${DOCKER_ML_SERVICE_URL:-http://ml:8000}
+      STUDENT_PACK_DIR: /app/student_pack_devFest
       ML_REQUEST_TIMEOUT_MS: ${ML_REQUEST_TIMEOUT_MS:-25000}
       AI_ASSISTANT_ENABLED: ${AI_ASSISTANT_ENABLED:-false}
       AI_AGENT_ENABLED: ${AI_AGENT_ENABLED:-false}
@@ -50,6 +52,9 @@ services:
       FEATHERLESS_BASE_URL: ${FEATHERLESS_BASE_URL:-https://api.featherless.ai/v1}
       FEATHERLESS_MODEL: ${FEATHERLESS_MODEL:-meta-llama/Meta-Llama-3.1-8B-Instruct}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
+    volumes:
+      # Real challenge pack (gitignored) so the seed imports the real hourly history.
+      - ./student_pack_devFest:/app/student_pack_devFest:ro
     ports:
       - "${API_PORT:-4000}:4000"
 
@@ -59,6 +64,7 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000/api}
+        NEXT_PUBLIC_DATA_SOURCE: ${NEXT_PUBLIC_DATA_SOURCE:-api}
     container_name: satim-forecast-web
     restart: unless-stopped
     depends_on:

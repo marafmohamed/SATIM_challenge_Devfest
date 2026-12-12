@@ -22,6 +22,7 @@ import type {
   AgentTurn,
 } from '../../common/agent/agent.contract';
 import { algiersDate } from '../../common/algiers-time';
+import { getAppReferenceTime } from '../../db/dataset-mapping';
 import type { AuthenticatedUser, TenantScope } from '../auth/auth.types';
 import {
   LLM_PROVIDER,
@@ -271,7 +272,7 @@ export class AgentRunner {
     emit?: AgentStreamEmitter,
   ): Promise<AgentRunResult> {
     const startedAt = Date.now();
-    const now = new Date();
+    const now = getAppReferenceTime();
     const deadline = AbortSignal.any([
       AbortSignal.timeout(readRunTimeout()),
       ...(clientSignal ? [clientSignal] : []),
