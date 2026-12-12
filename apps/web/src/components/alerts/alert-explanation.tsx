@@ -5,14 +5,17 @@ import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { AiButton } from "@/components/ui/ai-button";
+import { streamStructuredAi } from "@/lib/agent-client";
 import { IS_API_MODE } from "@/lib/api/config";
-import { API_BASE_URL, requestDemoToken } from "@/lib/demo-accounts";
 import type { AlertItem } from "@/lib/data";
 
 const sections = ["detection", "trigger", "uncertainty", "firstCheck"] as const;
-type Explanation = Record<(typeof sections)[number], string>;
-type ExplanationState = { status: "idle" | "loading" | "fallback" } |
-  { status: "generated"; explanation: Explanation };
+type SectionKey = (typeof sections)[number];
+type Explanation = Record<SectionKey, string>;
+type ExplanationState =
+  | { status: "idle" | "fallback" }
+  | { status: "streaming"; partial: Partial<Explanation> }
+  | { status: "generated"; explanation: Explanation };
 
 export function AlertExplanation({
   alert,
@@ -41,60 +44,91 @@ export function AlertExplanation({
     const controller = new AbortController();
     request.current = controller;
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]);
-    setState({ status: "loading" });
+    setState({ status: "streaming", partial: {} });
     try {
-      const accessToken = token ?? await requestDemoToken(account.email, signal);
-      const response = await fetch(`${API_BASE_URL}/ai/summarize-alert`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
-        // Live alerts: the server reads every fact from the database; the client only names the alert.
-        body: JSON.stringify(IS_API_MODE
+      const result = await streamStructuredAi<{
+        alertId?: string;
+        explanation?: Partial<Explanation>;
+      }>({
+        path: "/ai/summarize-alert/stream",
+        body: IS_API_MODE
           ? { alertId: alert.id, locale, demoStep: activeReplayStep ?? undefined }
           : {
-            alertId: alert.id, bankId: alert.bankId, horizon: alert.horizon, locale,
-            trigger: alert.trigger, forecastVolume: alert.forecastVolume,
-            thresholdValue: alert.thresholdValue, absoluteThresholdValue: alert.absoluteThresholdValue,
-            surgePct: alert.surgePct, surgeThresholdPct: alert.surgeThresholdPct,
-            lowerBound: alert.lowerBound, upperBound: alert.upperBound,
-          }),
+              alertId: alert.id,
+              bankId: alert.bankId,
+              horizon: alert.horizon,
+              locale,
+              trigger: alert.trigger,
+              forecastVolume: alert.forecastVolume,
+              thresholdValue: alert.thresholdValue,
+              absoluteThresholdValue: alert.absoluteThresholdValue,
+              surgePct: alert.surgePct,
+              surgeThresholdPct: alert.surgeThresholdPct,
+              lowerBound: alert.lowerBound,
+              upperBound: alert.upperBound,
+            },
+        email: account.email,
+        token,
         signal,
+        onFieldDelta: (field, value) => {
+          if (controller.signal.aborted) return;
+          if (!sections.includes(field as SectionKey)) return;
+          setState((prev) =>
+            prev.status === "streaming"
+              ? { status: "streaming", partial: { ...prev.partial, [field]: value } }
+              : prev,
+          );
+        },
       });
-      if (!response.ok) throw new Error("Alert explanation unavailable");
-      const result = await response.json() as { alertId?: string; explanation?: Partial<Explanation> };
       const explanation = result.explanation;
-      if (result.alertId !== alert.id || !explanation ||
-        !sections.every((field) => typeof explanation[field] === "string" && explanation[field].trim())) {
+      if (
+        result.alertId !== alert.id ||
+        !explanation ||
+        !sections.every((field) => typeof explanation[field] === "string" && explanation[field].trim())
+      ) {
         throw new Error("Invalid alert explanation");
       }
-      if (!controller.signal.aborted) setState({ status: "generated", explanation: explanation as Explanation });
+      if (!controller.signal.aborted) {
+        setState({ status: "generated", explanation: explanation as Explanation });
+      }
     } catch {
       if (!controller.signal.aborted) setState({ status: "fallback" });
     }
   }
 
-  const explanation: Explanation | undefined = state.status === "generated"
-    ? state.explanation
-    : state.status === "fallback"
-      ? {
-          detection: t("fallbackDetection", {
-            channel: common(`channels.${alert.channel}`),
-            horizon: common(`horizon.${alert.horizon}`),
-          }),
-          trigger: alertCopy(`triggerSummary.${alert.trigger}`, {
-            forecast: format.number(alert.forecastVolume),
-            threshold: format.number(alert.absoluteThresholdValue),
-            surge: format.number(alert.surgePct / 100, { style: "percent", maximumFractionDigits: 1 }),
-            surgeThreshold: format.number(alert.surgeThresholdPct / 100, { style: "percent", maximumFractionDigits: 1 }),
-          }),
-          uncertainty: t("fallbackUncertainty", {
-            low: format.number(alert.lowerBound),
-            high: format.number(alert.upperBound),
-            relation: alert.lowerBound > alert.thresholdValue
-              ? "above" : alert.upperBound < alert.thresholdValue ? "below" : "overlap",
-          }),
-          firstCheck: content(alert.suggestedActionKey),
-        }
-      : undefined;
+  const isStreaming = state.status === "streaming";
+  const hasStreamedAny = isStreaming && Object.keys(state.partial).length > 0;
+
+  const explanation: Partial<Explanation> | undefined =
+    state.status === "generated"
+      ? state.explanation
+      : state.status === "streaming"
+        ? state.partial
+        : state.status === "fallback"
+          ? {
+              detection: t("fallbackDetection", {
+                channel: common(`channels.${alert.channel}`),
+                horizon: common(`horizon.${alert.horizon}`),
+              }),
+              trigger: alertCopy(`triggerSummary.${alert.trigger}`, {
+                forecast: format.number(alert.forecastVolume),
+                threshold: format.number(alert.absoluteThresholdValue),
+                surge: format.number(alert.surgePct / 100, { style: "percent", maximumFractionDigits: 1 }),
+                surgeThreshold: format.number(alert.surgeThresholdPct / 100, { style: "percent", maximumFractionDigits: 1 }),
+              }),
+              uncertainty: t("fallbackUncertainty", {
+                low: format.number(alert.lowerBound),
+                high: format.number(alert.upperBound),
+                relation:
+                  alert.lowerBound > alert.thresholdValue
+                    ? "above"
+                    : alert.upperBound < alert.thresholdValue
+                      ? "below"
+                      : "overlap",
+              }),
+              firstCheck: content(alert.suggestedActionKey),
+            }
+          : undefined;
 
   return (
     <section
@@ -110,10 +144,10 @@ export function AlertExplanation({
         <AiButton
           size="sm"
           onClick={explain}
-          loading={state.status === "loading"}
+          loading={isStreaming}
         >
           {t(
-            state.status === "loading"
+            isStreaming
               ? "loading"
               : state.status === "fallback"
                 ? "retry"
@@ -124,25 +158,48 @@ export function AlertExplanation({
       {children}
       <div
         aria-live="polite"
-        aria-busy={state.status === "loading"}
+        aria-busy={isStreaming}
         className="border-t border-border/80 pt-3 empty:hidden"
       >
-        {explanation && (
+        {isStreaming && !hasStreamedAny && (
+          <p className="text-xs text-muted-foreground">
+            <span className="shimmer">{t("loading")}</span>
+          </p>
+        )}
+        {explanation && (!isStreaming || hasStreamedAny) && (
           <>
             <p className="mb-2.5 text-[11px] text-muted-foreground">
-              {t(state.status === "generated" ? "generated" : "fallback")}
+              {isStreaming ? (
+                <span className="shimmer">{t("loading")}</span>
+              ) : (
+                t(state.status === "generated" ? "generated" : "fallback")
+              )}
             </p>
             <dl className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
-              {sections.map((field) => (
-                <div key={field}>
-                  <dt className="text-xs font-semibold text-foreground">
-                    {t(field)}
-                  </dt>
-                  <dd className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
-                    {explanation[field]}
-                  </dd>
-                </div>
-              ))}
+              {sections.map((field) => {
+                const text = explanation[field];
+                if (!text && isStreaming) {
+                  return (
+                    <div key={field}>
+                      <dt className="text-xs font-semibold text-foreground">{t(field)}</dt>
+                      <dd className="mt-1 text-xs text-muted-foreground">
+                        <span className="shimmer">…</span>
+                      </dd>
+                    </div>
+                  );
+                }
+                if (!text) return null;
+                return (
+                  <div key={field}>
+                    <dt className="text-xs font-semibold text-foreground">
+                      {t(field)}
+                    </dt>
+                    <dd className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+                      {text}
+                    </dd>
+                  </div>
+                );
+              })}
             </dl>
           </>
         )}

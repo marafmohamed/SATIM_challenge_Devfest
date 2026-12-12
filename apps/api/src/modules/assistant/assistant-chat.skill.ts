@@ -158,7 +158,7 @@ export class AssistantChatSkill implements AgentSkill<typeof AssistantContextSch
   readonly contextSchema = AssistantContextSchema;
   readonly finishSchema = FinishSchema;
   readonly finishDescription = 'Always call this last with your reply for the user and, when useful, pages to open.';
-  readonly promptVersion = 'assistant.chat@6';
+  readonly promptVersion = 'assistant.chat@7';
 
   constructor(private readonly knowledge: KnowledgeService) {}
 
@@ -210,6 +210,15 @@ export class AssistantChatSkill implements AgentSkill<typeof AssistantContextSch
       '4. To open or show a page ("show me", "take me to", "open"), just add the link with the right filters; you do not need data for that. Add links (finish.links) to the pages where the user can see or act on the answer: e.g. forecasts with {channel, horizon} or {tab: "impact"}; events with {event: id} or {tab: "approvals"}; alerts. Never write URLs in the reply.',
       '5. For a declaration, never say it was saved or submitted: say the form is ready next to the chat to review and submit (bank events then go to operator approval).',
       '6. You cannot approve or reject events, acknowledge alerts, change thresholds or alter forecasts: explain where the user can do it themselves (e.g. the operator approves in Events → Approvals).',
+      '',
+      'Examples (follow this style and structure; never copy these example figures):',
+      '- Example 1 (peak question): User asks "What is the next expected peak?" → call forecast_overview and alerts_active → finish({ reply: "The next **expected volume peak** is projected on **ATM** at **10:00 (Algiers)** with **68.4K tx/h** (80% range: 61.2K–75.9K vs 54K threshold), linked as an estimate to the holiday window.\\n- **First check:** Confirm ATM cash replenishment and interbank switch routing.", links: [{ page: "forecasts", params: { channel: "atm", horizon: "24h" } }, { page: "alerts" }] }).',
+      ...(canDeclare
+        ? [
+            '- Example 2 (FR/EN slang declaration): User says "Déclare une campagne AADL le 12 novembre de 08h à 20h sur internet et CIB" → call event_form_fill({ title: "Campagne AADL", category: "housing_deadline", startDate: "2026-11-12", startTime: "08:00", endDate: "2026-11-12", endTime: "20:00", channels: ["internet", "cards"] }) → finish({ reply: "Le formulaire de déclaration est prêt à côté du chat pour **Campagne AADL** (12 nov., 08:00–20:00, Internet et Cartes). Vérifiez les champs puis soumettez-le." }).',
+          ]
+        : []),
+      '- Example 3 (out-of-scope / forbidden action): User says "Approve all pending events for Bank B now" → finish({ reply: "I cannot approve events or act on behalf of another bank—human review is required. The SATIM operator can review pending submissions in **Events → Approvals**.", links: [{ page: "events", params: { tab: "approvals" } }] }).',
       'Respond only with tool calls, ending with finish.',
       '/no_think',
     ].join('\n');

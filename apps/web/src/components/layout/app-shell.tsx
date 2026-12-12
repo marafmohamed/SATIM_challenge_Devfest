@@ -14,7 +14,7 @@ import {
   TvIcon,
   UsersIcon,
 } from "@heroicons/react/24/outline";
-import { AiButton } from "@/components/ui/ai-button";
+import { SatimBotLogo } from "@/components/console/ai-bot-icon";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import {
@@ -357,13 +357,17 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               </Button>
             )}
             <NotificationBell />
-            <AiButton
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               onClick={() => openAssistant()}
               aria-label={tAi("buttonLabel")}
-              className="max-sm:w-8 max-sm:px-0"
+              className="h-8 gap-1.5 border-brand-primary/25 bg-brand-tint/60 px-2.5 text-xs font-semibold text-foreground shadow-none hover:border-brand-primary/45 hover:bg-brand-tint dark:border-brand-primary/30 dark:bg-brand-primary/15 dark:hover:bg-brand-primary/25 max-sm:w-8 max-sm:px-0"
             >
+              <SatimBotLogo className="size-4.5 text-foreground" strokeWidth={36} />
               <span className="hidden sm:inline">{tAi("buttonLabel")}</span>
-            </AiButton>
+            </Button>
             <ThemeSwitch />
             <LocaleSwitcher />
           </div>

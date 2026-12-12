@@ -34,6 +34,7 @@ import { isSatimRole } from "@/lib/demo-accounts";
 import { IS_API_MODE } from "@/lib/api/config";
 import { fetchForecastSummary } from "@/lib/ai-summaries";
 import { useAiAssistant } from "@/components/layout/ai-assistant-sheet";
+import { SatimBotLogo } from "@/components/console/ai-bot-icon";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { ConfirmEventApproval } from "@/components/console/confirm-event-approval";
@@ -1153,7 +1154,7 @@ export function ForecastsView() {
                   onClick={() => openAssistant()}
                   className="h-7 gap-1 px-2 text-xs font-medium text-accent-blue hover:bg-accent-blue-tint/60 hover:text-accent-blue"
                 >
-                  <SparklesIcon className="size-3.5" />
+                  <SatimBotLogo className="size-4 text-foreground" strokeWidth={36} />
                   {tAi("buttonLabel")}
                 </Button>
               </div>

@@ -53,7 +53,7 @@ export class EventsDeclareSkill implements AgentSkill<typeof ContextSchema, type
   readonly finishSchema = FinishSchema;
   readonly finishDescription =
     'Always call this: propose the event draft for the user to review (proposal), ask for missing details (needs_input), or answer, explain or decline (reply).';
-  readonly promptVersion = 'events.declare@11';
+  readonly promptVersion = 'events.declare@12';
 
   buildSystemPrompt(ctx: AgentContext, context: SkillContext): string {
     const language = ctx.locale === 'fr' ? 'French' : 'English';
@@ -83,6 +83,10 @@ export class EventsDeclareSkill implements AgentSkill<typeof ContextSchema, type
       '5. If the date or the channels are missing, call finish with outcome "needs_input", the fields you found as draft, the missing fields, and a reply that says what you understood and asks for exactly what is missing.',
       '6. If the user asks a question, wants an explanation, or the text is not an event, call finish with outcome "reply" and answer in reply. Never say that an event was saved, declared or submitted.',
       '7. You cannot approve, reject or publish events, change alert thresholds, or modify forecasts. After the user submits the form, a bank declaration goes to operator review or stays private to the bank.',
+      '',
+      'Examples (never copy example dates):',
+      '- Input: "Campagne versement AADL confirmée le 15 novembre de 9h à 18h sur e-paiement et CIB, impact élevé" → finish({ outcome: "proposal", draft: { title: "Campagne versement AADL", category: "housing_deadline", startDate: "2026-11-15", startTime: "09:00", endDate: "2026-11-15", endTime: "18:00", channels: ["internet", "cards"], expectedImpact: "high", confidence: "confirmed", description: "Ouverture de la fenêtre de versement AADL sur e-paiement et cartes CIB." } }).',
+      '- Input: "Concert ticket drop next Friday" → finish({ outcome: "needs_input", draft: { title: "Concert ticket drop", category: "ticket_drop", startDate: "<resolved-friday>" }, missing: ["channels"], reply: "I noted the ticket drop for next Friday. Which payment channels will it affect (internet, mobile, cards, POS, or ATM)?" }).',
       'Respond only with a finish tool call.',
       '/no_think',
     ].join('\n');

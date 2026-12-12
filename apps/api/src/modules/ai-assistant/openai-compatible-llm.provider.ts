@@ -4,6 +4,7 @@ import type {
   LlmCompletionResponse,
   LlmMessage,
   LlmProvider,
+  LlmStreamCallbacks,
   LlmToolCall,
   LlmToolSpec,
 } from './llm-provider.interface';
@@ -30,6 +31,21 @@ interface ChatResponse {
       tool_calls?: Array<{
         id?: string;
         function?: { name?: string; arguments?: unknown };
+      }>;
+    };
+  }>;
+}
+
+interface ChatStreamChunk {
+  model?: string;
+  choices?: Array<{
+    finish_reason?: string | null;
+    delta?: {
+      content?: string | null;
+      tool_calls?: Array<{
+        index?: number;
+        id?: string;
+        function?: { name?: string; arguments?: string };
       }>;
     };
   }>;
@@ -141,6 +157,195 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
     }
 
     throw new ServiceUnavailableException(`${this.config.name} request could not be completed.`);
+  }
+
+  async completeStream(
+    request: LlmCompletionRequest,
+    callbacks?: LlmStreamCallbacks,
+  ): Promise<LlmCompletionResponse> {
+    if (!this.isConfigured()) {
+      throw new ServiceUnavailableException(
+        `${this.config.name} is enabled but its API key is not configured.`,
+      );
+    }
+
+    const wantsTools = Boolean(request.tools?.length) && request.toolChoice !== 'none';
+    let retriedTransient = false;
+
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+      const prompted = wantsTools && this.mode === 'prompted';
+      const body = { ...this.buildBody(request, wantsTools, prompted), stream: true };
+      const response = await this.post(body, request.signal);
+
+      if (response.ok) {
+        const contentType = response.headers.get('content-type') ?? '';
+        if (!contentType.includes('text/event-stream') || !response.body) {
+          const parsed = this.readResponse((await response.json()) as ChatResponse, wantsTools);
+          if (parsed.content) callbacks?.onContentDelta?.(parsed.content);
+          parsed.toolCalls?.forEach((call, index) => {
+            callbacks?.onToolCallDelta?.({
+              index,
+              id: call.id,
+              name: call.name,
+              argumentsDelta: call.arguments,
+              argumentsSoFar: call.arguments,
+            });
+          });
+          return parsed;
+        }
+        return this.readStreamResponse(response.body, wantsTools, callbacks);
+      }
+
+      const detail = await response.text().catch(() => '');
+      if (response.status === 400 && this.sendThinkingKwargs && /chat_template_kwargs|enable_thinking/i.test(detail)) {
+        this.sendThinkingKwargs = false;
+        continue;
+      }
+      if (response.status === 400 && wantsTools && this.mode === 'native' && /tool/i.test(detail)) {
+        this.mode = 'prompted';
+        continue;
+      }
+      if (response.status === 400 && /stream/i.test(detail)) {
+        const parsed = await this.complete(request);
+        if (parsed.content) callbacks?.onContentDelta?.(parsed.content);
+        parsed.toolCalls?.forEach((call, index) => {
+          callbacks?.onToolCallDelta?.({
+            index,
+            id: call.id,
+            name: call.name,
+            argumentsDelta: call.arguments,
+            argumentsSoFar: call.arguments,
+          });
+        });
+        return parsed;
+      }
+      if ((response.status === 429 || response.status >= 500) && !retriedTransient) {
+        retriedTransient = true;
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        continue;
+      }
+      throw new ServiceUnavailableException(
+        `${this.config.name} request failed with status ${response.status}.`,
+      );
+    }
+
+    throw new ServiceUnavailableException(`${this.config.name} request could not be completed.`);
+  }
+
+  private async readStreamResponse(
+    stream: ReadableStream<Uint8Array>,
+    wantsTools: boolean,
+    callbacks?: LlmStreamCallbacks,
+  ): Promise<LlmCompletionResponse> {
+    const reader = stream.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let rawContent = '';
+    let emittedContentLen = 0;
+    let model = this.config.model;
+    let finishReason: string | undefined;
+    const calls = new Map<number, { id: string; name: string; arguments: string }>();
+
+    const emitVisibleContent = () => {
+      // Suppress <think>...</think> blocks if any upstream template emits them.
+      if (rawContent.includes('<think>') && !rawContent.includes('</think>')) return;
+      const visible = stripThinking(rawContent);
+      // Do not stream raw <tool_call> tags in prompted mode.
+      const tagStart = visible.indexOf('<tool_call>');
+      const clean = tagStart === -1 ? visible : visible.slice(0, tagStart);
+      if (clean.length > emittedContentLen) {
+        const delta = clean.slice(emittedContentLen);
+        emittedContentLen = clean.length;
+        callbacks?.onContentDelta?.(delta);
+      }
+    };
+
+    const handleLine = (line: string) => {
+      const trimmed = line.trim();
+      if (!trimmed || !trimmed.startsWith('data:')) return;
+      const payload = trimmed.slice(5).trim();
+      if (!payload || payload === '[DONE]') return;
+      let chunk: ChatStreamChunk;
+      try {
+        chunk = JSON.parse(payload) as ChatStreamChunk;
+      } catch {
+        return;
+      }
+      if (chunk.model) model = chunk.model;
+      const choice = chunk.choices?.[0];
+      if (!choice) return;
+      if (choice.finish_reason) finishReason = choice.finish_reason;
+      const delta = choice.delta;
+      if (!delta) return;
+
+      if (typeof delta.content === 'string' && delta.content.length > 0) {
+        rawContent += delta.content;
+        emitVisibleContent();
+      }
+
+      if (Array.isArray(delta.tool_calls)) {
+        for (const part of delta.tool_calls) {
+          const index = typeof part.index === 'number' ? part.index : 0;
+          const existing = calls.get(index) ?? {
+            id: part.id || `call_${Date.now().toString(36)}_${index}`,
+            name: '',
+            arguments: '',
+          };
+          if (part.id) existing.id = part.id;
+          if (typeof part.function?.name === 'string') existing.name += part.function.name;
+          const argsDelta = typeof part.function?.arguments === 'string' ? part.function.arguments : '';
+          if (argsDelta) existing.arguments += argsDelta;
+          calls.set(index, existing);
+          callbacks?.onToolCallDelta?.({
+            index,
+            id: existing.id,
+            name: existing.name || undefined,
+            argumentsDelta: argsDelta,
+            argumentsSoFar: existing.arguments,
+          });
+        }
+      }
+    };
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let nl = buffer.indexOf('\n');
+        while (nl !== -1) {
+          handleLine(buffer.slice(0, nl));
+          buffer = buffer.slice(nl + 1);
+          nl = buffer.indexOf('\n');
+        }
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        for (const line of buffer.split('\n')) handleLine(line);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    let content = stripThinking(rawContent);
+    let toolCalls: LlmToolCall[] = [...calls.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([, call]) => call)
+      .filter((call) => Boolean(call.name));
+
+    if (wantsTools && !toolCalls.length && content.includes('<tool_call>')) {
+      const tagged = extractTaggedToolCalls(content);
+      toolCalls = tagged.calls;
+      content = tagged.rest;
+    }
+
+    return {
+      content,
+      model,
+      provider: this.config.name,
+      toolCalls: toolCalls.length ? toolCalls : undefined,
+      finishReason,
+    };
   }
 
   private async post(body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {

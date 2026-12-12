@@ -1,17 +1,20 @@
 import * as React from "react";
-import { ArrowPathIcon, SparklesIcon } from "@heroicons/react/20/solid";
+import { ArrowPathIcon } from "@heroicons/react/20/solid";
+import { AiBotIcon } from "@/components/console/ai-bot-icon";
 import { Button } from "./button";
+
+type IconComponent = React.ComponentType<React.SVGProps<SVGSVGElement>>;
 
 export function AiButton({
   children,
   loading = false,
   disabled,
-  icon: Icon = SparklesIcon,
+  icon: Icon = AiBotIcon,
   type = "button",
   ...props
 }: Omit<React.ComponentProps<typeof Button>, "variant" | "asChild"> & {
   loading?: boolean;
-  icon?: typeof SparklesIcon;
+  icon?: IconComponent;
 }) {
   return (
     <Button type={type} variant="ai" disabled={disabled || loading} aria-busy={loading || undefined} {...props}>

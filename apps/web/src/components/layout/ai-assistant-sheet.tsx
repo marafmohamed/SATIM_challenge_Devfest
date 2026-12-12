@@ -2,36 +2,30 @@
 
 import * as React from "react";
 import {
+  ArrowPathIcon,
   ArrowRightIcon,
+  ArrowUpRightIcon,
+  BellAlertIcon,
   BookOpenIcon,
+  CalendarDaysIcon,
+  ChartBarIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  ClipboardDocumentIcon,
   ClockIcon,
+  DocumentTextIcon,
+  ExclamationCircleIcon,
   MagnifyingGlassIcon,
   PaperAirplaneIcon,
   PencilSquareIcon,
-  SparklesIcon,
+  StopIcon,
   TrashIcon,
+  WrenchScrewdriverIcon,
 } from "@heroicons/react/20/solid";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { AiButton } from "@/components/ui/ai-button";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-  InputGroupTextarea,
-} from "@/components/ui/input-group";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { AiBotIcon, SatimBotLogo } from "@/components/console/ai-bot-icon";
 import { ChannelPill } from "@/components/console/status-badges";
 import {
   NewEventSheet,
@@ -39,12 +33,59 @@ import {
 } from "@/components/events/new-event-sheet";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
-import { isSatimRole } from "@/lib/demo-accounts";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupTextarea,
+} from "@/components/ui/input-group";
+import { Marker, MarkerContent } from "@/components/ui/marker";
+import {
+  Message,
+  MessageAvatar,
+  MessageContent,
+  MessageFooter,
+} from "@/components/ui/message";
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+} from "@/components/ui/message-scroller";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import {
   AGENT_HISTORY_LIMIT,
+  AgentRateLimitError,
   AgentUnavailableError,
-  runAgent,
+  streamAgent,
   type AgentLink,
   type AgentTurn,
 } from "@/lib/agent-client";
@@ -63,6 +104,7 @@ import {
   pageFromLocation,
 } from "@/lib/assistant-snapshot";
 import { dataSource, type ChannelId, type EventCategory } from "@/lib/data";
+import { isSatimRole } from "@/lib/demo-accounts";
 import { cn } from "@/lib/utils";
 
 interface AiAssistantContextValue {
@@ -80,6 +122,14 @@ export function useAiAssistant() {
 const MESSAGE_LIMIT = 1200;
 const RUN_TIMEOUT_MS = 60_000;
 
+interface ToolTraceStep {
+  id: string;
+  tool: string;
+  status: "running" | "ok" | "invalid" | "denied" | "error";
+  summary?: string;
+  durationMs?: number;
+}
+
 interface ChatMessage {
   id: string;
   /** `note`: a local status line (draft discarded, submitted); never sent to the agent. */
@@ -89,7 +139,12 @@ interface ChatMessage {
   draft?: EventDraftValues;
   links?: { label: string; href: string }[];
   tools?: string[];
+  steps?: ToolTraceStep[];
   sources?: { id: string; title: string }[];
+  durationMs?: number;
+  streaming?: boolean;
+  phase?: "analyzing" | "writing";
+  stopped?: boolean;
   /** Answered from on-screen data because the agent is offline. */
   offline?: boolean;
 }
@@ -99,6 +154,35 @@ type SavedChat = StoredChat<ChatMessage>;
 
 function messageId(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function toolIconFor(tool: string) {
+  switch (tool) {
+    case "forecast_overview":
+    case "event_impact":
+    case "model_quality":
+      return ChartBarIcon;
+    case "alerts_active":
+    case "event_peak_risk":
+      return BellAlertIcon;
+    case "events_search":
+    case "events_history":
+    case "event_timing_check":
+      return CalendarDaysIcon;
+    case "knowledge_search":
+      return BookOpenIcon;
+    case "event_form_fill":
+    case "event_form_close":
+      return DocumentTextIcon;
+    default:
+      return WrenchScrewdriverIcon;
+  }
+}
+
+function formatDuration(ms?: number): string | null {
+  if (!ms || ms < 50) return null;
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
 }
 
 /** Offline fallback only: keyword-based draft when the agent is unavailable. */
@@ -188,15 +272,174 @@ const MARKDOWN_COMPONENTS: Components = {
   img: () => null,
 };
 
-/** Agent replies rendered as Markdown: headings, bold labels, lists and small tables, like any chat assistant. */
-function AgentMessageText({ text }: { text: string }) {
+function AgentMessageText({ text, streaming }: { text: string; streaming?: boolean }) {
   return (
     <div className="flex min-w-0 max-w-full flex-col gap-2 overflow-hidden break-words [overflow-wrap:anywhere]">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS} skipHtml>
         {normalizeReply(text)}
       </ReactMarkdown>
+      {streaming && (
+        <span
+          aria-hidden="true"
+          className="inline-block h-3.5 w-1.5 rounded-xs bg-brand-primary/70 motion-safe:animate-pulse"
+        />
+      )}
     </div>
   );
+}
+
+/** Renders live or completed agent tool steps & guide sources via shadcn `Trace`. */
+function AssistantActivityTrace({
+  msg,
+  t,
+}: {
+  msg: ChatMessage;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  const steps: ToolTraceStep[] = React.useMemo(() => {
+    if (msg.steps?.length) return msg.steps;
+    if (msg.tools?.length) {
+      return msg.tools.map((tool, index) => ({
+        id: `${msg.id}-tool-${index}`,
+        tool,
+        status: "ok",
+      }));
+    }
+    return [];
+  }, [msg.id, msg.steps, msg.tools]);
+
+  const sources = msg.sources ?? [];
+  const hasTraceItems = steps.length > 0 || sources.length > 0;
+
+  if (msg.streaming) {
+    return (
+      <Trace className="gap-1.5">
+        {steps.map((step) => {
+          const Icon = toolIconFor(step.tool);
+          const running = step.status === "running";
+          const failed = step.status === "error" || step.status === "denied";
+          const title = running
+            ? t.has(`toolsRunning.${step.tool}`)
+              ? t(`toolsRunning.${step.tool}`)
+              : t("thinking")
+            : t.has(`tools.${step.tool}`)
+              ? t(`tools.${step.tool}`)
+              : step.tool;
+          const dur = formatDuration(step.durationMs);
+          return (
+            <TraceLine
+              key={step.id}
+              status={running ? "running" : failed ? "error" : undefined}
+              className="text-xs"
+            >
+              <TraceIcon>
+                <Icon />
+              </TraceIcon>
+              <TraceTitle>{title}</TraceTitle>
+              {dur && <TraceDescription>{dur}</TraceDescription>}
+            </TraceLine>
+          );
+        })}
+
+        {(!steps.some((s) => s.status === "running") && !msg.text) && (
+          <TraceLine status="running" className="text-xs">
+            <TraceIcon>
+              <AiBotIcon />
+            </TraceIcon>
+            <TraceTitle>
+              {msg.phase === "writing" ? t("writing") : t("thinking")}
+            </TraceTitle>
+          </TraceLine>
+        )}
+      </Trace>
+    );
+  }
+
+  if (!hasTraceItems) return null;
+
+  const dur = formatDuration(msg.durationMs);
+  const summaryParts: string[] = [];
+  if (steps.length > 0) summaryParts.push(t("stepsSummary", { count: steps.length }));
+  if (sources.length > 0) summaryParts.push(t("sourcesSummary", { count: sources.length }));
+  const summaryLabel = summaryParts.join(" · ");
+
+  return (
+    <Trace className="gap-1">
+      <TraceCollapsible>
+        <TraceCollapsibleTrigger>
+          <TraceLine className="text-xs">
+            <TraceIcon>
+              <CheckCircleIcon />
+            </TraceIcon>
+            <TraceTitle>{summaryLabel}</TraceTitle>
+            {dur && <TraceDescription>{dur}</TraceDescription>}
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent className="text-xs">
+          <Trace className="gap-1.5">
+            {steps.map((step) => {
+              const Icon = toolIconFor(step.tool);
+              const failed = step.status === "error" || step.status === "denied";
+              const label = t.has(`tools.${step.tool}`) ? t(`tools.${step.tool}`) : step.tool;
+              const stepDur = formatDuration(step.durationMs);
+              const line = (
+                <TraceLine status={failed ? "error" : undefined} className="text-xs">
+                  <TraceIcon>
+                    {failed ? <ExclamationCircleIcon /> : <Icon />}
+                  </TraceIcon>
+                  <TraceTitle>{label}</TraceTitle>
+                  {stepDur && <TraceDescription>{stepDur}</TraceDescription>}
+                </TraceLine>
+              );
+
+              if (!step.summary) return <React.Fragment key={step.id}>{line}</React.Fragment>;
+              return (
+                <TraceCollapsible key={step.id}>
+                  <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
+                  <TraceCollapsibleContent className="text-[11px] text-muted-foreground">
+                    {step.summary}
+                  </TraceCollapsibleContent>
+                </TraceCollapsible>
+              );
+            })}
+
+            {sources.map((source) => (
+              <TraceLine key={source.id} className="text-xs">
+                <TraceIcon>
+                  <BookOpenIcon />
+                </TraceIcon>
+                <TraceTitle>{source.title}</TraceTitle>
+              </TraceLine>
+            ))}
+          </Trace>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  );
+}
+
+function groupHistoryMatches<T extends { chat: SavedChat }>(
+  items: T[],
+  now: number,
+  labels: { today: string; yesterday: string; earlier: string },
+) {
+  const startOfToday = new Date(now);
+  startOfToday.setHours(0, 0, 0, 0);
+  const todayTs = startOfToday.getTime();
+  const yesterdayTs = todayTs - 86_400_000;
+
+  const groups: Array<{ key: string; label: string; items: T[] }> = [
+    { key: "today", label: labels.today, items: [] },
+    { key: "yesterday", label: labels.yesterday, items: [] },
+    { key: "earlier", label: labels.earlier, items: [] },
+  ];
+
+  for (const item of items) {
+    if (item.chat.updatedAt >= todayTs) groups[0].items.push(item);
+    else if (item.chat.updatedAt >= yesterdayTs) groups[1].items.push(item);
+    else groups[2].items.push(item);
+  }
+  return groups.filter((group) => group.items.length > 0);
 }
 
 export function AiAssistantProvider({
@@ -221,8 +464,9 @@ export function AiAssistantProvider({
   const [input, setInput] = React.useState("");
   const [messages, setMessages] = React.useState<ChatMessage[]>([]);
   const [pending, setPending] = React.useState(false);
+  const [copiedId, setCopiedId] = React.useState<string | null>(null);
   const pendingRun = React.useRef<AbortController | null>(null);
-  const threadRef = React.useRef<HTMLOListElement | null>(null);
+  const activeAssistantId = React.useRef<string | null>(null);
 
   // Saved chats (this browser, per account) and the one on screen.
   const [chats, setChats] = React.useState<SavedChat[]>([]);
@@ -248,6 +492,7 @@ export function AiAssistantProvider({
   React.useEffect(() => {
     pendingRun.current?.abort();
     pendingRun.current = null;
+    activeAssistantId.current = null;
     chatsOwner.current = account.email;
     setChats(loadChats<ChatMessage>(account.email));
     setChatId(newChatId());
@@ -260,29 +505,27 @@ export function AiAssistantProvider({
     if (chatsOwner.current) saveChats(chatsOwner.current, chats);
   }, [chats]);
 
-  // Every change to the thread is saved; reopening a chat (same messages) is not a change.
+  // Persist completed messages (never mid-stream snapshots).
   React.useEffect(() => {
-    if (messages.length === 0) return;
+    if (messages.length === 0 || pending) return;
+    const cleanMessages = messages.map((msg) =>
+      msg.streaming ? { ...msg, streaming: false } : msg,
+    );
     setChats((prev) => {
       const saved = prev.find((chat) => chat.id === chatId);
-      if (saved?.messages === messages) return prev;
+      if (saved?.messages === cleanMessages) return prev;
       return upsertChat(prev, {
         id: chatId,
-        title: saved?.title || chatTitle(messages),
+        title: saved?.title || chatTitle(cleanMessages),
         updatedAt: Date.now(),
-        messages,
+        messages: cleanMessages,
       });
     });
-  }, [messages, chatId]);
-
-  React.useEffect(() => {
-    const thread = threadRef.current;
-    if (thread) thread.scrollTop = thread.scrollHeight;
-  }, [messages.length, pending]);
+  }, [messages, chatId, pending]);
 
   const compact = React.useCallback(
     (n: number) => format.number(n, { notation: "compact", maximumFractionDigits: 1 }),
-    [format]
+    [format],
   );
 
   /** Offline fallback: keyword-based replies from the on-screen demo data. */
@@ -362,7 +605,7 @@ export function AiAssistantProvider({
         action: { label: tCommon("actions.viewForecast"), href: "/forecasts" },
       };
     },
-    [queryContext, format, compact, t, tCommon, tEvents]
+    [queryContext, format, compact, t, tCommon, tEvents],
   );
 
   const toLinks = React.useCallback(
@@ -370,30 +613,80 @@ export function AiAssistantProvider({
       const seen = new Set<string>();
       return (links ?? []).flatMap((link) => {
         const href = linkToHref(link, bankAccount);
-        // Different agent filters can map to the same URL: one button each.
         if (!href || seen.has(href)) return [];
         seen.add(href);
         return [{ label: t(`links.${link.page}`), href }];
       });
     },
-    [bankAccount, t]
+    [bankAccount, t],
   );
 
+  const stopGeneration = React.useCallback(() => {
+    if (!pendingRun.current) return;
+    const assistantId = activeAssistantId.current;
+    pendingRun.current.abort();
+    pendingRun.current = null;
+    activeAssistantId.current = null;
+    setPending(false);
+    if (assistantId) {
+      setMessages((prev) =>
+        prev
+          .map((msg) =>
+            msg.id === assistantId
+              ? {
+                  ...msg,
+                  streaming: false,
+                  stopped: true,
+                  steps: msg.steps?.map((step) =>
+                    step.status === "running" ? { ...step, status: "ok" as const } : step,
+                  ),
+                }
+              : msg,
+          )
+          .filter((msg) => !(msg.id === assistantId && !msg.text.trim())),
+      );
+    }
+  }, []);
+
   const sendPrompt = React.useCallback(
-    async (text: string) => {
+    async (text: string, baseMessages?: ChatMessage[]) => {
       const trimmed = text.trim().slice(0, MESSAGE_LIMIT);
       if (!trimmed || pendingRun.current) return;
 
-      const history: AgentTurn[] = messages
-        .filter((msg): msg is ChatMessage & { role: "user" | "assistant" } => msg.role !== "note" && !msg.offline && Boolean(msg.text))
+      const sourceThread = baseMessages ?? messages;
+      const history: AgentTurn[] = sourceThread
+        .filter((msg): msg is ChatMessage & { role: "user" | "assistant" } =>
+          msg.role !== "note" && !msg.offline && Boolean(msg.text) && !msg.streaming,
+        )
         .map((msg) => ({ role: msg.role, content: msg.text }))
         .slice(-AGENT_HISTORY_LIMIT);
-      setMessages((prev) => [...prev, { id: messageId("u"), role: "user", text: trimmed }]);
+
+      const userMsg: ChatMessage = { id: messageId("u"), role: "user", text: trimmed };
+      const assistantId = messageId("a");
+      const placeholderMsg: ChatMessage = {
+        id: assistantId,
+        role: "assistant",
+        text: "",
+        streaming: true,
+        phase: "analyzing",
+        steps: [],
+        sources: [],
+      };
+
+      setMessages([...sourceThread, userMsg, placeholderMsg]);
       setInput("");
       setPending(true);
 
       const request = new AbortController();
       pendingRun.current = request;
+      activeAssistantId.current = assistantId;
+
+      const patchAssistant = (updater: (msg: ChatMessage) => ChatMessage) => {
+        setMessages((prev) =>
+          prev.map((msg) => (msg.id === assistantId ? updater(msg) : msg)),
+        );
+      };
+
       try {
         const snapshot = buildAssistantSnapshot(queryContext, {
           events: (key) => tEvents(key),
@@ -403,7 +696,7 @@ export function AiAssistantProvider({
           compact,
         });
         const page = pageFromLocation(pathname, new URLSearchParams(window.location.search));
-        const run = await runAgent({
+        const run = await streamAgent({
           skill: "assistant.chat",
           message: trimmed,
           locale,
@@ -417,51 +710,163 @@ export function AiAssistantProvider({
           token,
           clientRequestId: crypto.randomUUID(),
           signal: AbortSignal.any([request.signal, AbortSignal.timeout(RUN_TIMEOUT_MS)]),
+          onEvent: (event) => {
+            if (request.signal.aborted) return;
+            if (event.type === "status") {
+              patchAssistant((msg) => ({ ...msg, phase: event.phase }));
+            } else if (event.type === "tool_start") {
+              patchAssistant((msg) => ({
+                ...msg,
+                steps: [
+                  ...(msg.steps ?? []),
+                  { id: event.id, tool: event.tool, status: "running" },
+                ],
+              }));
+            } else if (event.type === "tool_end") {
+              patchAssistant((msg) => {
+                const existing = msg.steps ?? [];
+                const found = existing.some((step) => step.id === event.id);
+                const updated: ToolTraceStep = {
+                  id: event.id,
+                  tool: event.tool,
+                  status: event.status,
+                  summary: event.summary,
+                  durationMs: event.durationMs,
+                };
+                return {
+                  ...msg,
+                  steps: found
+                    ? existing.map((step) => (step.id === event.id ? updated : step))
+                    : [...existing, updated],
+                };
+              });
+            } else if (event.type === "sources") {
+              patchAssistant((msg) => ({ ...msg, sources: event.sources }));
+            } else if (event.type === "reply_delta") {
+              patchAssistant((msg) => ({
+                ...msg,
+                phase: "writing",
+                text: msg.text + event.delta,
+              }));
+            } else if (event.type === "reply_reset") {
+              patchAssistant((msg) => ({ ...msg, text: "" }));
+            }
+          },
         });
         if (request.signal.aborted) return;
 
         if (run.status === "failed" || !run.reply) {
-          setMessages((prev) => [...prev, { id: messageId("a"), role: "assistant", text: t("unavailable") }]);
+          patchAssistant((msg) => ({
+            ...msg,
+            streaming: false,
+            text: t("unavailable"),
+          }));
           return;
         }
 
         const tools = [
           ...new Set(run.actions.filter((action) => action.status === "ok").map((action) => action.tool)),
         ].filter((tool) => t.has(`tools.${tool}`));
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: messageId("a"),
-            role: "assistant",
+
+        patchAssistant((msg) => {
+          const finalSteps = msg.steps?.length
+            ? msg.steps.map((step) => (step.status === "running" ? { ...step, status: "ok" as const } : step))
+            : run.actions.map((action, index) => ({
+                id: `${assistantId}-a-${index}`,
+                tool: action.tool,
+                status: action.status,
+                summary: action.summary,
+              }));
+          return {
+            ...msg,
+            streaming: false,
             text: run.reply,
             links: toLinks(run.links),
             tools,
-            sources: run.sources,
-          },
-        ]);
+            steps: finalSteps,
+            sources: run.sources ?? msg.sources,
+            durationMs: run.durationMs,
+          };
+        });
 
         if (run.formAction === "close") {
           formClosedByAgent.current = true;
           setFormOpen(false);
         } else if (canCreate && run.draft && (run.status === "proposed" || run.status === "needs_input")) {
-          // A new object each time, so the open form merges the updated draft.
           setActiveDraft({ ...run.draft } as EventDraftValues);
           setFormOpen(true);
         }
       } catch (error) {
         if (request.signal.aborted) return;
-        if (error instanceof AgentUnavailableError) {
-          setMessages((prev) => [...prev, buildReply(trimmed)]);
+        if (error instanceof AgentRateLimitError) {
+          patchAssistant((msg) => ({
+            ...msg,
+            streaming: false,
+            text: error.message || t("rateLimited"),
+          }));
+        } else if (error instanceof AgentUnavailableError) {
+          const fallback = buildReply(trimmed);
+          setMessages((prev) =>
+            prev.map((msg) => (msg.id === assistantId ? { ...fallback, id: assistantId } : msg)),
+          );
         } else {
-          setMessages((prev) => [...prev, { id: messageId("a"), role: "assistant", text: t("unavailable") }]);
+          patchAssistant((msg) => ({
+            ...msg,
+            streaming: false,
+            text: t("unavailable"),
+          }));
         }
       } finally {
-        if (pendingRun.current === request) pendingRun.current = null;
+        if (pendingRun.current === request) {
+          pendingRun.current = null;
+          activeAssistantId.current = null;
+        }
         setPending(false);
       }
     },
-    [messages, queryContext, tEvents, tAlerts, tFactors, tDemo, compact, pathname, locale, formOpen, account.email, token, t, toLinks, canCreate, buildReply]
+    [
+      messages,
+      queryContext,
+      tEvents,
+      tAlerts,
+      tFactors,
+      tDemo,
+      compact,
+      pathname,
+      locale,
+      formOpen,
+      account.email,
+      token,
+      t,
+      toLinks,
+      canCreate,
+      buildReply,
+    ],
   );
+
+  const regenerateLast = React.useCallback(() => {
+    if (pending) return;
+    let lastUserIdx = -1;
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i]?.role === "user") {
+        lastUserIdx = i;
+        break;
+      }
+    }
+    if (lastUserIdx === -1) return;
+    const prompt = messages[lastUserIdx]!.text;
+    const trimmedThread = messages.slice(0, lastUserIdx);
+    void sendPrompt(prompt, trimmedThread);
+  }, [messages, pending, sendPrompt]);
+
+  const copyMessage = React.useCallback((id: string, text: string) => {
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopiedId(id);
+      window.setTimeout(() => {
+        setCopiedId((current) => (current === id ? null : current));
+      }, 1800);
+    });
+  }, []);
 
   const openAssistant = React.useCallback(
     (seedPrompt?: string) => {
@@ -469,13 +874,13 @@ export function AiAssistantProvider({
       setView("chat");
       if (seedPrompt) void sendPrompt(seedPrompt);
     },
-    [sendPrompt]
+    [sendPrompt],
   );
 
-  /** Shows another chat (or a new empty one); the current one is already saved. */
   function showChat(id: string, thread: ChatMessage[]) {
     pendingRun.current?.abort();
     pendingRun.current = null;
+    activeAssistantId.current = null;
     setPending(false);
     setChatId(id);
     setMessages(thread);
@@ -498,14 +903,25 @@ export function AiAssistantProvider({
     if (id === chatId) {
       pendingRun.current?.abort();
       pendingRun.current = null;
+      activeAssistantId.current = null;
       setPending(false);
       setChatId(newChatId());
       setMessages([]);
     }
   }
 
+  function clearAllChats() {
+    pendingRun.current?.abort();
+    pendingRun.current = null;
+    activeAssistantId.current = null;
+    setPending(false);
+    setChats([]);
+    setChatId(newChatId());
+    setMessages([]);
+    setQuery("");
+  }
+
   function openLink(href: string) {
-    // Large screens keep the chat open next to the page; small screens need the room.
     if (!window.matchMedia("(min-width: 1024px)").matches) setOpen(false);
     router.push(href);
   }
@@ -518,7 +934,6 @@ export function AiAssistantProvider({
     setFormOpen(next);
     if (next) return;
     formDraft.current = null;
-    // Submit closes the form first, then reports the new event: wait for it.
     window.setTimeout(() => {
       if (formSubmitted.current) {
         formSubmitted.current = false;
@@ -531,16 +946,49 @@ export function AiAssistantProvider({
     }, 0);
   }
 
-  const quickPrompts = [
-    t("quickNextPeak"),
-    t("quickExplainPage"),
-    t("quickAlerts"),
-    isOperator ? t("quickPending") : t("quickMyEvents"),
-    ...(canCreate ? [t("quickDraftEvent")] : []),
-  ];
+  // Page-aware starter prompt first, followed by core prompts.
+  const pageSpecificPrompt = React.useMemo(() => {
+    if (pathname.includes("/forecasts")) return t("pagePromptForecasts");
+    if (pathname.includes("/alerts")) return t("pagePromptAlerts");
+    if (pathname.includes("/events")) return t("pagePromptEvents");
+    if (pathname.includes("/audit")) return t("pagePromptAudit");
+    return null;
+  }, [pathname, t]);
+
+  const quickPrompts = React.useMemo(() => {
+    const list = [
+      ...(pageSpecificPrompt ? [pageSpecificPrompt] : []),
+      t("quickNextPeak"),
+      t("quickAlerts"),
+      isOperator ? t("quickPending") : t("quickMyEvents"),
+      ...(canCreate ? [t("quickDraftEvent")] : []),
+      t("quickExplainPage"),
+    ];
+    return [...new Set(list)].slice(0, 5);
+  }, [pageSpecificPrompt, t, isOperator, canCreate]);
+
   const hasConversation = messages.length > 0;
-  const matches = view === "history" ? searchChats(chats, query) : [];
+  const matches = React.useMemo(
+    () => (view === "history" ? searchChats(chats, query) : []),
+    [view, chats, query],
+  );
   const now = Date.now();
+  const groupedMatches = React.useMemo(
+    () =>
+      groupHistoryMatches(matches, now, {
+        today: t("historyToday"),
+        yesterday: t("historyYesterday"),
+        earlier: t("historyEarlier"),
+      }),
+    [matches, now, t],
+  );
+
+  const lastAssistantId = React.useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i]?.role === "assistant") return messages[i]!.id;
+    }
+    return null;
+  }, [messages]);
 
   return (
     <AiAssistantContext.Provider value={{ openAssistant }}>
@@ -550,25 +998,25 @@ export function AiAssistantProvider({
         <SheetContent
           side="right"
           className="overflow-hidden overscroll-contain sm:max-w-[460px]"
-          // The page (and the Declare form) stay usable next to the assistant.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+          }}
           onInteractOutside={(event) => {
             if (formOpen) event.preventDefault();
           }}
         >
-          <SheetHeader className="shrink-0 border-b border-border px-5 py-4">
-            <div className="flex items-center gap-2 pr-9">
-              <span className="ai-badge-sheen inline-flex size-7 items-center justify-center rounded-lg border border-accent-blue/25 text-accent-blue">
-                <SparklesIcon className="size-4" />
-              </span>
-              <div>
-                <SheetTitle className="text-base font-semibold text-foreground">
+          <SheetHeader className="shrink-0 border-b border-border px-5 py-3.5">
+            <div className="flex items-center gap-2.5 pr-9">
+              <SatimBotLogo className="size-7 shrink-0 text-foreground" strokeWidth={30} />
+              <div className="min-w-0">
+                <SheetTitle className="truncate text-base font-semibold text-foreground">
                   {t("title")}
                 </SheetTitle>
-                <SheetDescription className="text-xs text-muted-foreground">
+                <SheetDescription className="sr-only">
                   {t("subtitle")}
                 </SheetDescription>
               </div>
-              <div className="ml-auto flex items-center gap-0.5">
+              <div className="ml-auto flex shrink-0 items-center gap-0.5">
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -578,9 +1026,12 @@ export function AiAssistantProvider({
                       aria-label={t("history")}
                       aria-pressed={view === "history"}
                       onClick={() => setView(view === "history" ? "chat" : "history")}
-                      className={cn("text-muted-foreground hover:text-foreground", view === "history" && "bg-muted text-foreground")}
+                      className={cn(
+                        "text-muted-foreground hover:text-foreground",
+                        view === "history" && "bg-muted text-foreground",
+                      )}
                     >
-                      <ClockIcon className="size-4" />
+                      <ClockIcon />
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>{t("history")}</TooltipContent>
@@ -595,7 +1046,7 @@ export function AiAssistantProvider({
                       onClick={newChat}
                       className="text-muted-foreground hover:text-foreground"
                     >
-                      <PencilSquareIcon className="size-4" />
+                      <PencilSquareIcon />
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>{t("newChat")}</TooltipContent>
@@ -604,12 +1055,12 @@ export function AiAssistantProvider({
             </div>
           </SheetHeader>
 
-          {/* Only the thread scrolls; the header and the input stay in place. */}
+          {/* Thread / History body */}
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {view === "history" ? (
               <div className="flex min-h-0 flex-1 flex-col">
-                <div className="shrink-0 px-5 pt-4 pb-2">
-                  <InputGroup className="bg-card">
+                <div className="flex shrink-0 items-center gap-2 px-5 pt-4 pb-2">
+                  <InputGroup className="flex-1 bg-card">
                     <InputGroupAddon>
                       <MagnifyingGlassIcon aria-hidden="true" />
                     </InputGroupAddon>
@@ -622,225 +1073,344 @@ export function AiAssistantProvider({
                       aria-label={t("searchChats")}
                     />
                   </InputGroup>
+                  {chats.length > 0 && !query.trim() && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={clearAllChats}
+                      className="shrink-0 text-xs text-muted-foreground hover:text-foreground"
+                    >
+                      {t("clearHistory")}
+                    </Button>
+                  )}
                 </div>
+
                 {matches.length === 0 ? (
-                  <p className="px-5 py-6 text-center text-sm text-muted-foreground">
-                    {query.trim() ? t("noChatMatches") : t("noChats")}
-                  </p>
+                  <Empty className="flex-1 border-0 p-6">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <ClockIcon />
+                      </EmptyMedia>
+                      <EmptyTitle className="text-sm">
+                        {query.trim() ? t("noChatMatches") : t("noChats")}
+                      </EmptyTitle>
+                    </EmptyHeader>
+                  </Empty>
                 ) : (
-                  <ul aria-label={t("history")} className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-3 pb-4">
-                    {matches.map(({ chat, snippet }) => (
-                      <li key={chat.id} className="group relative">
-                        <button
-                          type="button"
-                          onClick={() => showChat(chat.id, chat.messages)}
-                          aria-current={chat.id === chatId ? "true" : undefined}
-                          className={cn(
-                            "flex w-full flex-col gap-0.5 rounded-lg px-2.5 py-2 pr-10 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
-                            chat.id === chatId && "bg-muted"
-                          )}
-                        >
-                          <span className="truncate text-sm font-medium text-foreground">{chat.title}</span>
-                          <span className="truncate text-[11px] text-muted-foreground">
-                            {snippet ??
-                              `${format.relativeTime(chat.updatedAt, now)} · ${t("messageCount", {
-                                count: chat.messages.filter((msg) => msg.role !== "note").length,
-                              })}`}
-                          </span>
-                        </button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t("deleteChat", { title: chat.title })}
-                          onClick={() => deleteChat(chat.id)}
-                          className="absolute top-1/2 right-1.5 -translate-y-1/2 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
-                        >
-                          <TrashIcon className="size-3.5" />
-                        </Button>
-                      </li>
+                  <div
+                    aria-label={t("history")}
+                    className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3 pb-4"
+                  >
+                    {groupedMatches.map((group) => (
+                      <div key={group.key} className="flex flex-col gap-1">
+                        <Marker variant="separator" className="px-2 py-1 text-[11px]">
+                          <MarkerContent>{group.label}</MarkerContent>
+                        </Marker>
+                        <ul className="flex flex-col gap-0.5">
+                          {group.items.map(({ chat, snippet }) => (
+                            <li key={chat.id} className="group relative">
+                              <button
+                                type="button"
+                                onClick={() => showChat(chat.id, chat.messages)}
+                                aria-current={chat.id === chatId ? "true" : undefined}
+                                className={cn(
+                                  "flex w-full flex-col gap-0.5 rounded-lg px-2.5 py-2 pr-10 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+                                  chat.id === chatId && "bg-muted",
+                                )}
+                              >
+                                <span className="truncate text-sm font-medium text-foreground">
+                                  {chat.title}
+                                </span>
+                                <span className="truncate text-[11px] text-muted-foreground">
+                                  {snippet ??
+                                    `${format.relativeTime(chat.updatedAt, now)} · ${t("messageCount", {
+                                      count: chat.messages.filter((msg) => msg.role !== "note").length,
+                                    })}`}
+                                </span>
+                              </button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t("deleteChat", { title: chat.title })}
+                                onClick={() => deleteChat(chat.id)}
+                                className="absolute top-1/2 right-1.5 -translate-y-1/2 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+                              >
+                                <TrashIcon />
+                              </Button>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
                     ))}
-                  </ul>
+                  </div>
                 )}
               </div>
             ) : !hasConversation ? (
-              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
-                <p className="text-sm text-muted-foreground">{t("intro")}</p>
+              <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-5">
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {t("intro")}
+                </p>
+
                 <div className="flex flex-col gap-2">
                   <span className="text-[11px] font-medium text-muted-foreground">
                     {t("suggestedLabel")}
                   </span>
-                  {quickPrompts.map((prompt) => (
-                    <AiButton
-                      key={prompt}
-                      type="button"
-                      onClick={() => void sendPrompt(prompt)}
-                      className="h-auto min-h-8 justify-start whitespace-normal py-2 text-left"
-                    >
-                      <span>{prompt}</span>
-                    </AiButton>
-                  ))}
+                  <div className="flex flex-col gap-1.5">
+                    {quickPrompts.map((prompt) => (
+                      <Button
+                        key={prompt}
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void sendPrompt(prompt)}
+                        className="h-auto min-h-9 w-full justify-between gap-2 bg-card px-3 py-2 text-left text-xs font-medium whitespace-normal text-foreground shadow-none hover:border-accent-blue/35 hover:bg-accent-blue-tint/40"
+                      >
+                        <span className="min-w-0 flex-1 leading-snug">{prompt}</span>
+                        <ArrowUpRightIcon
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0 text-muted-foreground"
+                        />
+                      </Button>
+                    ))}
+                  </div>
                 </div>
               </div>
             ) : (
-              // Keep the absolutely positioned screen reader labels inside the scroll area.
-              <ol
-                ref={threadRef}
-                role="log"
-                aria-live="polite"
-                aria-label={t("conversation")}
-                className="relative flex min-h-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto overscroll-contain px-5 py-4"
-              >
-                {messages.map((msg) =>
-                  msg.role === "user" ? (
-                    <li
-                      key={msg.id}
-                      className="ml-8 max-w-[calc(100%-2rem)] min-w-0 self-end overflow-hidden rounded-lg border border-border bg-card px-3 py-2 text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
-                    >
-                      <span className="sr-only">{t("you")}: </span>
-                      {msg.text}
-                    </li>
-                  ) : msg.role === "note" ? (
-                    <li key={msg.id} className="max-w-full self-center text-center text-xs text-muted-foreground break-words">
-                      {msg.text}
-                    </li>
-                  ) : (
-                    <li key={msg.id} className="mr-1 flex min-w-0 max-w-full gap-2 text-sm leading-relaxed">
-                      <SparklesIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-primary" />
-                      <div className="flex min-w-0 max-w-full flex-1 flex-col gap-2 overflow-hidden">
-                        <span className="sr-only">{t("agent")}: </span>
-                        <AgentMessageText text={msg.text} />
+              <MessageScrollerProvider autoScroll>
+                <MessageScroller className="min-h-0 flex-1">
+                  <MessageScrollerViewport
+                    role="log"
+                    aria-live="polite"
+                    aria-label={t("conversation")}
+                    className="px-5 py-4"
+                  >
+                    <MessageScrollerContent className="gap-4">
+                      {messages.map((msg) => (
+                        <MessageScrollerItem
+                          key={msg.id}
+                          messageId={msg.id}
+                          scrollAnchor={msg.role === "user"}
+                        >
+                          {msg.role === "user" ? (
+                            <Message align="end">
+                              <MessageContent>
+                                <Bubble variant="outline" align="end">
+                                  <BubbleContent className="bg-card text-foreground whitespace-pre-wrap">
+                                    <span className="sr-only">{t("you")}: </span>
+                                    {msg.text}
+                                  </BubbleContent>
+                                </Bubble>
+                              </MessageContent>
+                            </Message>
+                          ) : msg.role === "note" ? (
+                            <Marker variant="separator" className="text-xs">
+                              <MarkerContent>{msg.text}</MarkerContent>
+                            </Marker>
+                          ) : (
+                            <Message align="start">
+                              <MessageAvatar className="size-7 min-w-7 self-start border border-brand-primary/25 bg-brand-tint text-brand-primary dark:bg-brand-primary/15 group-has-data-[slot=message-footer]/message:translate-y-0">
+                                <AiBotIcon className="size-3.5" />
+                              </MessageAvatar>
+                              <MessageContent className="gap-2">
+                                <span className="sr-only">{t("agent")}: </span>
 
-                        {msg.offline && (
-                          <p className="text-[11px] text-muted-foreground">{t("offline")}</p>
-                        )}
+                                <AssistantActivityTrace msg={msg} t={t} />
 
-                        {(msg.tools?.length || msg.sources?.length) ? (
-                          <div className="flex flex-wrap gap-1">
-                            {msg.tools?.map((tool) => (
-                              <Badge key={tool} variant="secondary" className="max-w-full truncate text-[10px] font-medium">
-                                {t(`tools.${tool}`)}
-                              </Badge>
-                            ))}
-                            {msg.sources?.map((source) => (
-                              <Badge key={source.id} variant="outline" className="max-w-full gap-1 truncate text-[10px] font-medium">
-                                <BookOpenIcon aria-hidden="true" className="size-3 shrink-0" />
-                                <span className="sr-only">{t("sources")}: </span>
-                                <span className="truncate">{source.title}</span>
-                              </Badge>
-                            ))}
-                          </div>
-                        ) : null}
+                                {(msg.text || (!msg.streaming && msg.stopped)) && (
+                                  <Bubble variant="ghost" align="start">
+                                    <BubbleContent>
+                                      {msg.text && (
+                                        <AgentMessageText text={msg.text} streaming={msg.streaming} />
+                                      )}
+                                      {msg.stopped && (
+                                        <p className="mt-1 text-[11px] text-muted-foreground">
+                                          {t("stopped")}
+                                        </p>
+                                      )}
+                                    </BubbleContent>
+                                  </Bubble>
+                                )}
 
-                        {msg.draft && (
-                          <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3 text-xs">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-foreground">{msg.draft.title}</span>
-                              <span className="rounded-sm bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-status-warn dark:bg-amber-500/15">
-                                {t("draftTag")}
-                              </span>
-                            </div>
-                            <div className="flex flex-wrap gap-1">
-                              {(msg.draft.channels ?? []).map((ch) => (
-                                <ChannelPill key={ch} channel={ch} />
-                              ))}
-                            </div>
-                            <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                              {msg.draft.startAt?.replace("T", " ")} → {msg.draft.endAt?.replace("T", " ")}
-                            </p>
-                            {canCreate && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                className="mt-1 h-8 gap-1.5"
-                                onClick={() => {
-                                  setActiveDraft(msg.draft ? { ...msg.draft } : null);
-                                  setFormOpen(true);
-                                }}
-                              >
-                                {t("openInForm")}
-                                <ArrowRightIcon className="size-3.5" />
-                              </Button>
-                            )}
-                          </div>
-                        )}
+                                {msg.offline && (
+                                  <Marker className="text-[11px]">
+                                    <MarkerContent>{t("offline")}</MarkerContent>
+                                  </Marker>
+                                )}
 
-                        {(msg.links?.length || msg.action) ? (
-                          <div className="flex flex-wrap gap-1.5">
-                            {[...(msg.links ?? []), ...(msg.action ? [msg.action] : [])].map((link) => (
-                              <Button
-                                key={link.href}
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="h-7 gap-1.5 bg-card text-xs"
-                                onClick={() => openLink(link.href)}
-                              >
-                                {link.label}
-                                <ArrowRightIcon className="size-3.5" />
-                              </Button>
-                            ))}
-                          </div>
-                        ) : null}
-                      </div>
-                    </li>
-                  )
-                )}
-                {pending && (
-                  <li className="mr-2 flex gap-2" aria-label={t("thinking")}>
-                    <SparklesIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-primary motion-safe:animate-pulse" />
-                    <div className="flex flex-1 flex-col gap-1.5">
-                      <span className="text-xs text-muted-foreground">{t("thinking")}</span>
-                      <Skeleton className="h-3 w-4/5" />
-                      <Skeleton className="h-3 w-3/5" />
-                    </div>
-                  </li>
-                )}
-              </ol>
+                                {msg.draft && (
+                                  <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3 text-xs">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="font-semibold text-foreground">
+                                        {msg.draft.title}
+                                      </span>
+                                      <span className="rounded-sm bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-status-warn dark:bg-amber-500/15">
+                                        {t("draftTag")}
+                                      </span>
+                                    </div>
+                                    <div className="flex flex-wrap gap-1">
+                                      {(msg.draft.channels ?? []).map((ch) => (
+                                        <ChannelPill key={ch} channel={ch} />
+                                      ))}
+                                    </div>
+                                    <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                                      {msg.draft.startAt?.replace("T", " ")} →{" "}
+                                      {msg.draft.endAt?.replace("T", " ")}
+                                    </p>
+                                    {canCreate && (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        className="mt-1 h-8 gap-1.5"
+                                        onClick={() => {
+                                          setActiveDraft(msg.draft ? { ...msg.draft } : null);
+                                          setFormOpen(true);
+                                        }}
+                                      >
+                                        {t("openInForm")}
+                                        <ArrowRightIcon data-icon="inline-end" />
+                                      </Button>
+                                    )}
+                                  </div>
+                                )}
+
+                                {(msg.links?.length || msg.action) ? (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {[...(msg.links ?? []), ...(msg.action ? [msg.action] : [])].map(
+                                      (link) => (
+                                        <Button
+                                          key={link.href}
+                                          type="button"
+                                          variant="outline"
+                                          size="sm"
+                                          className="h-7 gap-1.5 bg-card text-xs shadow-none"
+                                          onClick={() => openLink(link.href)}
+                                        >
+                                          {link.label}
+                                          <ArrowRightIcon data-icon="inline-end" />
+                                        </Button>
+                                      ),
+                                    )}
+                                  </div>
+                                ) : null}
+
+                                {!msg.streaming && msg.text && (
+                                  <MessageFooter className="gap-1 px-0 pt-0.5">
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="icon-xs"
+                                          aria-label={copiedId === msg.id ? t("copied") : t("copy")}
+                                          onClick={() => copyMessage(msg.id, msg.text)}
+                                          className="text-muted-foreground hover:text-foreground"
+                                        >
+                                          {copiedId === msg.id ? <CheckIcon /> : <ClipboardDocumentIcon />}
+                                        </Button>
+                                      </TooltipTrigger>
+                                      <TooltipContent>
+                                        {copiedId === msg.id ? t("copied") : t("copy")}
+                                      </TooltipContent>
+                                    </Tooltip>
+
+                                    {msg.id === lastAssistantId && !pending && (
+                                      <Tooltip>
+                                        <TooltipTrigger asChild>
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon-xs"
+                                            aria-label={t("regenerate")}
+                                            onClick={regenerateLast}
+                                            className="text-muted-foreground hover:text-foreground"
+                                          >
+                                            <ArrowPathIcon />
+                                          </Button>
+                                        </TooltipTrigger>
+                                        <TooltipContent>{t("regenerate")}</TooltipContent>
+                                      </Tooltip>
+                                    )}
+                                  </MessageFooter>
+                                )}
+                              </MessageContent>
+                            </Message>
+                          )}
+                        </MessageScrollerItem>
+                      ))}
+                    </MessageScrollerContent>
+                  </MessageScrollerViewport>
+                  <MessageScrollerButton aria-label={t("scrollToLatest")} />
+                </MessageScroller>
+              </MessageScrollerProvider>
             )}
           </div>
 
-          <div className={cn("shrink-0 border-t border-border bg-surface-subtle/50 px-5 py-3.5", view === "history" && "hidden")}>
+          {/* Prompt composer — single clean field with inline send/stop button */}
+          <div
+            className={cn(
+              "shrink-0 border-t border-border bg-surface-subtle/50 px-5 py-3.5",
+              view === "history" && "hidden",
+            )}
+          >
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                void sendPrompt(input);
+                if (pending) {
+                  stopGeneration();
+                } else {
+                  void sendPrompt(input);
+                }
               }}
             >
-              <InputGroup className="bg-card">
+              <InputGroup className="h-auto items-end bg-card">
                 <InputGroupTextarea
                   value={input}
                   maxLength={MESSAGE_LIMIT}
+                  rows={1}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(event) => {
-                    // Enter sends, Shift+Enter adds a line.
                     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                       event.preventDefault();
-                      void sendPrompt(input);
+                      if (!pending) void sendPrompt(input);
                     }
                   }}
                   placeholder={t("inputPlaceholder")}
                   aria-label={t("inputPlaceholder")}
-                  className="max-h-[min(8rem,25dvh)] min-h-12 overflow-y-auto text-sm"
+                  className="max-h-[min(7rem,22dvh)] min-h-10 resize-none overflow-y-auto py-2.5 text-sm"
                 />
-                <InputGroupAddon
-                  align="block-end"
-                  className="justify-end border-t border-border bg-surface-subtle/50"
-                >
-                  <AiButton
-                    type="submit"
-                    size="icon-lg"
-                    loading={pending}
-                    disabled={!input.trim()}
-                    aria-label={t("send")}
-                    icon={PaperAirplaneIcon}
-                  />
+                <InputGroupAddon align="inline-end" className="self-end pb-1.5 pr-1.5">
+                  {pending ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon-sm"
+                          onClick={stopGeneration}
+                          aria-label={t("stop")}
+                          className="border-brand-primary/35 bg-brand-tint text-brand-primary hover:bg-brand-primary hover:text-white"
+                        >
+                          <StopIcon />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t("stop")}</TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    <Button
+                      type="submit"
+                      size="icon-sm"
+                      disabled={!input.trim()}
+                      aria-label={t("send")}
+                    >
+                      <PaperAirplaneIcon />
+                    </Button>
+                  )}
                 </InputGroupAddon>
               </InputGroup>
             </form>
-            <p className="mt-2 text-[11px] text-muted-foreground">
-              {t("disclaimer")}
-            </p>
+            <p className="mt-2 text-[11px] text-muted-foreground">{t("disclaimer")}</p>
           </div>
         </SheetContent>
       </Sheet>

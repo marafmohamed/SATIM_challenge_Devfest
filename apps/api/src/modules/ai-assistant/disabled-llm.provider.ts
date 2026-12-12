@@ -18,4 +18,8 @@ export class DisabledLlmProvider implements LlmProvider {
       'AI assistant is disabled (set AI_ASSISTANT_ENABLED=true to enable).',
     );
   }
+
+  async completeStream(_request: LlmCompletionRequest): Promise<LlmCompletionResponse> {
+    return this.complete(_request);
+  }
 }

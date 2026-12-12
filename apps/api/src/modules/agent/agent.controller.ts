@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  HttpException,
   NotFoundException,
   Param,
   Post,
@@ -64,6 +65,60 @@ export class AgentController {
       if (!response.writableEnded) disconnect.abort();
     });
     return this.runner.run(body, request.user!, request.tenantScope!, disconnect.signal);
+  }
+
+  /**
+   * Server-Sent Events stream of an agent run: emits live tool steps,
+   * knowledge sources, token-by-token reply deltas, and the final `done` payload.
+   */
+  @Post('runs/stream')
+  async runStream(
+    @Req() request: AuthenticatedRequest,
+    @Res() response: Response,
+    @Body(new ZodValidationPipe(RunAgentSchema)) body: RunAgentBody,
+  ) {
+    const disconnect = new AbortController();
+    response.on('close', () => {
+      if (!response.writableEnded) disconnect.abort();
+    });
+
+    let headersSent = false;
+    const ensureSseHeaders = () => {
+      if (headersSent) return;
+      headersSent = true;
+      response.status(200);
+      response.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      response.setHeader('Cache-Control', 'no-cache, no-transform');
+      response.setHeader('Connection', 'keep-alive');
+      response.setHeader('X-Accel-Buffering', 'no');
+      response.flushHeaders?.();
+    };
+
+    const writeEvent = (event: string, data: unknown) => {
+      if (response.writableEnded || disconnect.signal.aborted) return;
+      ensureSseHeaders();
+      response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
+      await this.runner.run(body, request.user!, request.tenantScope!, disconnect.signal, (ev) => {
+        writeEvent(ev.type, ev);
+      });
+    } catch (error) {
+      if (!headersSent) {
+        const status = error instanceof HttpException ? error.getStatus() : 500;
+        const payload =
+          error instanceof HttpException
+            ? error.getResponse()
+            : { statusCode: 500, message: 'Agent stream failed.' };
+        response.status(status).json(typeof payload === 'string' ? { statusCode: status, message: payload } : payload);
+        return;
+      }
+      const message = error instanceof Error ? error.message : 'Agent stream failed.';
+      writeEvent('error', { type: 'error', code: 'stream_error', message });
+    } finally {
+      if (!response.writableEnded) response.end();
+    }
   }
 
   @Get('runs/:id')

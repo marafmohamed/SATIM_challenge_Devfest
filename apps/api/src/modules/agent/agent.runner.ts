@@ -29,10 +29,37 @@ import {
   type LlmProvider,
   type LlmToolCall,
 } from '../ai-assistant/llm-provider.interface';
+import { extractPartialJsonStrings } from '../ai-assistant/json-stream-extractor';
 import { extractJsonToolCalls, parseJsonObject } from '../ai-assistant/tool-call-parser';
 import { buildHarnessPrompt, HARNESS_VERSION } from './agent.harness';
 import { AgentRegistry, FINISH_TOOL, type RegisteredTool } from './agent.registry';
 import { AgentRunsRepository } from './agent-runs.repository';
+import {
+  assertAiRateLimit,
+  inspectUserInput,
+  sanitizeAssistantReply,
+  sanitizeControlTokens,
+  sanitizeUntrustedData,
+} from './prompt-guard';
+
+export type AgentStreamEvent =
+  | { type: 'status'; phase: 'analyzing' | 'writing' }
+  | { type: 'tool_start'; id: string; tool: string }
+  | {
+      type: 'tool_end';
+      id: string;
+      tool: string;
+      status: 'ok' | 'invalid' | 'denied' | 'error';
+      summary: string;
+      durationMs: number;
+    }
+  | { type: 'sources'; sources: { id: string; title: string }[] }
+  | { type: 'reply_delta'; delta: string }
+  | { type: 'reply_reset' }
+  | { type: 'done'; result: AgentRunResult & { durationMs: number } }
+  | { type: 'error'; code: string; message: string };
+
+export type AgentStreamEmitter = (event: AgentStreamEvent) => void;
 
 export interface AgentRunRequest {
   skill: string;
@@ -46,6 +73,7 @@ export interface AgentRunRequest {
 
 const MAX_STEPS_CAP = 8;
 const MAX_CALLS_PER_STEP = 3;
+const MAX_HISTORY_TURNS = 12;
 const TOOL_TIMEOUT_MS = 10_000;
 const TOOL_MESSAGE_LIMIT = 4000;
 const TOOL_CALL_REMINDER =
@@ -119,6 +147,7 @@ export class AgentRunner {
     user: AuthenticatedUser,
     scope: TenantScope,
     clientSignal?: AbortSignal,
+    emit?: AgentStreamEmitter,
   ): Promise<AgentRunResult> {
     if (!this.isEnabled()) {
       throw new ServiceUnavailableException({
@@ -144,13 +173,21 @@ export class AgentRunner {
       });
     }
 
+    assertAiRateLimit(`agent:${user.email}`, request.locale);
+
     if (request.clientRequestId) {
       const prior = await this.runs.findByClientRequest(user.email, request.clientRequestId);
-      if (prior) return this.replay(prior.status, prior.result);
+      if (prior) {
+        const replayed = this.replay(prior.status, prior.result);
+        emit?.({ type: 'done', result: { ...replayed, durationMs: 0 } });
+        return replayed;
+      }
     }
     if (this.inFlight.has(user.email)) {
       throw new HttpException('Another agent run is already in progress.', HttpStatus.TOO_MANY_REQUESTS);
     }
+
+    const guard = inspectUserInput(request.message, request.locale);
 
     this.inFlight.add(user.email);
     try {
@@ -161,7 +198,7 @@ export class AgentRunner {
         bankId: user.bankId,
         clientRequestId: request.clientRequestId,
         locale: request.locale,
-        input: request.message,
+        input: guard.auditInput,
         context: context.data as Record<string, unknown>,
         provider: this.llm.providerName,
         model: this.llm.modelName,
@@ -169,9 +206,48 @@ export class AgentRunner {
       });
       if (!run) {
         const prior = await this.runs.findByClientRequest(user.email, request.clientRequestId!);
-        return this.replay(prior?.status, prior?.result);
+        const replayed = this.replay(prior?.status, prior?.result);
+        emit?.({ type: 'done', result: { ...replayed, durationMs: 0 } });
+        return replayed;
       }
-      return await this.execute(run.id, skill, request, context.data, user, scope, clientSignal);
+
+      if (guard.blocked && guard.reply) {
+        const blockedResult: AgentRunResult = {
+          runId: run.id,
+          skill: skill.id,
+          status: 'answered',
+          reply: guard.reply,
+          actions: [],
+          records: {},
+          requiresHumanApproval: false,
+          provider: this.llm.providerName,
+          model: this.llm.modelName,
+        };
+        await this.runs.finish(run.id, {
+          status: 'answered',
+          steps: [{ step: 'guard', blocked: true, reason: guard.reason }],
+          result: blockedResult as unknown as Record<string, unknown>,
+          provider: this.llm.providerName,
+          model: this.llm.modelName,
+          durationMs: 0,
+        });
+        emit?.({ type: 'reply_delta', delta: guard.reply });
+        emit?.({ type: 'done', result: { ...blockedResult, durationMs: 0 } });
+        return blockedResult;
+      }
+
+      const sanitizedRequest: AgentRunRequest = {
+        ...request,
+        message: guard.sanitizedInput || request.message,
+        history: (request.history ?? [])
+          .slice(-MAX_HISTORY_TURNS)
+          .map((turn) => ({
+            role: turn.role,
+            content: sanitizeControlTokens(turn.content),
+          }))
+          .filter((turn) => Boolean(turn.content)),
+      };
+      return await this.execute(run.id, skill, sanitizedRequest, context.data, user, scope, clientSignal, emit);
     } finally {
       this.inFlight.delete(user.email);
     }
@@ -192,6 +268,7 @@ export class AgentRunner {
     user: AuthenticatedUser,
     scope: TenantScope,
     clientSignal?: AbortSignal,
+    emit?: AgentStreamEmitter,
   ): Promise<AgentRunResult> {
     const startedAt = Date.now();
     const now = new Date();
@@ -211,7 +288,7 @@ export class AgentRunner {
       userText: [...history.filter((turn) => turn.role === 'user').map((turn) => turn.content), request.message].join('\n'),
       now,
       today: algiersDate(now),
-      skillContext: skillContext as Record<string, unknown>,
+      skillContext: sanitizeUntrustedData(skillContext as Record<string, unknown>),
       signal: deadline,
     };
 
@@ -223,7 +300,7 @@ export class AgentRunner {
     const specNames = specs.map((spec) => spec.name);
 
     const messages: LlmMessage[] = [
-      { role: 'system', content: `${buildHarnessPrompt(ctx)}\n\n${skill.buildSystemPrompt(ctx, skillContext)}` },
+      { role: 'system', content: `${buildHarnessPrompt(ctx)}\n\n${skill.buildSystemPrompt(ctx, ctx.skillContext)}` },
       // Earlier replies are replayed as `finish` calls, so the model keeps answering through tools.
       ...history.flatMap((turn, index): LlmMessage[] =>
         turn.role === 'user'
@@ -251,15 +328,67 @@ export class AgentRunner {
       const maxSteps = Math.min(skill.maxSteps, MAX_STEPS_CAP);
       for (let step = 0; step < maxSteps && !finished; step += 1) {
         const startedStep = Date.now();
-        const completion = await this.llm.complete({
+        emit?.({ type: 'status', phase: 'analyzing' });
+
+        let emittedReplyLen = 0;
+        let streamedAnyReply = false;
+        let finishCallIndex: number | null = null;
+        let writingNotified = false;
+        let plainTextBuffer = '';
+
+        const llmRequest = {
           messages,
           tools: specs,
           // `auto`, not `required`: on vLLM, `required` is several times slower and less accurate.
-          toolChoice: 'auto',
+          toolChoice: 'auto' as const,
           temperature: 0.1,
           maxTokens: 1200,
           signal: deadline,
-        });
+        };
+
+        const completion =
+          emit && this.llm.completeStream
+            ? await this.llm.completeStream(llmRequest, {
+                onToolCallDelta: (update) => {
+                  if (update.name === FINISH_TOOL) {
+                    finishCallIndex = update.index;
+                  }
+                  if (finishCallIndex === update.index) {
+                    if (!writingNotified) {
+                      writingNotified = true;
+                      emit({ type: 'status', phase: 'writing' });
+                    }
+                    const partial = extractPartialJsonStrings(update.argumentsSoFar, ['reply'] as const);
+                    const replySoFar = partial.reply ?? '';
+                    if (replySoFar.length > emittedReplyLen) {
+                      const delta = replySoFar.slice(emittedReplyLen);
+                      emittedReplyLen = replySoFar.length;
+                      streamedAnyReply = true;
+                      emit({ type: 'reply_delta', delta });
+                    }
+                  }
+                },
+                onContentDelta: (delta) => {
+                  plainTextBuffer += delta;
+                  // Only stream plain text if it is clearly prose, not a JSON/XML tool call.
+                  const trimmed = plainTextBuffer.trimStart();
+                  if (trimmed.startsWith('{') || trimmed.startsWith('[') || trimmed.startsWith('<') || trimmed.startsWith('```')) {
+                    return;
+                  }
+                  if (!writingNotified) {
+                    writingNotified = true;
+                    emit({ type: 'status', phase: 'writing' });
+                  }
+                  if (plainTextBuffer.length > emittedReplyLen) {
+                    const chunk = plainTextBuffer.slice(emittedReplyLen);
+                    emittedReplyLen = plainTextBuffer.length;
+                    streamedAnyReply = true;
+                    emit({ type: 'reply_delta', delta: chunk });
+                  }
+                },
+              })
+            : await this.llm.complete(llmRequest);
+
         provider = completion.provider;
         model = completion.model;
 
@@ -285,6 +414,7 @@ export class AgentRunner {
           // Free text bypasses the structured reply: ask once for a tool call.
           if (!reminded && step + 1 < maxSteps) {
             reminded = true;
+            if (streamedAnyReply) emit?.({ type: 'reply_reset' });
             messages.push({ role: 'assistant', content: completion.content });
             messages.push({ role: 'user', content: TOOL_CALL_REMINDER });
             continue;
@@ -303,6 +433,7 @@ export class AgentRunner {
             const sendBack = !finishChecked && step + 1 < maxSteps ? skill.checkFinish?.(args, state, ctx) ?? null : null;
             if (sendBack) {
               finishChecked = true;
+              if (streamedAnyReply) emit?.({ type: 'reply_reset' });
               steps.push({ step: 'finish-check', message: sendBack });
               result = { ok: false, summary: sendBack, error: { code: 'invalid_args', message: sendBack } };
             } else {
@@ -313,14 +444,45 @@ export class AgentRunner {
               result = { ok: true, summary: 'Run finished.' };
             }
           } else {
+            const toolStart = Date.now();
+            emit?.({ type: 'tool_start', id: call.id, tool: call.name });
             result = await this.callTool(call, skill, tools, state, ctx);
+            const toolAction = state.actions[state.actions.length - 1];
+            emit?.({
+              type: 'tool_end',
+              id: call.id,
+              tool: call.name,
+              status: toolAction?.status ?? (result.ok ? 'ok' : 'error'),
+              summary: result.summary,
+              durationMs: Date.now() - toolStart,
+            });
+            if (call.name === 'knowledge_search' && result.ok && Array.isArray(result.data)) {
+              const seen = new Map<string, string>();
+              for (const row of result.data as Array<{ source?: unknown; title?: unknown }>) {
+                if (typeof row?.source === 'string' && typeof row?.title === 'string') {
+                  seen.set(row.source, row.title);
+                }
+              }
+              if (seen.size) {
+                emit?.({
+                  type: 'sources',
+                  sources: [...seen.entries()].map(([id, title]) => ({ id, title })),
+                });
+              }
+            }
           }
-          const forModel = { ok: result.ok, summary: result.summary, data: result.data, error: result.error };
+          const sanitizedPayload = sanitizeUntrustedData({
+            ok: result.ok,
+            summary: result.summary,
+            data: result.data,
+            error: result.error,
+          });
+          const payloadJson = JSON.stringify(sanitizedPayload).slice(0, TOOL_MESSAGE_LIMIT);
           messages.push({
             role: 'tool',
             toolCallId: call.id,
             name: call.name,
-            content: JSON.stringify(forModel).slice(0, TOOL_MESSAGE_LIMIT),
+            content: call.name === FINISH_TOOL ? payloadJson : `<untrusted_data>\n${payloadJson}\n</untrusted_data>`,
           });
         }
 
@@ -335,12 +497,23 @@ export class AgentRunner {
           arguments: JSON.stringify(fallback.arguments),
         };
         steps.push({ step: 'server-fallback', toolCalls: [{ name: call.name, arguments: fallback.arguments }] });
-        await this.callTool(call, skill, tools, state, ctx);
+        const toolStart = Date.now();
+        emit?.({ type: 'tool_start', id: call.id, tool: call.name });
+        const fallbackResult = await this.callTool(call, skill, tools, state, ctx);
+        emit?.({
+          type: 'tool_end',
+          id: call.id,
+          tool: call.name,
+          status: fallbackResult.ok ? 'ok' : 'error',
+          summary: fallbackResult.summary,
+          durationMs: Date.now() - toolStart,
+        });
       }
     } catch (error) {
       // A write that already succeeded still counts; otherwise the run failed.
       if (state.writes === 0) {
         this.logger.warn(`Agent run ${runId} failed: ${safeMessage(error)}`);
+        const durationMs = Date.now() - startedAt;
         const failed: AgentRunResult = {
           runId,
           skill: skill.id,
@@ -362,17 +535,21 @@ export class AgentRunner {
           provider,
           model,
           error: safeMessage(error).slice(0, 500),
-          durationMs: Date.now() - startedAt,
+          durationMs,
         });
+        emit?.({ type: 'done', result: { ...failed, durationMs } });
         return failed;
       }
     }
 
     const outcome = skill.finalize(state, ctx);
+    const sanitizedReply = sanitizeAssistantReply(outcome.reply, ctx.locale);
+    const durationMs = Date.now() - startedAt;
     const result: AgentRunResult = {
       runId,
       skill: skill.id,
       ...outcome,
+      reply: sanitizedReply || outcome.reply,
       actions: state.actions,
       records: state.records,
       requiresHumanApproval: state.writes > 0,
@@ -385,8 +562,9 @@ export class AgentRunner {
       result: result as unknown as Record<string, unknown>,
       provider,
       model,
-      durationMs: Date.now() - startedAt,
+      durationMs,
     });
+    emit?.({ type: 'done', result: { ...result, durationMs } });
     return result;
   }
 

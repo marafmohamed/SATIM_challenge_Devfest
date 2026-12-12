@@ -194,10 +194,10 @@ function ensureAlgeriaMapRegistered() {
   }
 }
 
-/** Clean, distortion-free 2.4x optical magnifying loupe constants */
+/** Clean, distortion-free 1.6x optical magnifying loupe constants */
 const LENS_SIZE = 180;
 const LENS_RADIUS = LENS_SIZE / 2;
-const LENS_ZOOM = 2.4;
+const LENS_ZOOM = 1.6;
 
 export interface MapCameraCommand {
   id: number;
@@ -964,7 +964,7 @@ export default function AlgeriaGeoMap({
     zoomHandlerRef.current?.(nextZoom, nextCenter);
   }, [zoomStepCommand]);
 
-  // Clean, distortion-free 2.4x optical magnifying glass (zero warping, crisp GPU-scaled canvas!)
+  // Clean, distortion-free 1.6x optical magnifying glass (zero warping, crisp GPU-scaled canvas!)
   const renderMagnifierFrame = React.useCallback((cssX: number, cssY: number) => {
     const lensCanvas = lensCanvasRef.current;
     const mapContainer = containerRef.current;
@@ -1004,7 +1004,7 @@ export default function AlgeriaGeoMap({
     lctx.imageSmoothingEnabled = true;
     lctx.imageSmoothingQuality = "high";
 
-    // Flat, distortion-free 2.4x crop centered directly on cursor
+    // Flat, distortion-free 1.6x crop centered directly on cursor
     const cropCss = LENS_SIZE / LENS_ZOOM;
     const cropPx = cropCss * dpr;
     const sx = cssX * dpr - cropPx / 2;
@@ -1091,7 +1091,7 @@ export default function AlgeriaGeoMap({
         )}
       />
 
-      {/* Distortion-free 2.4x circular magnifying loupe (pointer-events: none) */}
+      {/* Distortion-free 1.6x circular magnifying loupe (pointer-events: none) */}
       {magnifierEnabled && lensPos && (
         <div
           aria-hidden="true"
