@@ -41,12 +41,15 @@ const BANK_OPTIONS: Array<{
   { value: "bank_e", code: "BNK_05", keywords: "bank e banque e bnk_05 developpement cib privee" },
 ];
 
-type BankComboboxProps =
+type BankComboboxProps = {
+  className?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+} & (
   | {
       multiple?: false;
       value: BankFilter;
       onChange: (value: BankFilter) => void;
-      className?: string;
     }
   | {
       multiple: true;
@@ -55,8 +58,9 @@ type BankComboboxProps =
       onChange: (next: ConcreteBankId[]) => void;
       /** Always show the search input inline with dropdown list + selected bank pills */
       inlineSearch?: boolean;
-      className?: string;
-    };
+      inputClassName?: string;
+    }
+);
 
 /**
  * Searchable Bank selector supporting:
@@ -67,7 +71,9 @@ export function BankCombobox(props: BankComboboxProps) {
   const tBanks = useTranslations("common.banks");
   const tFilters = useTranslations("common.filters");
   const listId = React.useId();
-  const [open, setOpen] = React.useState(false);
+  const [localOpen, setLocalOpen] = React.useState(false);
+  const open = props.open ?? localOpen;
+  const setOpen = props.onOpenChange ?? setLocalOpen;
   const [query, setQuery] = React.useState("");
   const inputRef = React.useRef<HTMLInputElement | null>(null);
   const inlineContainerRef = React.useRef<HTMLDivElement | null>(null);
@@ -88,10 +94,10 @@ export function BankCombobox(props: BankComboboxProps) {
     }
   }, [open, isInlineSearch]);
 
-  // Close inline dropdown on outside click
+  // Close inline dropdown on outside interaction.
   React.useEffect(() => {
     if (!isInlineSearch || !open) return;
-    function onPointerDown(e: MouseEvent) {
+    function onPointerDown(e: PointerEvent) {
       if (
         inlineContainerRef.current &&
         !inlineContainerRef.current.contains(e.target as Node)
@@ -99,9 +105,9 @@ export function BankCombobox(props: BankComboboxProps) {
         setOpen(false);
       }
     }
-    document.addEventListener("mousedown", onPointerDown);
-    return () => document.removeEventListener("mousedown", onPointerDown);
-  }, [isInlineSearch, open]);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [isInlineSearch, open, setOpen]);
 
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -226,13 +232,13 @@ export function BankCombobox(props: BankComboboxProps) {
             placeholder={
               isAllMulti ? tFilters("searchBank") : tFilters("addBank")
             }
-            className="h-9 bg-card pr-7 pl-8 text-xs shadow-none"
+            className={cn("h-9 bg-card pr-7 pl-8 text-xs shadow-none", props.inputClassName)}
           />
           <button
             type="button"
             tabIndex={-1}
             aria-label={tFilters("bank")}
-            onClick={() => setOpen((prev) => !prev)}
+            onClick={() => setOpen(!open)}
             className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
           >
             <ChevronDownIcon

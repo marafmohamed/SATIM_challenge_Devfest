@@ -5,6 +5,7 @@ import {
   ArrowRightIcon,
   CheckCircleIcon,
   CheckIcon,
+  ChevronDownIcon,
   PencilSquareIcon,
 } from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
@@ -37,6 +38,13 @@ import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { ConfirmAlertAcknowledgement } from "./confirm-alert-acknowledgement";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -44,14 +52,6 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -94,8 +94,73 @@ const PEAK_TIME_FORMAT = {
   timeZone: PAYMENT_TIME_ZONE,
 } as const;
 
-const FILTER_TRIGGER_CLASS =
-  "h-9 rounded-md border-border/80 bg-card px-2.5 text-xs font-medium shadow-none hover:bg-surface-subtle sm:px-3";
+type FilterMenuId = "channel" | "priority" | "category" | "bank";
+
+interface FilterOption<Value extends string> {
+  value: Value;
+  label: string;
+  icon?: React.ReactNode;
+}
+
+function AlertFilterMenu<Value extends string>({
+  label,
+  value,
+  options,
+  onValueChange,
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+}: {
+  label: string;
+  value: Value;
+  options: FilterOption<Value>[];
+  onValueChange: (value: Value) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (event: Event) => void;
+}) {
+  const selected = options.find((option) => option.value === value);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+
+  return (
+    <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          ref={triggerRef}
+          variant="outline"
+          size="lg"
+          aria-label={label}
+          // Let the previous filter dismiss on pointer down before opening this one.
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => onOpenChange(!open)}
+          className="gap-2 rounded-md border-border/80 bg-card text-xs text-foreground shadow-none hover:bg-surface-subtle aria-expanded:bg-surface-subtle sm:px-3 dark:border-border/80 dark:bg-card dark:hover:bg-surface-subtle"
+        >
+          {selected?.icon}
+          {selected?.label}
+          <ChevronDownIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        className="w-max min-w-(--radix-dropdown-menu-trigger-width)"
+        onCloseAutoFocus={onCloseAutoFocus}
+        onPointerDownOutside={(event) => {
+          if (triggerRef.current?.contains(event.target as Node)) {
+            event.preventDefault();
+          }
+        }}
+      >
+        <DropdownMenuRadioGroup value={value} onValueChange={(next) => onValueChange(next as Value)}>
+          {options.map((option) => (
+            <DropdownMenuRadioItem key={option.value} value={option.value} textValue={option.label}>
+              {option.icon}
+              {option.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 export function AlertsView() {
   const t = useTranslations("pages.alerts");
@@ -128,6 +193,25 @@ export function AlertsView() {
   const [categoryFilter, setCategoryFilter] = React.useState<
     "all" | EventCategory
   >("all");
+  const [openFilter, setOpenFilter] = React.useState<FilterMenuId | null>(null);
+
+  function filterMenuProps(menu: FilterMenuId) {
+    return {
+      open: openFilter === menu,
+      onOpenChange: (open: boolean) =>
+        setOpenFilter((current) => (open ? menu : current === menu ? null : current)),
+    };
+  }
+
+  function filterPopupProps(menu: Exclude<FilterMenuId, "bank">) {
+    return {
+      ...filterMenuProps(menu),
+      onCloseAutoFocus: (event: Event) => {
+        if (openFilter !== null && openFilter !== menu) event.preventDefault();
+      },
+    };
+  }
+
   const [selectedEventId, setSelectedEventId] = React.useState<string | null>(
     null
   );
@@ -516,9 +600,10 @@ export function AlertsView() {
     <div className="flex flex-col gap-4">
       <Tabs
         value={activeTab}
-        onValueChange={(v) =>
-          setActiveTab(v as "active" | "acknowledged" | "thresholds")
-        }
+        onValueChange={(v) => {
+          setOpenFilter(null);
+          setActiveTab(v as "active" | "acknowledged" | "thresholds");
+        }}
         className="flex flex-col gap-4"
       >
         {/* Full-bleed Tabs strip matching Forecasts & Events */}
@@ -547,81 +632,50 @@ export function AlertsView() {
         {isAlertList && (
           <div className="flex flex-wrap items-center gap-2">
             <ChannelCombobox
+              {...filterPopupProps("channel")}
               selected={selectedChannels}
               onChange={setSelectedChannels}
             />
 
-            <Select
+            <AlertFilterMenu
+              {...filterPopupProps("priority")}
+              label={t("filters.priority")}
               value={severityFilter}
-              onValueChange={(v) =>
-                setSeverityFilter(v as "all" | AlertSeverity)
-              }
-            >
-              <SelectTrigger
-                aria-label={t("filters.priority")}
-                className={FILTER_TRIGGER_CLASS}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start">
-                <SelectGroup>
-                  {SEVERITIES.map((sev) => (
-                    <SelectItem key={sev} value={sev}>
-                      {sev === "all" ? (
-                        t("filters.allSeverities")
-                      ) : (
-                        <span className="flex items-center gap-2">
-                          <SeverityDot severity={sev} className="size-1.5" />
-                          {t("priorityLevel", { level: sev })}
-                        </span>
-                      )}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+              onValueChange={setSeverityFilter}
+              options={SEVERITIES.map((value) => ({
+                value,
+                label: value === "all"
+                  ? t("filters.allSeverities")
+                  : t("priorityLevel", { level: value }),
+                icon: value === "all" ? undefined : <SeverityDot severity={value} className="size-1.5" />,
+              }))}
+            />
 
             {eventCategories.length > 0 && (
-              <Select
+              <AlertFilterMenu
+                {...filterPopupProps("category")}
+                label={t("filters.category")}
                 value={selectedCategory}
-                onValueChange={(value) =>
-                  setCategoryFilter(value as "all" | EventCategory)
-                }
-              >
-                <SelectTrigger
-                  aria-label={t("filters.category")}
-                  className={FILTER_TRIGGER_CLASS}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="start">
-                  <SelectGroup>
-                    <SelectItem value="all">
-                      {t("filters.allCategories")}
-                    </SelectItem>
-                    {eventCategories.map((category) => (
-                      <SelectItem key={category} value={category}>
-                        <span className="flex items-center gap-2">
-                          <CategoryIcon
-                            category={category}
-                            colored
-                            className="size-3.5"
-                          />
-                          {common(`categories.${category}`)}
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+                onValueChange={setCategoryFilter}
+                options={[
+                  { value: "all", label: t("filters.allCategories") },
+                  ...eventCategories.map((category) => ({
+                    value: category,
+                    label: common(`categories.${category}`),
+                    icon: <CategoryIcon category={category} colored className="size-3.5" />,
+                  })),
+                ]}
+              />
             )}
 
             {isOperator && (
               <BankCombobox
+                {...filterMenuProps("bank")}
                 multiple
                 inlineSearch
                 selected={selectedBanks}
                 onChange={setSelectedBanks}
+                inputClassName="rounded-md border-border/80 font-medium text-foreground hover:bg-surface-subtle md:text-xs dark:bg-card dark:hover:bg-surface-subtle"
               />
             )}
 

@@ -155,7 +155,6 @@ export function DailyBriefSheet({ open, onOpenChange }: { open: boolean; onOpenC
               ))}
             </dl>
           )}
-          <p className="mt-auto text-[11px] leading-snug text-muted-foreground">{overview("aiHumanInLoopNote")}</p>
         </div>
       </SheetContent>
     </Sheet>

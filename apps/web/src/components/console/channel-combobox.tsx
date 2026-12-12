@@ -41,6 +41,9 @@ interface ChannelComboboxProps {
   /** When true, picking a channel selects only that channel and closes the popover */
   singleSelect?: boolean;
   className?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 /**
@@ -53,11 +56,16 @@ export function ChannelCombobox({
   options = ALL_CHANNEL_IDS,
   singleSelect = false,
   className,
+  open: controlledOpen,
+  onOpenChange,
+  onCloseAutoFocus,
 }: ChannelComboboxProps) {
   const tChannels = useTranslations("common.channels");
   const tFilters = useTranslations("common.filters");
   const listId = React.useId();
-  const [open, setOpen] = React.useState(false);
+  const [localOpen, setLocalOpen] = React.useState(false);
+  const open = controlledOpen ?? localOpen;
+  const setOpen = onOpenChange ?? setLocalOpen;
 
   const isAll =
     !singleSelect &&
@@ -118,7 +126,7 @@ export function ChannelCombobox({
         </button>
       </PopoverTrigger>
 
-      <PopoverContent align="start" className="w-56">
+      <PopoverContent align="start" className="w-56" onCloseAutoFocus={onCloseAutoFocus}>
         <ul
           id={listId}
           role="listbox"

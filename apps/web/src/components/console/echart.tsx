@@ -133,9 +133,9 @@ export function EChart({
   React.useEffect(() => {
     const chart = instanceRef.current;
     if (!chart || chart.isDisposed()) return;
+    // Prepare the new series before the highlight effects below dispatch actions.
     chart.setOption(reduceMotion ? { ...option, animation: false } : option, {
       notMerge: true,
-      lazyUpdate: true,
     });
   }, [option, reduceMotion]);
 
