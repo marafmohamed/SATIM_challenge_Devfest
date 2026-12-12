@@ -500,6 +500,31 @@
       "aiHumanInLoopNote": "Synthèse IA en lecture seule basée sur les prévisions · validation humaine requise avant toute action.",
       "aiExplainAi": "Explication IA",
       "aiExplainLoading": "Rédaction de l’explication IA…",
+      "brief": {
+        "button": "Brief du jour",
+        "title": "Brief du jour",
+        "subtitle": "Préparation du brief…",
+        "generated": "Rédigé par l’IA à partir des données en direct · estimations",
+        "fallbackNote": "IA indisponible : chiffres clés des données en direct",
+        "error": "Le brief est indisponible pour le moment.",
+        "retry": "Réessayer",
+        "sections": {
+          "next24h": "Prochaines 24 h",
+          "approvals": "Approbations en attente",
+          "accuracy": "Précision d’hier",
+          "firstCheck": "Première vérification"
+        },
+        "fallback": {
+          "next24h": "{peaks, plural, =0 {Aucune heure de pic attendue} one {1 heure de pic attendue} other {# heures de pic attendues}} et {alerts, plural, =0 {aucune alerte active} one {1 alerte active} other {# alertes actives}} ; volume maximal {volume} le {time}.",
+          "next24hNone": "Aucune prévision disponible pour les prochaines 24 h.",
+          "approvals": "{count, plural, one {1 événement attend} other {# événements attendent}} l’approbation, en premier : {title} ({bank}).",
+          "approvalsNone": "Aucun événement en attente d’approbation.",
+          "accuracy": "Erreur de prévision {error} contre {baseline} pour la même heure la semaine précédente, sur {hours} heures.",
+          "accuracyNone": "Aucune journée complète à comparer pour l’instant.",
+          "firstCheck": "{channel}, {bank}, {time} : {action}",
+          "firstCheckNone": "Aucune alerte active à vérifier."
+        }
+      },
       "allAlertsCount": "Toutes les alertes ({count})",
       "eventsCalendarTitle": "Calendrier des événements",
       "collapseCalendar": "Réduire le calendrier",

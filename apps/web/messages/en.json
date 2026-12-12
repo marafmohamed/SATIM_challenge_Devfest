@@ -500,6 +500,31 @@
       "aiHumanInLoopNote": "Read-only AI summary grounded in forecast data · human verification required before operational action.",
       "aiExplainAi": "AI explanation",
       "aiExplainLoading": "Writing the AI explanation…",
+      "brief": {
+        "button": "Daily brief",
+        "title": "Daily brief",
+        "subtitle": "Preparing your shift brief…",
+        "generated": "Written by AI from live data · estimates",
+        "fallbackNote": "AI unavailable: key figures from live data",
+        "error": "The brief is unavailable right now.",
+        "retry": "Try again",
+        "sections": {
+          "next24h": "Next 24 h",
+          "approvals": "Pending approvals",
+          "accuracy": "Yesterday's accuracy",
+          "firstCheck": "First check"
+        },
+        "fallback": {
+          "next24h": "{peaks, plural, =0 {No expected peak hour} one {1 expected peak hour} other {# expected peak hours}} and {alerts, plural, =0 {no active alert} one {1 active alert} other {# active alerts}}; highest volume {volume} on {time}.",
+          "next24hNone": "No forecast is available for the next 24 h.",
+          "approvals": "{count, plural, one {1 event waits} other {# events wait}} for approval, first: {title} ({bank}).",
+          "approvalsNone": "No event is waiting for approval.",
+          "accuracy": "Forecast error {error} vs {baseline} for the same hour last week, over {hours} hours.",
+          "accuracyNone": "No completed day to compare yet.",
+          "firstCheck": "{channel}, {bank}, {time}: {action}",
+          "firstCheckNone": "No active alert needs a check."
+        }
+      },
       "allAlertsCount": "All alerts ({count})",
       "eventsCalendarTitle": "Events calendar",
       "collapseCalendar": "Collapse calendar",

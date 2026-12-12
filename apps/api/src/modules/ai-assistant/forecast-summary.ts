@@ -97,6 +97,22 @@ export interface SummaryEvent {
   expectedImpact: string;
 }
 
+/** Numbers, Algiers dates and channel names written the way the web shows them. */
+export function screenLabels(locale: 'en' | 'fr') {
+  const intlLocale = locale === 'fr' ? 'fr-FR' : 'en-US';
+  const compact = new Intl.NumberFormat(intlLocale, { notation: 'compact', maximumFractionDigits: 1 });
+  const when = new Intl.DateTimeFormat(intlLocale, {
+    timeZone: 'Africa/Algiers', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  });
+  const day = new Intl.DateTimeFormat(intlLocale, { timeZone: 'Africa/Algiers', weekday: 'long', day: 'numeric', month: 'long' });
+  return {
+    compact,
+    at: (date: Date) => when.format(date),
+    day: (date: Date) => day.format(date),
+    channelName: (code: string) => CHANNEL_LABELS[locale][code] ?? code,
+  };
+}
+
 /** Facts for the Forecasts page summary, all read on the server for the window on screen. */
 export function readForecastSummaryFacts(input: {
   request: ForecastSummaryRequest;
@@ -108,13 +124,7 @@ export function readForecastSummaryFacts(input: {
   events: SummaryEvent[];
 }) {
   const { request, points } = input;
-  const intlLocale = request.locale === 'fr' ? 'fr-FR' : 'en-US';
-  const compact = new Intl.NumberFormat(intlLocale, { notation: 'compact', maximumFractionDigits: 1 });
-  const when = new Intl.DateTimeFormat(intlLocale, {
-    timeZone: 'Africa/Algiers', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
-  });
-  const at = (date: Date) => when.format(date);
-  const channelName = (code: string) => CHANNEL_LABELS[request.locale][code] ?? code;
+  const { compact, at, channelName } = screenLabels(request.locale);
   const highest = points.reduce<SummaryPoint | null>((best, point) => (!best || point.forecast > best.forecast ? point : best), null);
   const total = points.reduce((sum, point) => sum + point.forecast, 0);
   const usual = points.reduce((sum, point) => sum + (point.usualVolume ?? 0), 0);

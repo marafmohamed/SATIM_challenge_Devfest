@@ -69,3 +69,31 @@ export async function fetchAlertDetection(
   }
   return detection.trim();
 }
+
+export interface DailyBriefFacts {
+  next24h: { peakHours: number; alerts: number; channels: string[]; highest: { at: string; volume: number } | null };
+  approvals: { count: number; items: Array<{ id: string; title: string; bankId: string | null; startAt: string }> };
+  accuracy: { date: string; hours: number; errorPct: number; baselineErrorPct: number } | null;
+  firstCheck: {
+    alertId: string; channel: string; bankId: string | null; peakAt: string;
+    suggestedActionKey: string; suggestedAction: string; eventTitle: string | null;
+  } | null;
+}
+
+export const DAILY_BRIEF_SECTIONS = ["next24h", "approvals", "accuracy", "firstCheck"] as const;
+export type DailyBriefText = Record<(typeof DAILY_BRIEF_SECTIONS)[number], string>;
+
+/**
+ * Overview "Daily brief". The server reads every fact for the caller's own scope;
+ * `brief` is the AI wording, or null when the AI is off (the facts still render).
+ */
+export async function fetchDailyBrief(
+  request: { locale: string; demoStep?: string },
+  auth: AuthOptions,
+): Promise<{ facts: DailyBriefFacts; brief: DailyBriefText | null }> {
+  const result = await postAi<{ facts?: DailyBriefFacts; brief?: Partial<DailyBriefText> | null }>("daily-brief", request, auth);
+  if (!result.facts?.next24h || !result.facts.approvals) throw new Error("Invalid daily brief");
+  const brief = result.brief;
+  const complete = brief && DAILY_BRIEF_SECTIONS.every((key) => typeof brief[key] === "string" && brief[key]!.trim());
+  return { facts: result.facts, brief: complete ? (brief as DailyBriefText) : null };
+}

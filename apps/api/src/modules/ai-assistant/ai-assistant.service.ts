@@ -40,6 +40,12 @@ import {
   readLiveHistoryRequest,
 } from './alert-explanation';
 import {
+  DAILY_BRIEF_FIELDS,
+  dailyBriefPromptFacts,
+  readDailyBriefRequest,
+  type DailyBriefFacts,
+} from './daily-brief';
+import {
   FORECAST_SUMMARY_FIELDS,
   readForecastSummaryFacts,
   readForecastSummaryRequest,
@@ -507,6 +513,144 @@ export class AiAssistantService {
       provider: completion.provider,
       model: completion.model,
     };
+  }
+
+  /**
+   * Overview "Daily brief": next 24 h peaks, pending approvals, yesterday's accuracy and
+   * the first check, all read on the server for the caller's own scope. The facts are
+   * always returned so the web can show them when the AI is off; `brief` is the AI
+   * wording, or null when the AI is disabled or fails. Read-only.
+   */
+  async dailyBrief(input: unknown, scope: TenantScope) {
+    const request = readDailyBriefRequest(input, scope);
+    const context = readContext(request.demoStep);
+    const { facts, bankNames } = await this.database.db.transaction(async (db) => {
+      const inScope = (bankId: string | null) => !bankId || request.bankIds.includes(bankId as AppBankId);
+      const active = (await this.alertReads.listActivePeaks(db, scope, context)).filter((alert) => inScope(alert.bankId));
+      const snapshot = await this.forecastReads.getSnapshot(db, request.bankIds, context, { horizon: '24h' });
+      const start = snapshot.forecastStart.getTime();
+      const end = start + 24 * HOUR_MS;
+      const peakKeys = new Set(active.map((alert) => `${alert.forecastRunId}:${+alert.peakAt}`));
+      const next = snapshot.timeline.filter((point) =>
+        +point.timestamp >= start && +point.timestamp < end && point.forecast !== null);
+      const highest = next.reduce<(typeof next)[number] | null>(
+        (best, point) => (!best || point.forecast! > best.forecast! ? point : best), null);
+      const nextAlerts = active.filter((alert) => +alert.peakAt >= start && +alert.peakAt < end);
+
+      const pending = (await this.eventReads.list(db, scope, context, { status: 'pending_approval', limit: 50 }))
+        .filter((event) => inScope(event.bankId));
+
+      // Yesterday (Algiers): the latest stored forecast issued before each hour against the
+      // actual volume, and the same hour last week as the baseline (WAPE, scoped banks).
+      const today = new Date(context.asOf.getTime() + HOUR_MS).toISOString().slice(0, 10);
+      const yesterdayStart = new Date(Date.parse(`${today}T00:00:00+01:00`) - 24 * HOUR_MS);
+      const yesterday = new Date(yesterdayStart.getTime() + HOUR_MS).toISOString().slice(0, 10);
+      const yesterdayEnd = new Date(yesterdayStart.getTime() + 24 * HOUR_MS);
+      const replay = Boolean(context.demoStep);
+      const bankList = sql.join(request.bankIds.map((id) => sql`${id}`), sql`, `);
+      const accuracyRows = await db.execute(sql`
+        with fc as (
+          select distinct on (r.bank_id, r.channel, p.hour_start)
+            r.bank_id, r.channel, p.hour_start, p.forecast_volume
+          from forecast_runs r join forecast_points p on p.run_id = r.id
+          where r.is_replay = ${replay} and r.bank_id in (${bankList})
+            and r.issued_at <= ${context.asOf} and r.issued_at <= p.hour_start
+            and p.hour_start >= ${yesterdayStart} and p.hour_start < ${yesterdayEnd}
+          order by r.bank_id, r.channel, p.hour_start, r.issued_at desc
+        )
+        select count(*)::int as hours,
+               coalesce(sum(a.volume), 0)::float8 as actual,
+               coalesce(sum(abs(fc.forecast_volume - a.volume)), 0)::float8 as model_error,
+               coalesce(sum(abs(lw.volume - a.volume)), 0)::float8 as baseline_error
+        from fc
+        join hourly_volumes a on a.bank_id = fc.bank_id and a.channel = fc.channel
+          and a.hour_start = fc.hour_start and a.is_replay = ${replay}
+        join hourly_volumes lw on lw.bank_id = fc.bank_id and lw.channel = fc.channel
+          and lw.hour_start = fc.hour_start - interval '7 days' and lw.is_replay = ${replay}`);
+      const accuracy = (accuracyRows.rows ?? accuracyRows)[0] as
+        { hours: number; actual: number; model_error: number; baseline_error: number } | undefined;
+      const wape = (error: number) => Math.round((error / accuracy!.actual) * 1000) / 10;
+
+      const severityRank = { high: 0, medium: 1, low: 2 } as const;
+      const featured = [...active].sort((a, b) =>
+        severityRank[a.severity] - severityRank[b.severity]
+        || (Number(b.peakScore) || 0) - (Number(a.peakScore) || 0)
+        || a.peakAt.getTime() - b.peakAt.getTime())[0];
+
+      const bankRows = await db.select({ id: banks.id, name: banks.name }).from(banks);
+      const result: DailyBriefFacts = {
+        next24h: {
+          peakHours: next.filter((point) =>
+            point.runIds.some((id) => peakKeys.has(`${id}:${+point.timestamp}`))
+            || (snapshot.thresholdValue !== null && point.forecast! >= snapshot.thresholdValue)).length,
+          alerts: nextAlerts.length,
+          channels: [...new Set(nextAlerts.map((alert) => alert.channel))],
+          highest: highest ? { at: highest.timestamp.toISOString(), volume: Math.round(highest.forecast!) } : null,
+        },
+        approvals: {
+          count: pending.length,
+          items: pending.slice(0, 3).map((event) => ({
+            id: event.id, title: event.title, bankId: event.bankId, startAt: event.startAt.toISOString(),
+          })),
+        },
+        accuracy: accuracy && accuracy.hours > 0 && accuracy.actual > 0
+          ? {
+              date: yesterday,
+              hours: accuracy.hours,
+              errorPct: wape(accuracy.model_error),
+              baselineErrorPct: wape(accuracy.baseline_error),
+            }
+          : null,
+        firstCheck: featured
+          ? {
+              alertId: featured.id,
+              channel: featured.channel,
+              bankId: featured.bankId,
+              peakAt: featured.peakAt.toISOString(),
+              suggestedActionKey: featured.suggestedActionKey,
+              suggestedAction: featured.suggestedAction,
+              eventTitle: featured.eventTitle ?? null,
+            }
+          : null,
+      };
+      return { facts: result, bankNames: new Map(bankRows.map((row) => [row.id, row.name])) };
+    }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
+
+    let brief: Record<(typeof DAILY_BRIEF_FIELDS)[number], string> | null = null;
+    let provider: string | undefined;
+    let model: string | undefined;
+    if (this.isEnabled()) {
+      try {
+        const completion = await this.llmProvider.complete({
+          messages: [
+            {
+              role: 'system',
+              content: [
+                'Write a short shift brief for payment operations (synthetic, aggregated data) in the requested locale.',
+                'Return only a JSON object with four strings, each one plain sentence of at most 28 words: next24h, approvals, accuracy, firstCheck.',
+                'next24h: expected peak hours and active alerts in the next 24 hours, the channels concerned and the highest hour with its volume. With none, say the next 24 hours show no expected volume peak.',
+                'approvals: how many events wait for operator approval and name the first one with its bank and start; with none, say nothing is waiting.',
+                'accuracy: yesterday\'s forecast error (WAPE over the compared hours) against the same-hour-last-week baseline error, lower is better; when yesterdayAccuracy is null, say no completed day is available to compare.',
+                'firstCheck: the first human verification to do, reusing the given action wording and naming its channel, bank and hour; with none, say no alert needs a check.',
+                'Copy numbers, dates, channels and titles exactly as given. Call peaks expected volume peaks, present them as estimates, and never mention overload, incidents or capacity. Never suggest approving, rejecting or changing thresholds automatically.',
+              ].join(' '),
+            },
+            {
+              role: 'user',
+              content: JSON.stringify({ locale: request.locale, ...dailyBriefPromptFacts(facts, request, bankNames) }),
+            },
+          ],
+          temperature: 0.1,
+          maxTokens: 450,
+        });
+        brief = readAlertResponse(completion.content, DAILY_BRIEF_FIELDS);
+        provider = completion.provider;
+        model = completion.model;
+      } catch {
+        // The facts below still give the web a complete brief.
+      }
+    }
+    return { asOf: context.asOf.toISOString(), facts, brief, provider, model };
   }
 
   async ask(question: string, locale: SupportedLocale = 'en') {
