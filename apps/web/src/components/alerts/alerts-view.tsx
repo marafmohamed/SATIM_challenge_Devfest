@@ -5,7 +5,6 @@ import {
   ArrowRightIcon,
   CheckCircleIcon,
   CheckIcon,
-  ChevronDownIcon,
   PencilSquareIcon,
 } from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
@@ -38,13 +37,6 @@ import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { ConfirmAlertAcknowledgement } from "./confirm-alert-acknowledgement";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -68,6 +60,7 @@ import {
 } from "@/components/console/bank-combobox";
 import { ChannelCombobox } from "@/components/console/channel-combobox";
 import { DataPagination } from "@/components/console/data-pagination";
+import { FILTER_INPUT_CLASS, FilterMenu, useFilterMenus } from "@/components/console/filter-menu";
 import { EventSheet } from "@/components/console/event-sheet";
 import { CategoryIcon, ChannelIcon } from "@/components/console/icons";
 import { SeverityDot } from "@/components/console/status-badges";
@@ -95,72 +88,6 @@ const PEAK_TIME_FORMAT = {
 } as const;
 
 type FilterMenuId = "channel" | "priority" | "category" | "bank";
-
-interface FilterOption<Value extends string> {
-  value: Value;
-  label: string;
-  icon?: React.ReactNode;
-}
-
-function AlertFilterMenu<Value extends string>({
-  label,
-  value,
-  options,
-  onValueChange,
-  open,
-  onOpenChange,
-  onCloseAutoFocus,
-}: {
-  label: string;
-  value: Value;
-  options: FilterOption<Value>[];
-  onValueChange: (value: Value) => void;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onCloseAutoFocus: (event: Event) => void;
-}) {
-  const selected = options.find((option) => option.value === value);
-  const triggerRef = React.useRef<HTMLButtonElement>(null);
-
-  return (
-    <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          ref={triggerRef}
-          variant="outline"
-          size="lg"
-          aria-label={label}
-          // Let the previous filter dismiss on pointer down before opening this one.
-          onPointerDown={(event) => event.preventDefault()}
-          onClick={() => onOpenChange(!open)}
-          className="gap-2 rounded-md border-border/80 bg-card text-xs text-foreground shadow-none hover:bg-surface-subtle aria-expanded:bg-surface-subtle sm:px-3 dark:border-border/80 dark:bg-card dark:hover:bg-surface-subtle"
-        >
-          {selected?.icon}
-          {selected?.label}
-          <ChevronDownIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        className="w-max min-w-(--radix-dropdown-menu-trigger-width)"
-        onCloseAutoFocus={onCloseAutoFocus}
-        onPointerDownOutside={(event) => {
-          if (triggerRef.current?.contains(event.target as Node)) {
-            event.preventDefault();
-          }
-        }}
-      >
-        <DropdownMenuRadioGroup value={value} onValueChange={(next) => onValueChange(next as Value)}>
-          {options.map((option) => (
-            <DropdownMenuRadioItem key={option.value} value={option.value} textValue={option.label}>
-              {option.icon}
-              {option.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
 
 export function AlertsView() {
   const t = useTranslations("pages.alerts");
@@ -193,24 +120,7 @@ export function AlertsView() {
   const [categoryFilter, setCategoryFilter] = React.useState<
     "all" | EventCategory
   >("all");
-  const [openFilter, setOpenFilter] = React.useState<FilterMenuId | null>(null);
-
-  function filterMenuProps(menu: FilterMenuId) {
-    return {
-      open: openFilter === menu,
-      onOpenChange: (open: boolean) =>
-        setOpenFilter((current) => (open ? menu : current === menu ? null : current)),
-    };
-  }
-
-  function filterPopupProps(menu: Exclude<FilterMenuId, "bank">) {
-    return {
-      ...filterMenuProps(menu),
-      onCloseAutoFocus: (event: Event) => {
-        if (openFilter !== null && openFilter !== menu) event.preventDefault();
-      },
-    };
-  }
+  const { filterMenuProps, filterPopupProps, closeFilters } = useFilterMenus<FilterMenuId>();
 
   const [selectedEventId, setSelectedEventId] = React.useState<string | null>(
     null
@@ -601,7 +511,7 @@ export function AlertsView() {
       <Tabs
         value={activeTab}
         onValueChange={(v) => {
-          setOpenFilter(null);
+          closeFilters();
           setActiveTab(v as "active" | "acknowledged" | "thresholds");
         }}
         className="flex flex-col gap-4"
@@ -637,7 +547,7 @@ export function AlertsView() {
               onChange={setSelectedChannels}
             />
 
-            <AlertFilterMenu
+            <FilterMenu
               {...filterPopupProps("priority")}
               label={t("filters.priority")}
               value={severityFilter}
@@ -652,7 +562,7 @@ export function AlertsView() {
             />
 
             {eventCategories.length > 0 && (
-              <AlertFilterMenu
+              <FilterMenu
                 {...filterPopupProps("category")}
                 label={t("filters.category")}
                 value={selectedCategory}
@@ -675,7 +585,7 @@ export function AlertsView() {
                 inlineSearch
                 selected={selectedBanks}
                 onChange={setSelectedBanks}
-                inputClassName="rounded-md border-border/80 font-medium text-foreground hover:bg-surface-subtle md:text-xs dark:bg-card dark:hover:bg-surface-subtle"
+                inputClassName={FILTER_INPUT_CLASS}
               />
             )}
 

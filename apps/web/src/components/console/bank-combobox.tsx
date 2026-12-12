@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import type { BankFilter } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import { useToolbarMenuOffset } from "./use-toolbar-menu-offset";
 
 export type ConcreteBankId = Exclude<BankFilter, "all">;
 export const ALL_BANK_IDS: ConcreteBankId[] = [
@@ -80,6 +81,7 @@ export function BankCombobox(props: BankComboboxProps) {
 
   const isMulti = props.multiple === true;
   const isInlineSearch = isMulti && props.inlineSearch === true;
+  const inlineMenuOffset = useToolbarMenuOffset(inputRef, isInlineSearch && open, 6);
   const multiSelected = isMulti ? props.selected : undefined;
   const isAllMulti =
     isMulti &&
@@ -250,7 +252,10 @@ export function BankCombobox(props: BankComboboxProps) {
           </button>
 
           {open && (
-            <div className="absolute top-full left-0 z-50 mt-1.5 w-60 rounded-xl border border-border/90 bg-surface-subtle/95 p-1 shadow-[0_16px_36px_-8px_rgba(15,23,42,0.14)] ring-1 ring-black/[0.04]">
+            <div
+              className="absolute top-full left-0 z-50 w-60 rounded-xl border border-border/90 bg-surface-subtle/95 p-1 shadow-[0_16px_36px_-8px_rgba(15,23,42,0.14)] ring-1 ring-black/[0.04]"
+              style={{ marginTop: inlineMenuOffset }}
+            >
               <div className="rounded-lg border border-border/80 bg-card p-1.5">
                 {renderOptionsList()}
               </div>

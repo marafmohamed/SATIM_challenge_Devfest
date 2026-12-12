@@ -15,6 +15,7 @@ import {
 import type { ChannelId } from "@/lib/data";
 import { ChannelIcon } from "./icons";
 import { cn } from "@/lib/utils";
+import { useToolbarMenuOffset } from "./use-toolbar-menu-offset";
 
 export const ALL_CHANNEL_IDS: ChannelId[] = [
   "cards",
@@ -66,6 +67,8 @@ export function ChannelCombobox({
   const [localOpen, setLocalOpen] = React.useState(false);
   const open = controlledOpen ?? localOpen;
   const setOpen = onOpenChange ?? setLocalOpen;
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const sideOffset = useToolbarMenuOffset(triggerRef, open, 6);
 
   const isAll =
     !singleSelect &&
@@ -103,6 +106,7 @@ export function ChannelCombobox({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
+          ref={triggerRef}
           type="button"
           role="combobox"
           aria-expanded={open}
@@ -126,7 +130,7 @@ export function ChannelCombobox({
         </button>
       </PopoverTrigger>
 
-      <PopoverContent align="start" className="w-56" onCloseAutoFocus={onCloseAutoFocus}>
+      <PopoverContent align="start" className="w-56" sideOffset={sideOffset} onCloseAutoFocus={onCloseAutoFocus}>
         <ul
           id={listId}
           role="listbox"

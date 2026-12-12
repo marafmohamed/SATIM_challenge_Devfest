@@ -56,14 +56,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Table,
   TableBody,
   TableCell,
@@ -80,6 +72,7 @@ import {
 import { ChannelCombobox } from "@/components/console/channel-combobox";
 import { DataPagination } from "@/components/console/data-pagination";
 import { EventSheet } from "@/components/console/event-sheet";
+import { FILTER_INPUT_CLASS, FilterMenu, useFilterMenus } from "@/components/console/filter-menu";
 import { CategoryIcon } from "@/components/console/icons";
 import { ChannelPill, StatusBadge } from "@/components/console/status-badges";
 import { EventRow } from "@/components/console/event-row";
@@ -107,6 +100,8 @@ const STATUSES: Array<"all" | EventStatus> = [
   "withdrawn",
   "org_private",
 ];
+
+type FilterMenuId = "channel" | "category" | "status" | "bank" | "scope" | "month" | "year";
 
 function latestUpdate(event: EventItem) {
   return event.history.reduce(
@@ -164,6 +159,7 @@ export function EventsView({
   );
   const [listPage, setListPage] = React.useState(1);
   const [listPageSize, setListPageSize] = React.useState(10);
+  const { filterMenuProps, filterPopupProps, closeFilters } = useFilterMenus<FilterMenuId>();
 
   React.useEffect(() => {
     setListPage(1);
@@ -529,38 +525,47 @@ export function EventsView({
     setRejectComment("");
   }
 
-  const categorySelect = (
-    <Select
+  const channelMenu = (
+    <ChannelCombobox
+      {...filterPopupProps("channel")}
+      selected={selectedChannels}
+      onChange={setSelectedChannels}
+    />
+  );
+
+  const categoryMenu = (
+    <FilterMenu
+      {...filterPopupProps("category")}
+      label={t("table.category")}
       value={categoryFilter}
-      onValueChange={(v) => setCategoryFilter(v as "all" | EventCategory)}
-    >
-      <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-2.5 text-xs font-medium shadow-none hover:bg-surface-subtle sm:px-3">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent align="start">
-        {CATEGORIES.map((cat) => (
-          <SelectItem key={cat} value={cat}>
-            {cat === "all" ? (
-              t("allCategories")
-            ) : (
-              <span className="flex items-center gap-2">
-                <CategoryIcon category={cat} colored className="size-3.5" />
-                {tCommon(`categories.${cat}`)}
-              </span>
-            )}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      onValueChange={setCategoryFilter}
+      options={CATEGORIES.map((value) => ({
+        value,
+        label: value === "all" ? t("allCategories") : tCommon(`categories.${value}`),
+        icon: value === "all" ? undefined : <CategoryIcon category={value} colored className="size-3.5" />,
+      }))}
+    />
+  );
+
+  const bankMenu = isOperator && (
+    <BankCombobox
+      {...filterMenuProps("bank")}
+      multiple
+      inlineSearch
+      selected={selectedBanks}
+      onChange={setSelectedBanks}
+      inputClassName={FILTER_INPUT_CLASS}
+    />
   );
 
   return (
     <div className="flex flex-col gap-4">
       <Tabs
         value={activeTab}
-        onValueChange={(v) =>
-          setActiveTab(v as "calendar" | "list" | "approvals")
-        }
+        onValueChange={(v) => {
+          closeFilters();
+          setActiveTab(v as "calendar" | "list" | "approvals");
+        }}
         className="flex flex-col gap-4"
       >
         <div className="-mx-4 -mt-5 flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
@@ -608,7 +613,7 @@ export function EventsView({
 
         {/* Filters for List tab */}
         {activeTab === "list" && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div data-filter-toolbar className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-56">
               <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -616,45 +621,29 @@ export function EventsView({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t("searchPlaceholder")}
-                className="h-9 bg-card pl-8 text-xs shadow-none"
+                className={cn(FILTER_INPUT_CLASS, "pl-8")}
               />
             </div>
 
-            <ChannelCombobox
-              selected={selectedChannels}
-              onChange={setSelectedChannels}
+            {channelMenu}
+            {categoryMenu}
+
+            <FilterMenu
+              {...filterPopupProps("status")}
+              label={t("table.status")}
+              value={statusFilter}
+              onValueChange={setStatusFilter}
+              options={STATUSES.map((value) => ({
+                value,
+                label: value === "all"
+                  ? t("allStatuses")
+                  : value === "pending_approval"
+                    ? tCommon("status.pending")
+                    : tCommon(`status.${value}`),
+              }))}
             />
 
-            {categorySelect}
-
-            <Select
-              value={statusFilter}
-              onValueChange={(v) => setStatusFilter(v as "all" | EventStatus)}
-            >
-              <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-3 text-xs font-medium shadow-none hover:bg-surface-subtle">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start">
-                {STATUSES.map((st) => (
-                  <SelectItem key={st} value={st}>
-                    {st === "all"
-                      ? t("allStatuses")
-                      : st === "pending_approval"
-                        ? tCommon("status.pending")
-                        : tCommon(`status.${st}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {isOperator && (
-              <BankCombobox
-                multiple
-                inlineSearch
-                selected={selectedBanks}
-                onChange={setSelectedBanks}
-              />
-            )}
+            {bankMenu}
           </div>
         )}
 
@@ -668,44 +657,24 @@ export function EventsView({
             nowIso={nowIso}
             onSelectEvent={handleCalendarEventClick}
             onSelectDate={handleCalendarDateClick}
+            dateFilterProps={filterPopupProps}
             toolbarFilters={
               <div className="flex flex-wrap items-center gap-2">
-                <ChannelCombobox
-                  selected={selectedChannels}
-                  onChange={setSelectedChannels}
-                />
-                {categorySelect}
-                {isOperator && (
-                  <BankCombobox
-                    multiple
-                    inlineSearch
-                    selected={selectedBanks}
-                    onChange={setSelectedBanks}
-                  />
-                )}
+                {channelMenu}
+                {categoryMenu}
+                {bankMenu}
                 {!isOperator && (
-                  <Select
+                  <FilterMenu
+                    {...filterPopupProps("scope")}
+                    label={t("table.scope")}
                     value={calendarScope}
                     onValueChange={setCalendarScope}
-                  >
-                    <SelectTrigger
-                      aria-label={t("table.scope")}
-                      className="h-9 rounded-md border-border/80 bg-card px-2.5 text-xs font-medium shadow-none hover:bg-surface-subtle"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        <SelectItem value="all">{tBank("allEvents")}</SelectItem>
-                        <SelectItem value="own">
-                          {tBank("declarations")}
-                        </SelectItem>
-                        <SelectItem value="shared">
-                          {tBank("sharedCalendar")}
-                        </SelectItem>
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
+                    options={[
+                      { value: "all", label: tBank("allEvents") },
+                      { value: "own", label: tBank("declarations") },
+                      { value: "shared", label: tBank("sharedCalendar") },
+                    ]}
+                  />
                 )}
               </div>
             }

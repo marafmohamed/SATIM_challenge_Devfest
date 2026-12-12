@@ -21,17 +21,10 @@ import {
   type DailyTimelinePoint,
   type EventItem,
 } from "@/lib/data";
+import { FilterMenu, type FilterPopupControl } from "@/components/console/filter-menu";
 import { CategoryIcon } from "@/components/console/icons";
 import { ConfidenceMark } from "@/components/console/status-badges";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { paymentDate } from "@/lib/payment-time";
 import { EventRow } from "@/components/console/event-row";
@@ -43,6 +36,7 @@ interface EventsCalendarProps {
   nowIso: string;
   onSelectEvent: (eventId: string) => void;
   onSelectDate?: (dateKey: string) => void;
+  dateFilterProps: (menu: "month" | "year") => FilterPopupControl;
   toolbarFilters?: React.ReactNode;
   className?: string;
   mobileAgenda?: boolean;
@@ -65,6 +59,7 @@ export function EventsCalendar({
   nowIso,
   onSelectEvent,
   onSelectDate,
+  dateFilterProps,
   toolbarFilters,
   className,
   mobileAgenda = false,
@@ -217,60 +212,32 @@ export function EventsCalendar({
       className={cn("satim-calendar flex min-w-0 flex-col gap-3", className)}
     >
       {/* Unified filter bar + dynamic Month/Year controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <div data-filter-toolbar className="flex flex-wrap items-center justify-between gap-2.5">
         {toolbarFilters}
 
         {/* Dynamic Month + Year selector + steppers */}
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
-          <Select
+          <FilterMenu
+            {...dateFilterProps("month")}
+            label={t("selectMonth")}
             value={String(activeMonthIndex)}
             onValueChange={(v) => jumpTo(activeYear, Number(v))}
-          >
-            <SelectTrigger
-              aria-label={t("selectMonth")}
-              className="h-9 min-w-[132px] rounded-md border-border/80 bg-card px-2.5 text-xs font-medium capitalize shadow-none hover:bg-surface-subtle"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="end">
-              <SelectGroup>
-                {monthOptions.map((opt) => (
-                  <SelectItem
-                    key={opt.value}
-                    value={opt.value}
-                    className="capitalize"
-                  >
-                    {opt.label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+            options={monthOptions}
+            align="end"
+            triggerClassName="min-w-[132px] justify-between capitalize"
+            itemClassName="capitalize"
+          />
 
-          <Select
+          <FilterMenu
+            {...dateFilterProps("year")}
+            label={t("selectYear")}
             value={String(activeYear)}
             onValueChange={(v) => jumpTo(Number(v), activeMonthIndex)}
-          >
-            <SelectTrigger
-              aria-label={t("selectYear")}
-              className="h-9 w-[84px] rounded-md border-border/80 bg-card px-2.5 font-mono text-xs font-medium tabular-nums shadow-none hover:bg-surface-subtle"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="end">
-              <SelectGroup>
-                {availableYears.map((yr) => (
-                  <SelectItem
-                    key={yr}
-                    value={String(yr)}
-                    className="font-mono tabular-nums"
-                  >
-                    {yr}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+            options={availableYears.map((year) => ({ value: String(year), label: String(year) }))}
+            align="end"
+            triggerClassName="w-[84px] justify-between font-mono tabular-nums"
+            itemClassName="font-mono tabular-nums"
+          />
 
           <div className="inline-flex items-center gap-1">
             <Button
