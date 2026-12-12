@@ -50,3 +50,23 @@ export function algiersCalendar(now: Date = new Date(), days = 14): string[] {
   }
   return lines;
 }
+
+/** A UTC ISO 8601 instant as produced by `Date.toISOString()` (`…Z`). */
+const UTC_ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+
+/**
+ * Rewrites a UTC instant (`2026-10-31T23:00:00.000Z`) as the same instant in
+ * Africa/Algiers (`2026-11-01T00:00:00.000+01:00`), as the challenge spec
+ * requires for every timestamp. Any other value is returned unchanged.
+ */
+export function toAlgiersInstant(value: string): string {
+  if (!UTC_ISO_INSTANT.test(value)) return value;
+  const ms = Date.parse(value);
+  if (Number.isNaN(ms)) return value;
+  return `${new Date(ms + OFFSET_MS).toISOString().slice(0, -1)}${ALGIERS_OFFSET}`;
+}
+
+/** `JSON.stringify` replacer: every UTC instant leaves the API in Algiers time. */
+export function algiersJsonReplacer(_key: string, value: unknown): unknown {
+  return typeof value === 'string' ? toAlgiersInstant(value) : value;
+}

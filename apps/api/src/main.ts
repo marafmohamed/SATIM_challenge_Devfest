@@ -3,12 +3,16 @@ import { config as loadEnv } from 'dotenv';
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import { algiersJsonReplacer } from './common/algiers-time';
 
 loadEnv();
 loadEnv({ path: resolve(process.cwd(), '../../.env') });
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
+
+  // Spec: timestamps are ISO 8601 in Africa/Algiers (+01:00), never UTC `Z`.
+  app.getHttpAdapter().getInstance().set('json replacer', algiersJsonReplacer);
 
   app.setGlobalPrefix('api');
 

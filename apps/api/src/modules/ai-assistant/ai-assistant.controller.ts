@@ -7,6 +7,7 @@ import {
   type StructuredStreamEmitter,
   type SupportedLocale,
 } from './ai-assistant.service';
+import { algiersJsonReplacer } from '../../common/algiers-time';
 
 @Controller('ai')
 export class AiAssistantController {
@@ -107,7 +108,7 @@ export class AiAssistantController {
     const emit: StructuredStreamEmitter = (event) => {
       if (response.writableEnded || disconnect.signal.aborted) return;
       ensureHeaders();
-      response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+      response.write(`event: ${event.type}\ndata: ${JSON.stringify(event, algiersJsonReplacer)}\n\n`);
     };
 
     try {

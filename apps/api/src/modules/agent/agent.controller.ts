@@ -18,6 +18,7 @@ import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { AgentRunner } from './agent.runner';
 import { AgentRunsRepository } from './agent-runs.repository';
+import { algiersJsonReplacer } from '../../common/algiers-time';
 
 const RunAgentSchema = z.object({
   skill: z.string().min(1).max(64),
@@ -97,7 +98,7 @@ export class AgentController {
     const writeEvent = (event: string, data: unknown) => {
       if (response.writableEnded || disconnect.signal.aborted) return;
       ensureSseHeaders();
-      response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      response.write(`event: ${event}\ndata: ${JSON.stringify(data, algiersJsonReplacer)}\n\n`);
     };
 
     try {

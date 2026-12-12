@@ -4,6 +4,8 @@ Keep this file updated whenever an endpoint path, payload, or shared persistence
 
 Migration `0002_forecast_persistence` adds the forecast and audit tables. Migration `0003_overview_workflows` adds declaration retry keys, committed forecast refresh requests, and isolation for the synthetic replay. Existing threshold settings use 24-hour volumes, while forecast-linked peaks use hourly rules. See the [living backend guide](BACKEND_SCAFFOLD.md#database-schema).
 
+**Timestamps.** Every timestamp the API returns (JSON responses and SSE streams) is ISO 8601 in Africa/Algiers with the fixed `+01:00` offset, for example `2026-11-01T09:00:00.000+01:00`, never UTC `Z` (`algiersJsonReplacer` in `apps/api/src/common/algiers-time.ts`). Inputs accept any ISO 8601 offset.
+
 ## 1. Auth & Tenant Context
 Authentication uses an opaque Bearer token backed by a PostgreSQL session that expires after 24 hours. The API stores only the token hash and looks up the current user and tenant on protected requests. Roles are `OPERATOR`, `BANK_ADMIN`, and `BANK_USER`.
 - `BANK_ADMIN`: full bank features (declare/manage events, bank forecasts, alerts).
