@@ -335,11 +335,15 @@ export function AlertsView() {
   const canSaveThreshold = Number.isFinite(nextVolume) && nextVolume > 0 &&
     Number.isFinite(nextSurge) && nextSurge > 0;
 
-  function saveEdit() {
+  async function saveEdit() {
     if (!editingChannel || !canSaveThreshold) return;
-    updateThreshold(editingChannel, nextVolume, nextSurge);
-    toast.success(common("toasts.thresholdSaved"));
-    setEditingChannel(null);
+    try {
+      await updateThreshold(editingChannel, nextVolume, nextSurge);
+      toast.success(common("toasts.thresholdSaved"));
+      setEditingChannel(null);
+    } catch {
+      toast.error(common("toasts.actionFailed"));
+    }
   }
 
   function renderAlert(alert: AlertItem) {
@@ -494,9 +498,13 @@ export function AlertsView() {
                     {common("actions.acknowledge")}
                   </Button>
                 }
-                onConfirm={() => {
-                  acknowledgeAlert(alert.id);
-                  toast.success(common("toasts.alertAcknowledged"));
+                onConfirm={async () => {
+                  try {
+                    await acknowledgeAlert(alert.id);
+                    toast.success(common("toasts.alertAcknowledged"));
+                  } catch {
+                    toast.error(common("toasts.actionFailed"));
+                  }
                 }}
               />
             )}

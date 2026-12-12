@@ -690,17 +690,4 @@ export class AiAssistantService {
     }
     return { outlook, advice, provider, model };
   }
-
-  async ask(question: string, locale: SupportedLocale = 'en') {
-    this.assertEnabled();
-
-    return {
-      answer:
-        locale === 'fr'
-          ? `Réponse en lecture seule (squelette) pour : "${question}".`
-          : `Read-only grounded stub answer for: "${question}".`,
-      groundedIn: ['platform-read-only-context'],
-      provider: this.llmProvider.providerName,
-    };
-  }
 }

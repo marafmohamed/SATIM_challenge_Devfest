@@ -5,6 +5,7 @@ numpy>=1.26.0,<3.0.0
 pandas>=2.2.0,<3.0.0
 pyarrow>=16.0.0,<23.0.0
 scipy>=1.13.0,<2.0.0
-scikit-learn>=1.5.0,<2.0.0
+# peak_models.joblib was serialized with sklearn 1.7.2 (_sklearn_version).
+scikit-learn==1.7.2
 joblib>=1.4.0,<2.0.0
 lightgbm>=4.5.0,<5.0.0

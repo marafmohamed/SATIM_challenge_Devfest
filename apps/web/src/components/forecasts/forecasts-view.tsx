@@ -1748,23 +1748,27 @@ export function ForecastsView() {
                                 {tCommon("actions.approveEvent")}
                               </Button>
                             }
-                            onConfirm={() => {
-                              approveEvent(activeImpact.event.id);
-                              toast.success(tCommon("toasts.eventApproved"), {
-                                action: {
-                                  label: tCommon("actions.viewForecast"),
-                                  onClick: () => {
-                                    setSelectedChannels([
-                                      activeImpact.selectedChannel,
-                                    ]);
-                                    if (activeImpact.event.bankId) setSelectedBanks([activeImpact.event.bankId]);
-                                    setHighlightedTs(
-                                      activeImpact.peakComposition.peakTimestamp
-                                    );
-                                    handleTabChange("forecast");
+                            onConfirm={async () => {
+                              try {
+                                await approveEvent(activeImpact.event.id);
+                                toast.success(tCommon("toasts.eventApproved"), {
+                                  action: {
+                                    label: tCommon("actions.viewForecast"),
+                                    onClick: () => {
+                                      setSelectedChannels([
+                                        activeImpact.selectedChannel,
+                                      ]);
+                                      if (activeImpact.event.bankId) setSelectedBanks([activeImpact.event.bankId]);
+                                      setHighlightedTs(
+                                        activeImpact.peakComposition.peakTimestamp
+                                      );
+                                      handleTabChange("forecast");
+                                    },
                                   },
-                                },
-                              });
+                                });
+                              } catch {
+                                toast.error(tCommon("toasts.actionFailed"));
+                              }
                             }}
                           />
                         )}

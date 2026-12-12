@@ -10,6 +10,7 @@ banks.capacity_tx_per_hour. /predict and the frozen models are not involved.
 """
 from __future__ import annotations
 
+import math
 from functools import lru_cache
 from typing import Any
 
@@ -22,18 +23,30 @@ from inference import resolve_student_pack_dir
 
 router = APIRouter(prefix="/tech", tags=["technical load (simulated)"])
 
-# Fallback when the pack is not mounted (values from banks.csv).
-_DEFAULT_CAPACITY = {"BNK_01": 18200, "BNK_02": 24500, "BNK_03": 44500, "BNK_04": 13200, "BNK_05": 13500}
-
 
 @lru_cache(maxsize=1)
 def _reference() -> tuple[dict[str, float], list[tech_sim.Window]]:
-    try:
-        pack = resolve_student_pack_dir()
-    except FileNotFoundError:
-        return dict(_DEFAULT_CAPACITY), []
-    capacity = pd.read_csv(pack / "banks.csv").set_index("bank_id")["capacity_tx_per_hour"].astype(float).to_dict()
+    pack = resolve_student_pack_dir()
+    banks = pd.read_csv(pack / "banks.csv")
+    required = {"bank_id", "capacity_tx_per_hour"}
+    if missing := sorted(required - set(banks.columns)):
+        raise ValueError(f"banks.csv is missing columns: {', '.join(missing)}")
+    if banks["bank_id"].isna().any() or banks["bank_id"].astype(str).str.strip().eq("").any():
+        raise ValueError("banks.csv contains an empty bank_id.")
+    if banks["bank_id"].duplicated().any():
+        raise ValueError("banks.csv contains duplicate bank_id values.")
+    values = pd.to_numeric(banks["capacity_tx_per_hour"], errors="coerce")
+    if values.isna().any() or any(not math.isfinite(float(value)) or value <= 0 for value in values):
+        raise ValueError("banks.csv contains a missing or nonpositive capacity_tx_per_hour.")
+    capacity = dict(zip(banks["bank_id"].astype(str), values.astype(float)))
     return capacity, tech_sim.load_windows(pack)
+
+
+def _reference_or_503() -> tuple[dict[str, float], list[tech_sim.Window]]:
+    try:
+        return _reference()
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(status_code=503, detail=f"ML reference data unavailable: {exc}") from exc
 
 
 class PointInput(BaseModel):
@@ -85,7 +98,7 @@ def _frame(points: list[PointInput]) -> pd.DataFrame:
 
 @router.post("/outlook")
 def outlook(req: OutlookRequest) -> dict[str, Any]:
-    capacity, windows = _reference()
+    capacity, windows = _reference_or_503()
     frame = _frame(req.points)
     missing = set(frame["bank_id"]) - set(capacity)
     if missing:
@@ -99,7 +112,7 @@ def outlook(req: OutlookRequest) -> dict[str, Any]:
 
 @router.post("/what-if")
 def what_if(req: WhatIfRequest) -> dict[str, Any]:
-    capacity, windows = _reference()
+    capacity, windows = _reference_or_503()
     if req.bank_id not in capacity:
         raise HTTPException(status_code=400, detail="Unknown bank.")
     move = None

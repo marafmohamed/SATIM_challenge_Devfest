@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { and, asc, desc, eq, gte, inArray, lt, lte, or, sql } from 'drizzle-orm';
 import type { DatabaseReader } from '../../db/database.service';
 import {
@@ -347,14 +347,14 @@ export class ForecastAnalyticsService {
 
     const byHorizon = (['1h', '24h', '7d'] as const).map((h) => {
       const row = evalRows.find((r) => r.horizon === h);
-      const modelMape = row?.mape ? Number(row.mape) : h === '1h' ? 8.83 : h === '24h' ? 9.16 : 9.53;
-      const baselineMape = row?.baselineMape ? Number(row.baselineMape) : h === '7d' ? 16.85 : 16.58;
-      const peakDetectionRate = row && row.actualPeaks > 0
-        ? Math.round((row.peakHits / row.actualPeaks) * 1000) / 10
-        : 98.6;
-      const falseAlarmRate = row && row.actualNonPeaks > 0
-        ? Math.round((row.falseAlarms / row.actualNonPeaks) * 1000) / 10
-        : 1.0;
+      if (!row || row.mape == null || row.baselineMape == null
+          || row.actualPeaks <= 0 || row.actualNonPeaks <= 0) {
+        throw new ServiceUnavailableException('Held-out model evaluation is unavailable.');
+      }
+      const modelMape = Number(row.mape);
+      const baselineMape = Number(row.baselineMape);
+      const peakDetectionRate = Math.round((row.peakHits / row.actualPeaks) * 1000) / 10;
+      const falseAlarmRate = Math.round((row.falseAlarms / row.actualNonPeaks) * 1000) / 10;
       return { horizon: h, modelMape, baselineMape, peakDetectionRate, falseAlarmRate };
     });
 

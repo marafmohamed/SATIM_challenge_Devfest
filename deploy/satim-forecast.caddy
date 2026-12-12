@@ -1,0 +1,13 @@
+satim-forecast.duckdns.org {
+	encode zstd gzip
+	header X-Content-Type-Options nosniff
+	header Referrer-Policy strict-origin-when-cross-origin
+
+	handle /api/* {
+		reverse_proxy satim-vps-api:4000
+	}
+
+	handle {
+		reverse_proxy satim-vps-web:3000
+	}
+}

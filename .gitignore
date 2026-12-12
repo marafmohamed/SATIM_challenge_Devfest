@@ -24,6 +24,7 @@ build/
 .env
 .env.*
 !.env.example
+!.env.vps.example
 .claude/settings.local.json
 
 # Brainstorming visual companion mockups
@@ -41,3 +42,5 @@ playwright-report/
 Thumbs.db
 .vscode/
 .idea/
+
+key

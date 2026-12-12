@@ -1,0 +1,24 @@
+# Add this file after docker-compose.vps.yml when a shared Caddy owns ports 80 and 443.
+services:
+  api:
+    networks:
+      default: {}
+      edge:
+        aliases:
+          - satim-vps-api
+
+  web:
+    networks:
+      default: {}
+      edge:
+        aliases:
+          - satim-vps-web
+
+  caddy:
+    profiles: [standalone]
+    ports: !reset []
+
+networks:
+  edge:
+    external: true
+    name: ${VPS_EDGE_NETWORK:?Set VPS_EDGE_NETWORK to the shared proxy network}

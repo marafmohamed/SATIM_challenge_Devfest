@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { and, asc, desc, eq, gte, inArray, lte, ne } from 'drizzle-orm';
 import { DatabaseService } from '../../db/database.service';
 import { APP_CHANNELS, getAppReferenceTime, type AppChannelId } from '../../db/dataset-mapping';
-import { alerts, alertThresholds, auditEntries, events, historicalPeakLabels } from '../../db/schema';
+import { alerts, alertThresholds, auditEntries, events, forecastRuns, historicalPeakLabels } from '../../db/schema';
 import type { AuthenticatedUser, TenantScope } from '../auth/auth.types';
 import { AlertEvaluatorService } from '../forecasts/engine/alert-evaluator.service';
 import { HOUR_MS, type ReadContext } from '../read-context';
@@ -20,6 +20,13 @@ export class AlertWriteService {
     return this.database.db.transaction(async (tx) => {
       const [existing] = await tx.select().from(alerts).where(eq(alerts.id, id)).for('update');
       if (!existing) throw new NotFoundException('Alert not found.');
+      if (existing.forecastRunId) {
+        const [run] = await tx.select({ isReplay: forecastRuns.isReplay })
+          .from(forecastRuns)
+          .where(eq(forecastRuns.id, existing.forecastRunId))
+          .limit(1);
+        if (run?.isReplay) throw new NotFoundException('Alert not found.');
+      }
 
       // Idempotent if already acknowledged
       if (existing.status === 'acknowledged') {

@@ -425,17 +425,21 @@ export function EventSheet({
         timeZone: PAYMENT_TIME_ZONE,
       })}`;
 
-  function handleApprove() {
+  async function handleApprove() {
     if (!event) return;
-    approveEvent(event.id);
-    onOpenChange(false);
-    toast.success(tCommon("toasts.eventApproved"), {
-      action: {
-        label: tCommon("actions.viewForecast"),
-        onClick: () =>
-          router.push(`/forecasts?channel=${primaryChannel}&horizon=24h`),
-      },
-    });
+    try {
+      await approveEvent(event.id);
+      onOpenChange(false);
+      toast.success(tCommon("toasts.eventApproved"), {
+        action: {
+          label: tCommon("actions.viewForecast"),
+          onClick: () =>
+            router.push(`/forecasts?channel=${primaryChannel}&horizon=24h`),
+        },
+      });
+    } catch {
+      toast.error(tCommon("toasts.actionFailed"));
+    }
   }
 
   function handleRejectClick() {
@@ -448,13 +452,17 @@ export function EventSheet({
     }
   }
 
-  function handleConfirmInlineReject() {
+  async function handleConfirmInlineReject() {
     if (!event || !inlineRejectReason.trim()) return;
-    rejectEvent(event.id, inlineRejectReason.trim());
-    toast(tCommon("toasts.eventRejected"));
-    setInlineRejectOpen(false);
-    setInlineRejectReason("");
-    onOpenChange(false);
+    try {
+      await rejectEvent(event.id, inlineRejectReason.trim());
+      toast(tCommon("toasts.eventRejected"));
+      setInlineRejectOpen(false);
+      setInlineRejectReason("");
+      onOpenChange(false);
+    } catch {
+      toast.error(tCommon("toasts.actionFailed"));
+    }
   }
 
   async function handleConfirmWithdraw() {

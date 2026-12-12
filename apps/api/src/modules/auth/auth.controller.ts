@@ -14,6 +14,8 @@ import {
 import { AuthGuard } from './auth.guard';
 import { AuthService } from './auth.service';
 import type { AuthenticatedRequest } from './auth.types';
+import { Roles } from './roles.decorator';
+import { RolesGuard } from './roles.guard';
 import { TenantIsolationGuard } from './tenant-isolation.guard';
 import { readBearerToken } from './token.util';
 
@@ -40,6 +42,9 @@ export class AuthController {
   }
 
   @Get('accounts')
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('SATIM_ADMIN')
   async accounts() {
     const accounts = await this.authService.listDemoAccounts();
     return { accounts };

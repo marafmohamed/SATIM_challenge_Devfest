@@ -17,7 +17,7 @@
     "@nestjs/core": "^11.0.12",
     "@nestjs/platform-express": "^11.0.12",
     "dotenv": "^16.4.7",
-    "drizzle-orm": "^0.41.0",
+    "drizzle-orm": "0.45.4",
     "pg": "^8.14.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
@@ -28,7 +28,7 @@
     "@types/express": "^5.0.1",
     "@types/node": "^22.14.0",
     "@types/pg": "^8.11.13",
-    "drizzle-kit": "^0.30.6",
+    "drizzle-kit": "0.31.11",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2"
   }

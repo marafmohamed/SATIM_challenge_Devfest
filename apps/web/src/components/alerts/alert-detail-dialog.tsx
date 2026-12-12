@@ -204,7 +204,7 @@ export function AlertDetailDialog({
             </p>
           )}
 
-          {/* Explain with AI (live Featherless AI + deterministic fallback) */}
+          {/* Explain with the configured AI provider; fall back to the alert facts. */}
           <AlertExplanation
             key={`${account.id}:${queryContext.demoStep}:${alert.id}:${alert.forecastVolume}:${alert.thresholdValue}:${alert.absoluteThresholdValue}:${alert.surgeThresholdPct}`}
             alert={alert}
@@ -242,10 +242,14 @@ export function AlertDetailDialog({
                   {common("actions.acknowledge")}
                 </Button>
               }
-              onConfirm={() => {
-                acknowledgeAlert(alert.id);
-                toast.success(common("toasts.alertAcknowledged"));
-                onOpenChange(false);
+              onConfirm={async () => {
+                try {
+                  await acknowledgeAlert(alert.id);
+                  toast.success(common("toasts.alertAcknowledged"));
+                  onOpenChange(false);
+                } catch {
+                  toast.error(common("toasts.actionFailed"));
+                }
               }}
             />
           )}

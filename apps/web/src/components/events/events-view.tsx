@@ -361,16 +361,20 @@ export function EventsView({
     setNewSheetOpen(true);
   }
 
-  function handleApprove(evt: EventItem) {
-    approveEvent(evt.id);
-    const primaryChannel = evt.channels[0] ?? "all";
-    toast.success(tCommon("toasts.eventApproved"), {
-      action: {
-        label: tCommon("actions.viewForecast"),
-        onClick: () =>
-          router.push(`/forecasts?channel=${primaryChannel}&horizon=24h`),
-      },
-    });
+  async function handleApprove(evt: EventItem) {
+    try {
+      await approveEvent(evt.id);
+      const primaryChannel = evt.channels[0] ?? "all";
+      toast.success(tCommon("toasts.eventApproved"), {
+        action: {
+          label: tCommon("actions.viewForecast"),
+          onClick: () =>
+            router.push(`/forecasts?channel=${primaryChannel}&horizon=24h`),
+        },
+      });
+    } catch {
+      toast.error(tCommon("toasts.actionFailed"));
+    }
   }
 
   // TanStack Table columns for List tab
@@ -517,12 +521,16 @@ export function EventsView({
     return allTableRows.slice(start, start + listPageSize);
   }, [allTableRows, listPage, listPageSize]);
 
-  function handleConfirmReject() {
+  async function handleConfirmReject() {
     if (!rejectTarget || !rejectComment.trim()) return;
-    rejectEvent(rejectTarget.id, rejectComment.trim());
-    toast(tCommon("toasts.eventRejected"));
-    setRejectTarget(null);
-    setRejectComment("");
+    try {
+      await rejectEvent(rejectTarget.id, rejectComment.trim());
+      toast(tCommon("toasts.eventRejected"));
+      setRejectTarget(null);
+      setRejectComment("");
+    } catch {
+      toast.error(tCommon("toasts.actionFailed"));
+    }
   }
 
   const channelMenu = (

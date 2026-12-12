@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpException, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpException, Post, Req, Res, ServiceUnavailableException, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.types';
@@ -80,8 +80,8 @@ export class AiAssistantController {
 
   @Post('ask')
   @UseGuards(AuthGuard)
-  ask(@Body() body: { question?: string; locale?: SupportedLocale }) {
-    return this.aiAssistant.ask(body?.question ?? '', body?.locale ?? 'en');
+  ask() {
+    throw new ServiceUnavailableException('Platform questions are handled by the Ask AI agent.');
   }
 
   private async pipeSse(

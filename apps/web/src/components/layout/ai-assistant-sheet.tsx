@@ -107,7 +107,7 @@ import {
   type AssistantPage,
 } from "@/lib/assistant-snapshot";
 import { IS_API_MODE } from "@/lib/api/config";
-import { dataSource, type ChannelId, type EventCategory } from "@/lib/data";
+import { dataSource } from "@/lib/data";
 import { isSatimRole } from "@/lib/demo-accounts";
 import { useVoicePrompt } from "@/lib/use-voice-prompt";
 import { cn } from "@/lib/utils";
@@ -196,55 +196,6 @@ function formatDuration(ms?: number): string | null {
   if (!ms || ms < 50) return null;
   if (ms < 1000) return `${Math.round(ms)}ms`;
   return `${(ms / 1000).toFixed(1)}s`;
-}
-
-/** Offline fallback only: keyword-based draft when the agent is unavailable. */
-function parseDraftFromText(raw: string): EventDraftValues {
-  const lower = raw.toLowerCase();
-  const channels: ChannelId[] = [];
-  if (lower.includes("internet") || lower.includes("ecom") || lower.includes("web")) {
-    channels.push("internet");
-  }
-  if (lower.includes("mobile")) channels.push("mobile");
-  if (lower.includes("card") || lower.includes("carte")) channels.push("cards");
-  if (lower.includes("pos") || lower.includes("tpe")) channels.push("pos");
-  if (lower.includes("atm") || lower.includes("gab")) channels.push("atm");
-  if (channels.length === 0) channels.push("internet", "mobile");
-
-  let category: EventCategory = "other";
-  if (lower.includes("aadl") || lower.includes("housing") || lower.includes("logement")) {
-    category = "housing_deadline";
-  } else if (lower.includes("match") || lower.includes("foot")) {
-    category = "football_match";
-  } else if (lower.includes("payday") || lower.includes("salaire") || lower.includes("salary")) {
-    category = "payday";
-  } else if (lower.includes("ticket") || lower.includes("billet")) {
-    category = "ticket_drop";
-  } else if (lower.includes("eid") || lower.includes("aïd")) {
-    category = "eid";
-  }
-
-  const dayMatch = raw.match(/\b(\d{1,2})\b/);
-  const day = dayMatch ? Math.max(1, Math.min(31, Number(dayMatch[1]))) : 19;
-  const dayStr = String(day).padStart(2, "0");
-
-  const title =
-    category === "housing_deadline"
-      ? `AADL installment window (Dec ${day})`
-      : category === "football_match"
-        ? `Major football match (Dec ${day})`
-        : raw.trim().slice(0, 64);
-
-  return {
-    title,
-    category,
-    startAt: `2026-12-${dayStr}T08:00`,
-    endAt: `2026-12-${dayStr}T20:00`,
-    channels,
-    expectedImpact: lower.includes("low") || lower.includes("faible") ? "low" : "high",
-    confidence: lower.includes("confirm") ? "confirmed" : "estimated",
-    description: raw.trim(),
-  };
 }
 
 /**
@@ -553,7 +504,8 @@ export function AiAssistantProvider({
   const buildReply = React.useCallback(
     (prompt: string): ChatMessage => {
       const base = { id: messageId("a"), role: "assistant" as const, offline: true };
-      if (IS_API_MODE) return { ...base, offline: false, text: t("unavailable") };
+      const unavailable = () => ({ ...base, offline: false, text: t("unavailable") });
+      if (IS_API_MODE) return unavailable();
 
       const lower = prompt.toLowerCase();
       const alerts = dataSource
@@ -563,23 +515,26 @@ export function AiAssistantProvider({
 
       if (
         ["draft", "create", "schedule", "declare", "créer", "préparer", "déclarer", "brouillon"].some((word) => lower.includes(word)) ||
-        lower.includes("19")
+        lower.includes("déclar")
       ) {
-        return { ...base, text: t("replyDraft"), draft: parseDraftFromText(prompt) };
+        return unavailable();
       }
 
-      if (["why", "spik", "17", "aadl", "pourquoi", "hausse"].some((word) => lower.includes(word))) {
+      if (/\baadl\b/.test(lower)) {
         const impact = dataSource.getEventImpact(queryContext, "evt-aadl-dec17");
-        const evtTitle = impact ? tEvents(impact.event.titleKey) : tEvents("aadlDec17");
+        if (!impact) return unavailable();
         return {
           ...base,
           text: t("replySpike", {
-            event: evtTitle,
-            lift: impact?.event.estimatedLiftPct ?? 38,
-            low: impact?.event.liftRangeLowPct ?? 29,
-            high: impact?.event.liftRangeHighPct ?? 46,
+            event: tEvents(impact.event.titleKey),
+            lift: impact.event.estimatedLiftPct,
+            low: impact.event.liftRangeLowPct,
+            high: impact.event.liftRangeHighPct,
           }),
-          action: { label: t("actionEventImpact"), href: "/forecasts?tab=impact" },
+          action: {
+            label: t("actionEventImpact"),
+            href: linkToHref({ page: "forecasts", params: { tab: "impact" } }, bankAccount) ?? "/forecasts?tab=impact",
+          },
         };
       }
 
@@ -592,7 +547,10 @@ export function AiAssistantProvider({
             caught: metrics.peaksCaught,
             total: metrics.peaksTotal,
           }),
-          action: { label: t("actionModelQuality"), href: "/forecasts?tab=history" },
+          action: {
+            label: t("actionModelQuality"),
+            href: linkToHref({ page: "forecasts", params: { tab: "history" } }, bankAccount) ?? "/forecasts?tab=history",
+          },
         };
       }
 
@@ -617,18 +575,17 @@ export function AiAssistantProvider({
           }),
           action: {
             label: tCommon("actions.inspectPeak"),
-            href: `/forecasts?channel=${top.channel}&horizon=${top.horizon}&focus=${encodeURIComponent(top.peakAt)}`,
+            href: linkToHref({
+              page: "forecasts",
+              params: { channel: top.channel, horizon: top.horizon, focus: top.peakAt },
+            }, bankAccount) ?? `/forecasts?channel=${top.channel}&horizon=${top.horizon}&focus=${encodeURIComponent(top.peakAt)}`,
           },
         };
       }
 
-      return {
-        ...base,
-        text: t("replyNoPeaks"),
-        action: { label: tCommon("actions.viewForecast"), href: "/forecasts" },
-      };
+      return unavailable();
     },
-    [queryContext, format, compact, t, tCommon, tEvents],
+    [queryContext, format, compact, t, tCommon, tEvents, bankAccount],
   );
 
   const toLinks = React.useCallback(

@@ -10,6 +10,7 @@ reflect live governance changes accurately.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -74,6 +75,27 @@ MODEL_VERSION = BASE_MODEL_VERSION
 CHANNEL_INDEX_MAP = {ch: idx for idx, ch in enumerate(CHANNELS)}
 MAX_KNOWN_UNTIL = 2**62
 MIN_KNOWN_FROM = -(2**62)
+REQUIRED_PACK_FILES = (
+    "users.csv",
+    "banks.csv",
+    "transactions_hourly_train.csv",
+    "calendar_events.csv",
+    "declared_events.csv",
+    "event_audit_log.csv",
+    "peak_labels_train.csv",
+)
+RUNTIME_MODEL_ARTIFACTS = (
+    "code/peak_event_structure.py",
+    "code/prepare_event_features.py",
+    "code/prepare_forecast_data.py",
+    "code/prepare_hourly.py",
+    "code/prepare_volume_extra_features.py",
+    "models/peaks/peak_models.joblib",
+    "models/volume/deploy.json",
+    "models/volume/lightgbm_volume_v2_deploy.txt",
+    "models/volume/lightgbm_volume_v2_deploy_q10.txt",
+    "models/volume/lightgbm_volume_v2_deploy_q90.txt",
+)
 
 # Map app / English event category or mlEventType aliases back to Nounou's exact
 # training category strings so both impact features and historical PatternStats align.
@@ -131,22 +153,100 @@ class LiveEventMeta:
 
 
 def resolve_student_pack_dir() -> Path:
-    candidates = [
-        os.environ.get("STUDENT_PACK_DIR", "").strip(),
+    configured = os.environ.get("STUDENT_PACK_DIR", "").strip()
+    candidates = [configured] if configured else [
         "/data/student_pack_devFest",
         str(SERVICE_DIR.parent.parent / "student_pack_devFest"),
         str(Path.cwd() / "student_pack_devFest"),
     ]
+    rejected: list[str] = []
     for raw in candidates:
         if not raw:
             continue
         candidate = Path(raw).resolve()
-        if (candidate / "banks.csv").exists() and (candidate / "transactions_hourly_train.csv").exists():
+        missing = [name for name in REQUIRED_PACK_FILES if not (candidate / name).is_file()]
+        empty = [
+            name for name in REQUIRED_PACK_FILES
+            if (candidate / name).is_file() and (candidate / name).stat().st_size == 0
+        ]
+        if not missing and not empty:
             return candidate
+        details = []
+        if missing:
+            details.append(f"missing: {', '.join(missing)}")
+        if empty:
+            details.append(f"empty: {', '.join(empty)}")
+        rejected.append(f"{candidate} ({'; '.join(details)})")
+        if configured:
+            break
     raise FileNotFoundError(
-        "Could not locate student_pack_devFest directory. "
-        "Set STUDENT_PACK_DIR or mount it at /data/student_pack_devFest."
+        "Could not locate a complete student_pack_devFest input set. "
+        "Required files: " + ", ".join(REQUIRED_PACK_FILES) + ". "
+        + (
+            "Checked: " + "; ".join(rejected)
+            if rejected
+            else "Set STUDENT_PACK_DIR or mount it at /data/student_pack_devFest."
+        )
     )
+
+
+def verify_runtime_model_artifacts(model_dir: Path) -> dict[str, Any]:
+    """Verify the shipped inference files against their frozen SHA-256 manifest.
+
+    The manifest also lists training and report files that are intentionally omitted
+    from the service image, so only the required inference files must be present.
+    Any listed file that is present is still checked for drift.
+    """
+    manifest_path = model_dir / "FROZEN_SHA256.txt"
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"Missing Nounou model integrity manifest: {manifest_path}")
+
+    expected: dict[str, str] = {}
+    lines = manifest_path.read_text(encoding="utf-8").splitlines()
+    for line_number, line in enumerate(lines, start=1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        parts = line.split(maxsplit=1)
+        if len(parts) != 2 or len(parts[0]) != 64:
+            raise ValueError(f"Invalid SHA-256 manifest entry at {manifest_path.name}:{line_number}")
+        try:
+            bytes.fromhex(parts[0])
+        except ValueError as exc:
+            raise ValueError(f"Invalid SHA-256 digest at {manifest_path.name}:{line_number}") from exc
+        relative = Path(parts[1].strip().replace("\\", "/"))
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ValueError(f"Unsafe artifact path at {manifest_path.name}:{line_number}")
+        key = relative.as_posix()
+        if key in expected:
+            raise ValueError(f"Duplicate artifact path in {manifest_path.name}: {key}")
+        expected[key] = parts[0].lower()
+
+    missing_manifest_entries = [name for name in RUNTIME_MODEL_ARTIFACTS if name not in expected]
+    if missing_manifest_entries:
+        raise ValueError(
+            "Nounou SHA-256 manifest omits required inference files: "
+            + ", ".join(missing_manifest_entries)
+        )
+
+    checked = 0
+    for relative, digest in expected.items():
+        path = model_dir / Path(relative)
+        if not path.is_file():
+            if relative in RUNTIME_MODEL_ARTIFACTS:
+                raise FileNotFoundError(f"Missing Nounou inference artifact: {path}")
+            continue
+        hasher = hashlib.sha256()
+        with path.open("rb") as artifact:
+            for chunk in iter(lambda: artifact.read(1 << 20), b""):
+                hasher.update(chunk)
+        actual = hasher.hexdigest()
+        if actual != digest:
+            raise ValueError(
+                f"SHA-256 mismatch for Nounou artifact {relative}: expected {digest}, got {actual}"
+            )
+        checked += 1
+
+    return {"verified_files": checked, "required_files": len(RUNTIME_MODEL_ARTIFACTS)}
 
 
 def _feature_group(column: str) -> str:
@@ -243,6 +343,7 @@ class NounouModelEngine:
         started = perf_counter()
         self.data_dir = Path(data_dir) if data_dir else resolve_student_pack_dir()
         self.model_dir = Path(model_dir) if model_dir else NOUNOU_DIR
+        self.artifact_verification = verify_runtime_model_artifacts(self.model_dir)
 
         # 1. Load volume models & metadata
         vol_dir = self.model_dir / "models" / "volume"
@@ -280,6 +381,18 @@ class NounouModelEngine:
             (str(b), str(c)): idx
             for idx, (b, c) in enumerate(zip(self.tx_history.banks, self.tx_history.channels))
         }
+        expected_series = {
+            (bank_id, channel)
+            for bank_id in ("BNK_01", "BNK_02", "BNK_03", "BNK_04", "BNK_05")
+            for channel in CHANNELS
+        }
+        missing_series = sorted(expected_series - self.series_index_map.keys())
+        if missing_series:
+            preview = ", ".join(f"{bank}/{channel}" for bank, channel in missing_series[:5])
+            raise ValueError(
+                "student_pack_devFest does not contain all model bank/channel series; "
+                f"missing {len(missing_series)} (first: {preview})."
+            )
 
         # 4. Launch dates per (bank_id, channel)
         banks_table = pd.read_csv(self.data_dir / "banks.csv", dtype=str, keep_default_na=False)
@@ -345,10 +458,10 @@ class NounouModelEngine:
             self.hybrid_lead1_enabled = False
             self.hybrid_lead1_status = f"unavailable: {exc}"
             if want_hybrid:
-                print(
-                    f"[ml] WARNING: ML_HYBRID_LEAD1_ENABLED=true but Mohamed lead-1 failed verification: {exc}",
-                    flush=True,
-                )
+                raise RuntimeError(
+                    "ML_HYBRID_LEAD1_ENABLED=true but the Mohamed lead-1 artifact or golden-case "
+                    f"verification failed: {exc}"
+                ) from exc
 
         self.active_model_version = (
             f"{BASE_MODEL_VERSION}+{self.mohamed_lead1.release_id}"
@@ -441,11 +554,7 @@ class NounouModelEngine:
             return raw
         return DECLARED_TYPE_ALIASES.get(raw.lower(), raw or "other")
 
-    def _compile_live_events(
-        self,
-        eligible_events: list[dict[str, Any]],
-        origin_ns: int,
-    ) -> list[LiveEventMeta]:
+    def _compile_live_events(self, eligible_events: list[dict[str, Any]]) -> list[LiveEventMeta]:
         compiled: list[LiveEventMeta] = []
         for ev in eligible_events:
             source = str(ev.get("source") or "declared").strip().lower()
@@ -488,10 +597,9 @@ class NounouModelEngine:
             bank_mask = self._resolve_scope_mask(kind, bank_id, ev.get("scope"))
 
             eligible_at = ev.get("eligible_at")
-            if eligible_at:
-                known_from = min(int(local_timestamp(eligible_at).value), origin_ns)
-            else:
-                known_from = MIN_KNOWN_FROM
+            # The API adapter aligns current snapshots to the model's hourly issue clock.
+            # Keep direct /predict calls point-in-time: future versions are excluded below.
+            known_from = int(local_timestamp(eligible_at).value) if eligible_at else MIN_KNOWN_FROM
 
             version = EventVersion(
                 start=int(start_ts.value),
@@ -964,7 +1072,7 @@ class NounouModelEngine:
         # 3. Compile live API events + combine with prior historical CSV events
         bank_mask = self.bank_masks[bank_id]
         channel_mask = CHANNEL_MASKS[channel]
-        live_events = self._compile_live_events(eligible_events, int(issued_ts.value))
+        live_events = self._compile_live_events(eligible_events)
         versions, maint, payday, holiday, meta_entries = self._build_combined_event_arrays(
             int(start_ts.value), live_events
         )

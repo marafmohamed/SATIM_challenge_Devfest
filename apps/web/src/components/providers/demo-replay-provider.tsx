@@ -46,19 +46,19 @@ interface DemoReplayContextValue {
   stepForward: () => void;
   approvedEventIds: string[];
   acknowledgedAlertIds: string[];
-  approveEvent: (eventId: string) => void;
-  rejectEvent: (eventId: string, comment: string) => void;
+  approveEvent: (eventId: string) => Promise<void>;
+  rejectEvent: (eventId: string, comment: string) => Promise<void>;
   createEvent: (input: CreateEventInput) => EventItem;
   updateEvent: (eventId: string, input: CreateEventInput) => Promise<void>;
   withdrawEvent: (eventId: string, comment?: string) => Promise<void>;
   /** Adds (or refreshes) an event persisted by the API, e.g. declared by the AI agent. */
   ingestServerEvent: (event: ServerEventDto) => EventItem;
-  acknowledgeAlert: (alertId: string) => void;
+  acknowledgeAlert: (alertId: string) => Promise<void>;
   updateThreshold: (
     channel: ChannelId,
     absoluteVolume: number,
     surgePct: number
-  ) => void;
+  ) => Promise<void>;
   resetDemo: () => void;
   queryContext: DataQueryContext;
   pendingApprovalsCount: number;
@@ -311,16 +311,16 @@ export function DemoReplayProvider({
   );
 
   const approveEvent = React.useCallback(
-    (eventId: string) => {
+    async (eventId: string) => {
       if (!isSatimRole(account.role)) return;
-      if (IS_API_MODE && token) {
-        void apiFetch(`/events/${eventId}/status`, {
+      if (IS_API_MODE) {
+        if (!token) throw new Error("Authentication required.");
+        await apiFetch(`/events/${eventId}/status`, {
           method: "PATCH",
           token,
           body: { status: "approved" },
-        })
-          .then(() => bumpApiRevision())
-          .catch(() => {});
+        });
+        bumpApiRevision();
         return;
       }
       const currentEvents = dataSource.getEvents({
@@ -366,16 +366,16 @@ export function DemoReplayProvider({
   );
 
   const rejectEvent = React.useCallback(
-    (eventId: string, comment: string) => {
+    async (eventId: string, comment: string) => {
       if (!isSatimRole(account.role) || !comment.trim()) return;
-      if (IS_API_MODE && token) {
-        void apiFetch(`/events/${eventId}/status`, {
+      if (IS_API_MODE) {
+        if (!token) throw new Error("Authentication required.");
+        await apiFetch(`/events/${eventId}/status`, {
           method: "PATCH",
           token,
           body: { status: "rejected", comment: comment.trim() },
-        })
-          .then(() => bumpApiRevision())
-          .catch(() => {});
+        });
+        bumpApiRevision();
         return;
       }
       const currentEvents = dataSource.getEvents({
@@ -466,7 +466,8 @@ export function DemoReplayProvider({
       if (account.role === "BANK_USER") {
         throw new Error("Editing events requires a write role");
       }
-      if (IS_API_MODE && token) {
+      if (IS_API_MODE) {
+        if (!token) throw new Error("Authentication required.");
         await apiFetch(`/events/${eventId}`, {
           method: "PATCH",
           token,
@@ -529,7 +530,8 @@ export function DemoReplayProvider({
         throw new Error("Withdrawing events requires a write role");
       }
       const trimmed = comment?.trim() || undefined;
-      if (IS_API_MODE && token) {
+      if (IS_API_MODE) {
+        if (!token) throw new Error("Authentication required.");
         await apiFetch(`/events/${eventId}/withdraw`, {
           method: "POST",
           token,
@@ -622,15 +624,15 @@ export function DemoReplayProvider({
   );
 
   const acknowledgeAlert = React.useCallback(
-    (alertId: string) => {
+    async (alertId: string) => {
       if (!isSatimRole(account.role)) return;
-      if (IS_API_MODE && token) {
-        void apiFetch(`/alerts/${alertId}/ack`, {
+      if (IS_API_MODE) {
+        if (!token) throw new Error("Authentication required.");
+        await apiFetch(`/alerts/${alertId}/ack`, {
           method: "PATCH",
           token,
-        })
-          .then(() => bumpApiRevision())
-          .catch(() => {});
+        });
+        bumpApiRevision();
         return;
       }
       const findAlert = (bankId: DataQueryContext["bankId"]) =>
@@ -663,16 +665,16 @@ export function DemoReplayProvider({
   );
 
   const updateThreshold = React.useCallback(
-    (channel: ChannelId, absoluteVolume: number, surgePct: number) => {
+    async (channel: ChannelId, absoluteVolume: number, surgePct: number) => {
       if (!isSatimRole(account.role)) return;
-      if (IS_API_MODE && token) {
-        void apiFetch(`/alerts/thresholds/${channel}`, {
+      if (IS_API_MODE) {
+        if (!token) throw new Error("Authentication required.");
+        await apiFetch(`/alerts/thresholds/${channel}`, {
           method: "PUT",
           token,
           body: { absoluteVolume, surgePct },
-        })
-          .then(() => bumpApiRevision())
-          .catch(() => {});
+        });
+        bumpApiRevision();
         return;
       }
       const current = dataSource
