@@ -9,6 +9,7 @@ import { SeverityDot } from "@/components/console/status-badges";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { AiButton } from "@/components/ui/ai-button";
+import { Collapsible } from "@/components/ui/collapsible";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { streamStructuredAi } from "@/lib/agent-client";
@@ -16,6 +17,7 @@ import { useAlertsQuery, useEventsQuery } from "@/lib/api/hooks";
 import { IS_API_MODE } from "@/lib/api/config";
 import { DEMO_STEPS, dataSource, getDemoStepMeta, resolveEventTitle, type AlertItem, type ChannelId, type DataQueryContext, type DemoStepId } from "@/lib/data";
 import { PAYMENT_TIME_ZONE } from "@/lib/payment-time";
+import { AnalysisCollapseButton, AnalysisDisclosureContent } from "./analysis-disclosure";
 
 const PRIORITIES = ["high", "medium", "low"] as const;
 const PRIORITY_COLOR = { high: "#E1251B", medium: "#D97706", low: "#94A3B8" };
@@ -218,6 +220,7 @@ function HistoryAnalysis({ through, period, entries, factors, liveFilters }: {
   const { account, token } = useDemoSession();
   const { activeReplayStep } = useDemoReplay();
   const controller = React.useRef<AbortController | null>(null);
+  const [analysisOpen, setAnalysisOpen] = React.useState(false);
   const [result, setResult] = React.useState<
     | { status: "idle" | "unavailable" }
     | { status: "streaming"; partial: Partial<{ assessment: string; drivers: string; nextCheck: string }> }
@@ -230,6 +233,7 @@ function HistoryAnalysis({ through, period, entries, factors, liveFilters }: {
     const request = new AbortController();
     controller.current = request;
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(25_000)]);
+    setAnalysisOpen(true);
     setResult({ status: "streaming", partial: {} });
     try {
       const payload = await streamStructuredAi<{
@@ -301,11 +305,14 @@ function HistoryAnalysis({ through, period, entries, factors, liveFilters }: {
           : null;
 
   return (
-    <section className="flex flex-col items-start gap-2 border-t border-border pt-3">
-      <AiButton size="sm" onClick={analyze} loading={isStreaming}>
-        {t(isStreaming ? "loading" : result.status === "unavailable" ? "retry" : "analyze")}
-      </AiButton>
-      <div aria-live="polite" aria-busy={isStreaming} className="w-full empty:hidden">
+    <Collapsible open={analysisOpen} onOpenChange={setAnalysisOpen} className="flex flex-col gap-2 border-t border-border pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <AiButton size="sm" onClick={analyze} loading={isStreaming}>
+          {t(isStreaming ? "loading" : result.status === "unavailable" ? "retry" : "analyze")}
+        </AiButton>
+        {result.status !== "idle" && <AnalysisCollapseButton open={analysisOpen} />}
+      </div>
+      <AnalysisDisclosureContent busy={isStreaming}>
         {isStreaming && !hasStreamedAny && (
           <p className="border-t border-border/80 pt-3 text-xs text-muted-foreground">
             <span className="shimmer">{t("loading")}</span>
@@ -336,7 +343,7 @@ function HistoryAnalysis({ through, period, entries, factors, liveFilters }: {
             })}
           </dl>
         )}
-      </div>
-    </section>
+      </AnalysisDisclosureContent>
+    </Collapsible>
   );
 }

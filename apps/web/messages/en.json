@@ -835,8 +835,6 @@
         "estimatedSplit": "Estimated split · 58 wilayas"
       },
       "load": {
-        "simulatedBadge": "Simulated",
-        "simulatedTip": "Expected load = forecast volume ÷ the bank's declared capacity, with maintenance windows at half capacity. Latency and error rates are simulated from load (tech-sim-v1), not measured.",
         "liveOnly": "Load risk needs live data. Switch the app to API mode.",
         "error": "The load outlook is unavailable right now.",
         "empty": "No stored forecast covers this horizon.",
@@ -1026,6 +1024,8 @@
       "details": "Details",
       "detailsFor": "Details for {channel}",
       "contextTitle": "Alert context",
+      "showAnalysis": "Show AI analysis",
+      "hideAnalysis": "Hide AI analysis",
       "peakTime": "Expected peak time",
       "triggerLabel": {
         "volume": "Volume threshold reached",
@@ -1343,8 +1343,8 @@
     "button": "Ways to reduce load",
     "title": "Ways to reduce load",
     "subtitle": "Simulating options…",
-    "generated": "AI explanation of simulated options · estimates",
-    "fallbackNote": "AI unavailable: simulated options without explanation",
+    "generated": "AI analysis of estimated load",
+    "fallbackNote": "Load estimates",
     "error": "Suggestions are unavailable right now.",
     "retry": "Try again",
     "recommended": "Recommended",
@@ -1374,14 +1374,12 @@
       "scale_out": "Check with {bank} that standby capacity is available."
     },
     "inputs": {
-      "forecast": "Forecast: {models}",
-      "capacity": "Declared capacity: {list}",
-      "maintenance": "Maintenance windows: {list}",
-      "maintenanceNone": "Maintenance windows: none in the next 7 days",
-      "simulator": "Simulator {version}: latency and errors simulated, risk threshold {theta}"
+      "forecast": "Expected transaction volumes over the next 7 days.",
+      "capacity": "{bank} declared a capacity of {capacity} transactions per hour.",
+      "maintenance": "{count, plural, =0 {No maintenance windows during this period.} one {# scheduled maintenance window.} other {# scheduled maintenance windows.}}",
+      "threshold": "Risk threshold at {threshold} of available capacity."
     },
     "allClear": "No expected load above the {theta} threshold in the next 7 days.",
-    "allClearPeak": "Highest: {bank} at {load} ({time}).",
-    "humanNote": "Suggestions only: nothing is applied. Confirm with the bank's team before acting."
+    "allClearPeak": "Highest: {bank} at {load} ({time})."
   }
 }

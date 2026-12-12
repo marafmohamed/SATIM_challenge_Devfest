@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import type { EChartsCoreOption } from "echarts/core";
-import { BeakerIcon } from "@heroicons/react/20/solid";
 import { useFormatter, useTranslations } from "next-intl";
 import { ChartCard } from "@/components/console/chart-card";
 import { ChartSkeleton } from "@/components/console/chart-skeleton";
@@ -11,12 +10,14 @@ import { MetricRow, type BareMetricItem } from "@/components/console/metric-row"
 import { OpsAdviceDialog, RiskDot, useOpsCopy } from "@/components/ops/ops-advice-dialog";
 import { AiButton } from "@/components/ui/ai-button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { IS_API_MODE } from "@/lib/api/config";
 import { useCapacityOutlook, type CapacityHorizon } from "@/lib/capacity";
 import type { DataQueryContext } from "@/lib/data";
 import { useChartTheme } from "@/lib/use-chart-theme";
 import { cn } from "@/lib/utils";
+
+const PANEL_CLASS = "flex flex-col overflow-hidden rounded-xl border border-border bg-surface-subtle/85";
+const PANEL_BODY_CLASS = "rounded-t-xl border-t border-border bg-card";
 
 const TOGGLE_ITEM =
   "h-7 rounded-md px-2.5 text-xs font-medium text-muted-foreground tabular-nums hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:font-semibold data-[state=on]:text-foreground data-[state=on]:shadow-2xs data-[state=on]:ring-1 data-[state=on]:ring-border/80";
@@ -197,8 +198,7 @@ export function LoadRiskView({ queryContext }: { queryContext: DataQueryContext 
   const busiest = data?.banks.reduce<NonNullable<typeof data>["banks"][number] | null>((best, b) => (!best || b.maxLoad > best.maxLoad ? b : best), null);
 
   return (
-    <div className="flex flex-col gap-5">
-      {/* Toolbar: horizon · simulated layer note */}
+    <div className="@container flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <ToggleGroup
           type="single"
@@ -211,15 +211,6 @@ export function LoadRiskView({ queryContext }: { queryContext: DataQueryContext 
             <ToggleGroupItem key={h} value={h} className={TOGGLE_ITEM}>{tCommon(`horizon.${h}`)}</ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span tabIndex={0} className="inline-flex h-7 cursor-help items-center gap-1.5 rounded-full border border-border bg-card px-2.5 text-[11px] font-medium text-muted-foreground">
-              <BeakerIcon aria-hidden="true" className="size-3.5" />
-              {t("simulatedBadge")} · {data?.simulatorVersion ?? "tech-sim-v1"}
-            </span>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" className="max-w-xs">{t("simulatedTip")}</TooltipContent>
-        </Tooltip>
       </div>
 
       {error ? (
@@ -230,36 +221,43 @@ export function LoadRiskView({ queryContext }: { queryContext: DataQueryContext 
         <p className="rounded-xl border border-border bg-surface-subtle/60 px-4 py-8 text-center text-sm text-muted-foreground">{t("empty")}</p>
       ) : (
         <>
-          <MetricRow items={metrics} showInfoIcon />
+          <div className="grid items-start gap-4 @min-[56rem]:grid-cols-[minmax(0,1fr)_minmax(16rem,30%)] @min-[56rem]:items-center">
+            <MetricRow
+              items={metrics}
+              showInfoIcon
+              className="min-w-0 sm:gap-x-6 lg:gap-x-6 @min-[56rem]:grid @min-[56rem]:grid-cols-4"
+              itemClassName="@min-[56rem]:items-center @min-[56rem]:text-center"
+            />
 
-          {/* AI suggestions: one line per simulated option that lowers the risk; details on demand */}
-          <section className="flex flex-col overflow-hidden rounded-xl border border-border bg-surface-subtle/85">
-            <div className="flex items-center justify-between gap-2 px-4 py-2.5">
-              <h2 className="text-sm font-semibold text-foreground">{t("suggestionsTitle")}</h2>
-              <AiButton size="sm" aria-haspopup="dialog" onClick={() => setAdviceOpen(true)}>{t("details")}</AiButton>
-            </div>
-            <div className="flex flex-col gap-2 rounded-t-xl border-t border-border bg-card p-4">
-              {topSuggestions.length > 0 ? topSuggestions.map((s) => (
-                <p key={s.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-foreground">
-                  <RiskDot level={s.before.riskLevel} />
-                  <span className="font-medium">{bankLabel(s.bankId, s.bankName)}</span>
-                  <span className="text-muted-foreground">·</span>
-                  <span>{action(s)}</span>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {tOps("metrics.load")} {pct(s.before.maxLoad)} → {pct(s.after.maxLoad)}
-                  </span>
-                </p>
-              )) : (
-                <p className="text-sm text-muted-foreground">
-                  {t("noRisk", {
-                    load: pct(busiest?.maxLoad ?? 0),
-                    bank: busiest ? bankLabel(busiest.bankId, busiest.bankName) : "",
-                    time: busiest?.peakHour ? time(busiest.peakHour) : "",
-                  })}
-                </p>
-              )}
-            </div>
-          </section>
+            <section className={cn(PANEL_CLASS, "min-w-0")}>
+              <div className="flex items-center justify-between gap-2 px-4 py-2.5">
+                <h2 className="min-w-0 text-sm font-semibold text-foreground">{t("suggestionsTitle")}</h2>
+                <AiButton size="sm" aria-haspopup="dialog" onClick={() => setAdviceOpen(true)}>{t("details")}</AiButton>
+              </div>
+              <div className={cn(PANEL_BODY_CLASS, "flex flex-col gap-2 px-4 py-2.5")}>
+                {topSuggestions.length > 0 ? topSuggestions.map((s) => (
+                  <div key={s.id} className="flex min-w-0 items-start gap-2 text-[13px] leading-snug text-foreground">
+                    <RiskDot level={s.before.riskLevel} className="mt-1.5" />
+                    <p className="min-w-0 wrap-break-word">
+                      <span className="font-medium">{bankLabel(s.bankId, s.bankName)}</span>
+                      {" · "}{action(s)}
+                      <span className="block text-xs text-muted-foreground tabular-nums">
+                        {tOps("metrics.load")} {pct(s.before.maxLoad)} → {pct(s.after.maxLoad)}
+                      </span>
+                    </p>
+                  </div>
+                )) : (
+                  <p className="text-[13px] leading-relaxed text-muted-foreground">
+                    {t("noRisk", {
+                      load: pct(busiest?.maxLoad ?? 0),
+                      bank: busiest ? bankLabel(busiest.bankId, busiest.bankName) : "",
+                      time: busiest?.peakHour ? time(busiest.peakHour) : "",
+                    })}
+                  </p>
+                )}
+              </div>
+            </section>
+          </div>
 
           <div className={cn("grid grid-cols-1 gap-4", data.banks.length > 1 && "xl:grid-cols-[minmax(0,1fr)_280px]")}>
             <ChartCard
@@ -271,9 +269,9 @@ export function LoadRiskView({ queryContext }: { queryContext: DataQueryContext 
             </ChartCard>
 
             {data.banks.length > 1 && (
-              <section className="flex flex-col overflow-hidden rounded-xl border border-border bg-surface-subtle/85">
+              <section className={PANEL_CLASS}>
                 <h2 className="px-4 py-2.5 text-sm font-semibold text-foreground">{t("banksTitle")}</h2>
-                <ul className="flex flex-1 flex-col rounded-t-xl border-t border-border bg-card p-1.5">
+                <ul className={cn(PANEL_BODY_CLASS, "flex flex-1 flex-col p-1.5")}>
                   {data.banks.map((b) => (
                     <li key={b.bankId}>
                       <button

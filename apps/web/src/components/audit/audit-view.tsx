@@ -22,6 +22,13 @@ import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { BankCombobox } from "@/components/console/bank-combobox";
 import { DataPagination } from "@/components/console/data-pagination";
+import {
+  FILTER_BUTTON_CLASS,
+  FILTER_INPUT_CLASS,
+  FilterMenu,
+  useFilterMenus,
+} from "@/components/console/filter-menu";
+import { useToolbarMenuOffset } from "@/components/console/use-toolbar-menu-offset";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
@@ -30,13 +37,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -116,7 +116,10 @@ export function AuditView() {
   const [dateRange, setDateRange] = React.useState<DateRange | undefined>(
     undefined
   );
-  const [datePickerOpen, setDatePickerOpen] = React.useState(false);
+  const { filterPopupProps } = useFilterMenus<"action" | "role" | "date" | "bank">();
+  const dateMenu = filterPopupProps("date");
+  const dateTriggerRef = React.useRef<HTMLButtonElement>(null);
+  const dateMenuOffset = useToolbarMenuOffset(dateTriggerRef, dateMenu.open, 6);
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(15);
   const [expandedId, setExpandedId] = React.useState<string | null>(null);
@@ -191,16 +194,15 @@ export function AuditView() {
   }
 
   function applyQuickRange(days: number | null) {
+    dateMenu.onOpenChange(false);
     if (days === null) {
       setDateRange(undefined);
-      setDatePickerOpen(false);
       return;
     }
     const end = new Date();
     const start = new Date();
     start.setDate(end.getDate() - days);
     setDateRange({ from: start, to: end });
-    setDatePickerOpen(false);
   }
 
   function handleExportCsv() {
@@ -237,90 +239,76 @@ export function AuditView() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
+        <div data-filter-toolbar className="flex flex-wrap items-center gap-2">
           <div className="relative w-full sm:w-64">
             <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
+              aria-label={t("searchPlaceholder")}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t("searchPlaceholder")}
-              className="h-9 bg-card pl-8 text-xs shadow-none"
+              className={cn(FILTER_INPUT_CLASS, "pl-8")}
             />
           </div>
 
-          <Select
+          <FilterMenu
+            {...filterPopupProps("action")}
+            label={t("columns.action")}
             value={actionFilter}
-            onValueChange={(v) =>
-              setActionFilter(v as "all" | AuditActionType)
-            }
-          >
-            <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-3 text-xs font-medium shadow-none hover:bg-surface-subtle">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="start">
-              {ACTION_FILTERS.map((act) => (
-                <SelectItem key={act} value={act}>
-                  {act === "all" ? t("allActions") : t(`actions.${act}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            onValueChange={setActionFilter}
+            options={ACTION_FILTERS.map((value) => ({
+              value,
+              label: value === "all" ? t("allActions") : t(`actions.${value}`),
+            }))}
+          />
 
-          <Select
+          <FilterMenu
+            {...filterPopupProps("role")}
+            label={t("columns.role")}
             value={actorRoleFilter}
-            onValueChange={(v) => setActorRoleFilter(v as ActorRoleFilter)}
-          >
-            <SelectTrigger className="h-9 rounded-md border-border/80 bg-card px-3 text-xs font-medium shadow-none hover:bg-surface-subtle">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="start">
-              {ACTOR_ROLES.map((role) => (
-                <SelectItem key={role} value={role}>
-                  {role === "all" ? t("allRoles") : t(`roles.${role}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            onValueChange={setActorRoleFilter}
+            options={ACTOR_ROLES.map((value) => ({
+              value,
+              label: value === "all" ? t("allRoles") : t(`roles.${value}`),
+            }))}
+          />
 
-          <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
-            <PopoverTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className={cn(
-                  "h-9 gap-1.5 bg-card px-3 text-xs font-medium shadow-none",
-                  fromIso && "border-accent-blue/60 text-foreground"
-                )}
-              >
-                <CalendarDaysIcon
-                  aria-hidden="true"
-                  className="size-4 text-muted-foreground"
-                />
-                <span className="tabular-nums">{dateLabel}</span>
-                {fromIso && (
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    aria-label={t("clearDates")}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setDateRange(undefined);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.stopPropagation();
-                        setDateRange(undefined);
-                      }
-                    }}
-                    className="ml-0.5 rounded p-0.5 hover:bg-surface-subtle"
-                  >
-                    <XMarkIcon className="size-3.5" />
-                  </span>
-                )}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-auto p-3">
+          <Popover open={dateMenu.open} onOpenChange={dateMenu.onOpenChange}>
+            <div className="relative">
+              <PopoverTrigger asChild>
+                <Button
+                  ref={dateTriggerRef}
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className={cn(FILTER_BUTTON_CLASS, fromIso && "border-accent-blue/60 pr-9 sm:pr-9")}
+                >
+                  <CalendarDaysIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                  <span className="tabular-nums">{dateLabel}</span>
+                </Button>
+              </PopoverTrigger>
+              {fromIso && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={t("clearDates")}
+                  className="absolute top-1/2 right-1.5 -translate-y-1/2"
+                  onClick={() => {
+                    setDateRange(undefined);
+                    dateTriggerRef.current?.focus();
+                  }}
+                >
+                  <XMarkIcon aria-hidden="true" className="size-3.5" />
+                </Button>
+              )}
+            </div>
+            <PopoverContent
+              align="start"
+              className="w-auto p-3 data-[state=closed]:pointer-events-none"
+              sideOffset={dateMenuOffset}
+              onCloseAutoFocus={dateMenu.onCloseAutoFocus}
+            >
               <div className="mb-2.5 flex flex-wrap gap-1.5 border-b border-border pb-2.5">
                 <Button
                   type="button"
@@ -370,7 +358,7 @@ export function AuditView() {
           </Popover>
 
           {isSatim && (
-            <BankCombobox value={bankFilter} onChange={setBankFilter} />
+            <BankCombobox {...filterPopupProps("bank")} value={bankFilter} onChange={setBankFilter} />
           )}
         </div>
 

@@ -89,7 +89,10 @@ export function AlertDetailDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby={undefined} className="sm:max-w-xl">
+      <DialogContent
+        aria-describedby={undefined}
+        className="sm:w-[calc(100%-2rem)] sm:max-w-2xl lg:max-w-3xl"
+      >
         <div className="flex max-h-[78dvh] flex-col gap-4 overflow-y-auto pr-0.5">
           {/* Header matching EventSheet dialog style */}
           <DialogHeader className="gap-1.5 pr-8">

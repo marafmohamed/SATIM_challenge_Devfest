@@ -46,6 +46,7 @@ type BankComboboxProps = {
   className?: string;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
 } & (
   | {
       multiple?: false;
@@ -77,11 +78,12 @@ export function BankCombobox(props: BankComboboxProps) {
   const setOpen = props.onOpenChange ?? setLocalOpen;
   const [query, setQuery] = React.useState("");
   const inputRef = React.useRef<HTMLInputElement | null>(null);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
   const inlineContainerRef = React.useRef<HTMLDivElement | null>(null);
 
   const isMulti = props.multiple === true;
   const isInlineSearch = isMulti && props.inlineSearch === true;
-  const inlineMenuOffset = useToolbarMenuOffset(inputRef, isInlineSearch && open, 6);
+  const menuOffset = useToolbarMenuOffset(isInlineSearch ? inputRef : triggerRef, open, 6);
   const multiSelected = isMulti ? props.selected : undefined;
   const isAllMulti =
     isMulti &&
@@ -92,7 +94,8 @@ export function BankCombobox(props: BankComboboxProps) {
   React.useEffect(() => {
     if (!isInlineSearch && open) {
       setQuery("");
-      requestAnimationFrame(() => inputRef.current?.focus());
+      const frame = requestAnimationFrame(() => inputRef.current?.focus());
+      return () => cancelAnimationFrame(frame);
     }
   }, [open, isInlineSearch]);
 
@@ -254,7 +257,7 @@ export function BankCombobox(props: BankComboboxProps) {
           {open && (
             <div
               className="absolute top-full left-0 z-50 w-60 rounded-xl border border-border/90 bg-surface-subtle/95 p-1 shadow-[0_16px_36px_-8px_rgba(15,23,42,0.14)] ring-1 ring-black/[0.04]"
-              style={{ marginTop: inlineMenuOffset }}
+              style={{ marginTop: menuOffset }}
             >
               <div className="rounded-lg border border-border/80 bg-card p-1.5">
                 {renderOptionsList()}
@@ -296,6 +299,7 @@ export function BankCombobox(props: BankComboboxProps) {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
+          ref={triggerRef}
           type="button"
           role="combobox"
           aria-expanded={open}
@@ -312,7 +316,12 @@ export function BankCombobox(props: BankComboboxProps) {
         </button>
       </PopoverTrigger>
 
-      <PopoverContent align="start" className="w-60">
+      <PopoverContent
+        align="start"
+        className="w-60 data-[state=closed]:pointer-events-none"
+        sideOffset={menuOffset}
+        onCloseAutoFocus={props.onCloseAutoFocus}
+      >
         <div className="relative mb-1.5">
           <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input

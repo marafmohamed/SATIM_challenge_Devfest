@@ -16,6 +16,9 @@ import { useToolbarMenuOffset } from "./use-toolbar-menu-offset";
 export const FILTER_INPUT_CLASS =
   "h-9 rounded-md border-border/80 bg-card text-xs font-medium text-foreground shadow-none hover:bg-surface-subtle md:text-xs dark:bg-card dark:hover:bg-surface-subtle";
 
+export const FILTER_BUTTON_CLASS =
+  "gap-2 rounded-md border-border/80 bg-card text-xs text-foreground shadow-none hover:bg-surface-subtle aria-expanded:bg-surface-subtle sm:px-3 dark:border-border/80 dark:bg-card dark:hover:bg-surface-subtle";
+
 export interface FilterPopupControl {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -86,10 +89,7 @@ export function FilterMenu<Value extends string>({
           // Let the previous filter dismiss on pointer down before opening this one.
           onPointerDown={(event) => event.preventDefault()}
           onClick={() => onOpenChange(!open)}
-          className={cn(
-            "gap-2 rounded-md border-border/80 bg-card text-xs text-foreground shadow-none hover:bg-surface-subtle aria-expanded:bg-surface-subtle sm:px-3 dark:border-border/80 dark:bg-card dark:hover:bg-surface-subtle",
-            triggerClassName
-          )}
+          className={cn(FILTER_BUTTON_CLASS, triggerClassName)}
         >
           {selected?.icon}
           {selected?.label}

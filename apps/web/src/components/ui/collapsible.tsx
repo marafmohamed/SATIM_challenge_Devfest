@@ -2,6 +2,9 @@
 
 import { Collapsible as CollapsiblePrimitive } from "radix-ui"
 
+export const COLLAPSIBLE_MOTION_CLASS =
+  "overflow-hidden [--radix-accordion-content-height:var(--radix-collapsible-content-height)] motion-safe:data-open:animate-accordion-down motion-safe:data-closed:animate-accordion-up"
+
 function Collapsible({
   ...props
 }: React.ComponentProps<typeof CollapsiblePrimitive.Root>) {

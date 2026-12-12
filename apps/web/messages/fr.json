@@ -835,8 +835,6 @@
         "estimatedSplit": "Répartition estimée · 58 wilayas"
       },
       "load": {
-        "simulatedBadge": "Simulé",
-        "simulatedTip": "Charge attendue = volume prévu ÷ capacité déclarée de la banque, avec les fenêtres de maintenance à mi-capacité. La latence et les taux d’erreur sont simulés à partir de la charge (tech-sim-v1), pas mesurés.",
         "liveOnly": "Le risque de charge nécessite les données réelles. Passez l’application en mode API.",
         "error": "Les prévisions de charge sont indisponibles pour le moment.",
         "empty": "Aucune prévision enregistrée ne couvre cet horizon.",
@@ -1026,6 +1024,8 @@
       "details": "Détails",
       "detailsFor": "Détails pour {channel}",
       "contextTitle": "Contexte de l’alerte",
+      "showAnalysis": "Afficher l’analyse IA",
+      "hideAnalysis": "Masquer l’analyse IA",
       "peakTime": "Heure du pic attendu",
       "triggerLabel": {
         "volume": "Seuil de volume atteint",
@@ -1343,8 +1343,8 @@
     "button": "Options pour réduire la charge",
     "title": "Options pour réduire la charge",
     "subtitle": "Simulation des options…",
-    "generated": "Explication IA des options simulées · estimations",
-    "fallbackNote": "IA indisponible : options simulées sans explication",
+    "generated": "Analyse IA de la charge estimée",
+    "fallbackNote": "Estimations de charge",
     "error": "Les suggestions sont indisponibles pour le moment.",
     "retry": "Réessayer",
     "recommended": "Recommandé",
@@ -1374,14 +1374,12 @@
       "scale_out": "Vérifier avec {bank} qu’une capacité de secours est disponible."
     },
     "inputs": {
-      "forecast": "Prévision : {models}",
-      "capacity": "Capacité déclarée : {list}",
-      "maintenance": "Fenêtres de maintenance : {list}",
-      "maintenanceNone": "Fenêtres de maintenance : aucune dans les 7 prochains jours",
-      "simulator": "Simulateur {version} : latence et erreurs simulées, seuil de risque {theta}"
+      "forecast": "Volumes de transactions prévus pour les 7 prochains jours.",
+      "capacity": "{bank} a déclaré une capacité de {capacity} transactions par heure.",
+      "maintenance": "{count, plural, =0 {Aucune fenêtre de maintenance sur cette période.} one {# fenêtre de maintenance prévue.} other {# fenêtres de maintenance prévues.}}",
+      "threshold": "Seuil de risque fixé à {threshold} de la capacité disponible."
     },
     "allClear": "Aucune charge attendue au-dessus du seuil de {theta} dans les 7 prochains jours.",
-    "allClearPeak": "Maximum : {bank} à {load} ({time}).",
-    "humanNote": "Suggestions uniquement : rien n’est appliqué. Confirmez avec l’équipe de la banque avant d’agir."
+    "allClearPeak": "Maximum : {bank} à {load} ({time})."
   }
 }

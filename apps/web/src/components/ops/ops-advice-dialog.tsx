@@ -1,11 +1,18 @@
 "use client";
 
 import * as React from "react";
-import { ArrowRightIcon, CheckCircleIcon, SparklesIcon } from "@heroicons/react/20/solid";
+import { ArrowRightIcon, CheckCircleIcon, ChevronDownIcon, SparklesIcon } from "@heroicons/react/20/solid";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { AiButton } from "@/components/ui/ai-button";
+import { Button } from "@/components/ui/button";
+import {
+  COLLAPSIBLE_MOTION_CLASS,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import {
   Dialog,
   DialogContent,
@@ -111,6 +118,7 @@ export function OpsAdviceDialog({ open, onOpenChange }: { open: boolean; onOpenC
   const others = outlook?.suggestions.filter((s) => s !== top && s.bankId === top?.bankId) ?? [];
   const busiest = outlook?.banks.reduce<CapacityOutlook["banks"][number] | null>(
     (best, bank) => (!best || bank.maxLoad > best.maxLoad ? bank : best), null) ?? null;
+  const referenceBank = outlook?.banks.find((bank) => bank.bankId === top?.bankId) ?? busiest;
   const advice = ready?.advice ?? null;
 
   const headline = advice?.headline ?? (top ? `${bankLabel(top.bankId, top.bankName)} · ${action(top)}` : null);
@@ -170,6 +178,17 @@ export function OpsAdviceDialog({ open, onOpenChange }: { open: boolean; onOpenC
             <>
               <p className="text-base leading-snug font-semibold text-foreground">{headline}</p>
 
+              <ul className="grid list-disc gap-2 pl-4 text-sm leading-relaxed text-muted-foreground">
+                <li>
+                  <span className="block text-xs font-semibold text-foreground">{t("why")}</span>
+                  {why}
+                </li>
+                <li>
+                  <span className="block text-xs font-semibold text-foreground">{t("firstCheck")}</span>
+                  {check}
+                </li>
+              </ul>
+
               {/* Recommended option: before → after from the simulator */}
               <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
                 <div className="flex flex-wrap items-center gap-2">
@@ -192,17 +211,6 @@ export function OpsAdviceDialog({ open, onOpenChange }: { open: boolean; onOpenC
                   ))}
                 </dl>
               </section>
-
-              <dl className="flex flex-col gap-4">
-                <div className="flex flex-col gap-1">
-                  <dt className="text-xs font-semibold text-foreground">{t("why")}</dt>
-                  <dd className="text-sm leading-relaxed text-muted-foreground">{why}</dd>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <dt className="text-xs font-semibold text-foreground">{t("firstCheck")}</dt>
-                  <dd className="text-sm leading-relaxed text-muted-foreground">{check}</dd>
-                </div>
-              </dl>
 
               {others.length > 0 && (
                 <section className="flex flex-col gap-2">
@@ -230,24 +238,33 @@ export function OpsAdviceDialog({ open, onOpenChange }: { open: boolean; onOpenC
             </>
           )}
 
-          {/* Explainability: every input behind the numbers */}
           {outlook && (
-            <section className="flex flex-col gap-1.5 border-t border-border pt-3">
-              <h3 className="text-xs font-semibold text-foreground">{t("basedOn")}</h3>
-              <ul className="flex flex-col gap-1 text-xs leading-snug text-muted-foreground">
-                <li>{t("inputs.forecast", { models: outlook.modelVersions.join(", ") })}</li>
-                <li>{t("inputs.capacity", {
-                  list: outlook.banks.map((b) => `${bankLabel(b.bankId, b.bankName)} ${format.number(b.capacity)} tx/h`).join(" · "),
-                })}</li>
-                <li>{(() => {
-                  const windows = outlook.banks.flatMap((b) => b.maintenance.map((w) => `${w.title} (${time(w.start)})`));
-                  return windows.length ? t("inputs.maintenance", { list: windows.join(" · ") }) : t("inputs.maintenanceNone");
-                })()}</li>
-                <li>{t("inputs.simulator", { version: outlook.simulatorVersion, theta: pct(outlook.theta) })}</li>
-              </ul>
-            </section>
+            <Collapsible className="border-t border-border pt-2">
+              <h3>
+                <CollapsibleTrigger asChild>
+                  <Button type="button" variant="ghost" size="sm" className="w-full justify-between px-2 text-xs font-semibold">
+                    {t("basedOn")}
+                    <ChevronDownIcon aria-hidden="true" className="size-4 text-muted-foreground motion-safe:transition-transform group-aria-expanded/button:rotate-180" />
+                  </Button>
+                </CollapsibleTrigger>
+              </h3>
+              <CollapsibleContent className={COLLAPSIBLE_MOTION_CLASS}>
+                <ul className="grid list-disc gap-1 py-2 pr-2 pl-6 text-xs leading-relaxed text-muted-foreground">
+                  <li>{t("inputs.forecast")}</li>
+                  {referenceBank && (
+                    <>
+                      <li>{t("inputs.capacity", {
+                        bank: bankLabel(referenceBank.bankId, referenceBank.bankName),
+                        capacity: format.number(referenceBank.capacity),
+                      })}</li>
+                      <li>{t("inputs.maintenance", { count: referenceBank.maintenance.length })}</li>
+                    </>
+                  )}
+                  <li>{t("inputs.threshold", { threshold: pct(outlook.theta) })}</li>
+                </ul>
+              </CollapsibleContent>
+            </Collapsible>
           )}
-          <p className="text-[11px] leading-snug text-muted-foreground">{t("humanNote")}</p>
         </div>
       </DialogContent>
     </Dialog>

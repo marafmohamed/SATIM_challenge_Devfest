@@ -32,6 +32,7 @@ interface MetricRowProps {
   items: BareMetricItem[];
   showInfoIcon?: boolean;
   className?: string;
+  itemClassName?: string;
 }
 
 /**
@@ -42,6 +43,7 @@ export function MetricRow({
   items,
   showInfoIcon = false,
   className,
+  itemClassName,
 }: MetricRowProps) {
   const locale = useLocale();
   const separator = locale === "fr" ? "\u202F" : ",";
@@ -90,7 +92,7 @@ export function MetricRow({
         );
 
         const content = (
-          <div className="flex flex-col gap-1">
+          <div className={cn("flex flex-col gap-1", itemClassName)}>
             {labelNode}
             <div
               className={cn(

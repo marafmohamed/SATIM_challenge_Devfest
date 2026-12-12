@@ -5,9 +5,11 @@ import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useDemoReplay } from "@/components/providers/demo-replay-provider";
 import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { AiButton } from "@/components/ui/ai-button";
+import { Collapsible } from "@/components/ui/collapsible";
 import { streamStructuredAi } from "@/lib/agent-client";
 import { IS_API_MODE } from "@/lib/api/config";
 import type { AlertItem } from "@/lib/data";
+import { AnalysisCollapseButton, AnalysisDisclosureContent } from "./analysis-disclosure";
 
 const sections = ["detection", "trigger", "uncertainty", "firstCheck"] as const;
 type SectionKey = (typeof sections)[number];
@@ -35,6 +37,7 @@ export function AlertExplanation({
   const { account, token } = useDemoSession();
   const { activeReplayStep } = useDemoReplay();
   const request = React.useRef<AbortController | null>(null);
+  const [explanationOpen, setExplanationOpen] = React.useState(false);
   const [state, setState] = React.useState<ExplanationState>({ status: "idle" });
 
   React.useEffect(() => () => request.current?.abort(), []);
@@ -44,6 +47,7 @@ export function AlertExplanation({
     const controller = new AbortController();
     request.current = controller;
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]);
+    setExplanationOpen(true);
     setState({ status: "streaming", partial: {} });
     try {
       const result = await streamStructuredAi<{
@@ -131,7 +135,9 @@ export function AlertExplanation({
           : undefined;
 
   return (
-    <section
+    <Collapsible
+      open={explanationOpen}
+      onOpenChange={setExplanationOpen}
       className={
         className ??
         "flex flex-col gap-3 rounded-lg border border-border/80 bg-surface-subtle/50 px-4 py-3.5"
@@ -141,25 +147,23 @@ export function AlertExplanation({
         <h3 className="text-xs font-semibold text-foreground">
           {alertCopy("contextTitle")}
         </h3>
-        <AiButton
-          size="sm"
-          onClick={explain}
-          loading={isStreaming}
-        >
-          {t(
-            isStreaming
-              ? "loading"
-              : state.status === "fallback"
-                ? "retry"
-                : "generate"
-          )}
-        </AiButton>
+        <div className="flex items-center gap-2">
+          <AiButton size="sm" onClick={explain} loading={isStreaming}>
+            {t(
+              isStreaming
+                ? "loading"
+                : state.status === "fallback"
+                  ? "retry"
+                  : "generate"
+            )}
+          </AiButton>
+          {state.status !== "idle" && <AnalysisCollapseButton open={explanationOpen} />}
+        </div>
       </div>
       {children}
-      <div
-        aria-live="polite"
-        aria-busy={isStreaming}
-        className="border-t border-border/80 pt-3 empty:hidden"
+      <AnalysisDisclosureContent
+        busy={isStreaming}
+        className="border-t border-border/80 pt-3"
       >
         {isStreaming && !hasStreamedAny && (
           <p className="text-xs text-muted-foreground">
@@ -203,7 +207,7 @@ export function AlertExplanation({
             </dl>
           </>
         )}
-      </div>
-    </section>
+      </AnalysisDisclosureContent>
+    </Collapsible>
   );
 }
