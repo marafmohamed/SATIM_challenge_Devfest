@@ -29,7 +29,7 @@ Before the final training we trained the **same recipe** on data up to Aug 31, 2
 | +24 h | 9.16% | .962 |
 | +7 days | 9.53% | .988 |
 
-Same-hour-last-week baseline: about 16.6% WAPE. Those test models are not in this folder (they are kept in the tag `nounou-jury-v1`). Their results are in `results/`, and their settings in `results/volume_test_run.json`.
+Same-hour-last-week baseline: about 16.6% WAPE. Those test models are not in this folder (they are kept in the tag `nounou-model-v1`). Their results are in `results/`, and their settings in `results/volume_test_run.json`.
 The comparison with Islam's branch is in `comparison/README.md`.
 
 ## The data is NOT in this branch

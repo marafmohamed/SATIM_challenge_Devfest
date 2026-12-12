@@ -1,4 +1,4 @@
-# Frozen jury version: `nounou-jury-v2` (2026-12-11)
+# Frozen jury version: `nounou-model-v2` (2026-12-11)
 
 This is the model we hand to the jury. **Do not change these files.** New work (the wilaya map, etc.) goes on top of this model without retraining it.
 
@@ -11,12 +11,12 @@ This is the model we hand to the jury. **Do not change these files.** New work (
 Trained on Jan 2025 to Oct 31, 2026, to forecast November 2026.
 Expected accuracy comes from the same recipe tested on October (see `README.md`): WAPE 8.83% / 9.16% / 9.53% and peak F1 .963 / .962 / .988 at +1h / +24h / +7 days.
 
-The earlier tag `nounou-jury-v1` is the same model plus the October test models.
+The earlier tag `nounou-model-v1` is the same model plus the October test models.
 
 ## How to check that nothing changed
 
 ```bash
-git checkout nounou-jury-v2
+git checkout nounou-model-v2
 cd nounou-model && shasum -a 256 -c FROZEN_SHA256.txt
 ```
 
