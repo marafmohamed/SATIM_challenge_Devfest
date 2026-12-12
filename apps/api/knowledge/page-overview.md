@@ -14,4 +14,7 @@ The Overview page is the dashboard: the network view for the operator, or the ba
 In the Bank space, the overview also shows the bank's declarations with their review status and recent alerts.
 
 ## How to use it
-Start here each day: check the active alerts and the next peak window, open View forecast to inspect a peak, open All alerts to act on alerts, and (operator) review the pending approvals queue. The demo timeline in the top bar changes the day being replayed.
+Check the active alerts and the next peak window, open View forecast to inspect a peak, open All alerts to review them, and use Events → Approvals to review declarations if you have a SATIM role.
+
+## Top bar
+SATIM roles can open the TV Wall for a large-screen readout of network forecasts and alerts. The Notifications bell shows updates to the event workflow. Use the theme control to switch to Dark Mode, and Ask AI to open the streaming SATIM AI Agent.

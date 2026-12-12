@@ -274,8 +274,15 @@ export function useEventImpactQuery(
 }
 
 export function useAlertsQuery(ctx: DataQueryContext): AlertItem[] {
+  return useAlertFeedQuery(ctx).items;
+}
+
+export function useAlertFeedQuery(ctx: DataQueryContext) {
   const { apiRevision, activeReplayStep } = useDemoReplay();
-  const fallback = React.useMemo(() => dataSource.getAlerts(ctx), [ctx]);
+  const fallback = React.useMemo(() => ({
+    items: dataSource.getAlerts(ctx),
+    asOf: undefined as string | undefined,
+  }), [ctx]);
 
   const path = React.useMemo(() => {
     if (!IS_API_MODE) return null;
@@ -290,8 +297,8 @@ export function useAlertsQuery(ctx: DataQueryContext): AlertItem[] {
     path,
     fallback,
     (raw) => {
-      const items = (raw as { items?: ApiAlertDto[] })?.items ?? [];
-      return items.map(mapApiAlert);
+      const feed = raw as { items?: ApiAlertDto[]; asOf?: string };
+      return { items: (feed.items ?? []).map(mapApiAlert), asOf: feed.asOf };
     },
     apiRevision
   );

@@ -11,6 +11,8 @@ import {
 import { AgentSkillProvider } from '../../common/agent/agent.decorators';
 import { mentionsChannel, missingReply, sanitizeEventDraft } from '../events/events-draft';
 import { eventFormProposal } from '../events/events.agent-tools';
+import { readContext } from '../read-context';
+import { algiersLabel } from './assistant.agent-tools';
 import {
   AssistantContextSchema,
   PAGE_PARAM_SCHEMAS,
@@ -32,7 +34,7 @@ const LinkSchema = z.object({
     })
     .partial()
     .optional()
-    .describe('Page filters: channel (internet|mobile|cards|pos|atm|all), horizon (1h|24h|7d), tab (forecasts: forecast|history|quality|impact; events: calendar|list|approvals), status (events: pending|approved), event (event id), focus (ISO time of a peak).'),
+    .describe('Page filters: channel (internet|mobile|cards|pos|atm|all), horizon (1h|24h|7d), tab (forecasts: forecast|history|impact|geo; events: calendar|list|approvals), status (events: pending|approved), event (event id), focus (ISO time of a peak).'),
 });
 
 const FinishSchema = z.object({
@@ -128,7 +130,7 @@ function isDeclaring(input: string, formOpen: boolean): boolean {
 
 /**
  * `assistant.chat`: the navbar "Ask AI" assistant. It answers from platform
- * data (page snapshot + saved events) and the knowledge base, explains the
+ * data (live forecasts, alerts, events, backtest) and the knowledge base, explains the
  * current page, suggests pages to open, and can fill the Declare event form
  * next to the chat. It never saves, approves or changes anything.
  */
@@ -158,7 +160,7 @@ export class AssistantChatSkill implements AgentSkill<typeof AssistantContextSch
   readonly contextSchema = AssistantContextSchema;
   readonly finishSchema = FinishSchema;
   readonly finishDescription = 'Always call this last with your reply for the user and, when useful, pages to open.';
-  readonly promptVersion = 'assistant.chat@7';
+  readonly promptVersion = 'assistant.chat@9';
 
   constructor(private readonly knowledge: KnowledgeService) {}
 
@@ -167,7 +169,6 @@ export class AssistantChatSkill implements AgentSkill<typeof AssistantContextSch
     const page = context.page;
     const pageDoc = page ? this.knowledge.getPageDoc(page.id) : undefined;
     const params = page?.params && Object.keys(page.params).length ? ` with filters ${JSON.stringify(page.params)}` : '';
-    const snapshot = context.snapshot;
     const form = context.eventForm?.open ? sanitizeEventDraft(context.eventForm.currentDraft) : null;
 
     return [
@@ -176,15 +177,15 @@ export class AssistantChatSkill implements AgentSkill<typeof AssistantContextSch
         ? `The user is on the ${PAGE_LABELS[page.id] ?? page.id} page${params}.`
         : 'The current page is unknown.',
       ...(pageDoc ? [`About this page (from the guide "${pageDoc.title}"):\n${pageDoc.summary}`] : []),
-      ...(snapshot?.asOf ? [`Data shown on screen is as of ${snapshot.asOf}${snapshot.step ? ` (${snapshot.step})` : ''} (demo replay clock).`] : []),
-      `Pages this user can open: ${Object.entries(PAGE_ROLES).filter(([, roles]) => roles.includes(ctx.user.role)).map(([id]) => id).join(', ')}.${ctx.user.role === 'OPERATOR' ? '' : ' The audit log is for the operator only.'}`,
+      `Platform clock (live data reference time): ${algiersLabel(readContext().asOf)} Algiers time. Data tools read the same live database as the pages, scoped to ${ctx.tenantScope.isOperator ? 'all 5 member banks (SATIM view)' : "the user's own bank"}.`,
+      `Pages this user can open: ${Object.entries(PAGE_ROLES).filter(([, roles]) => roles.includes(ctx.user.role)).map(([id]) => id).join(', ')}.${ctx.user.role === 'BANK_USER' ? ' The audit log is not available to bank viewers.' : ''}`,
       '',
       'Tools:',
-      '- forecast_overview: projected volumes, next expected peak, uncertainty range.',
-      '- alerts_active: expected volume peak alerts with the reason and suggested verification action.',
-      '- event_impact: estimated lift of an event and the drivers of a peak.',
-      '- model_quality: model error (MAPE) vs baseline, peaks caught, false alarms.',
-      '- events_search: events and their status (pending approval, approved, rejected, private); events_history: the audit trail of a saved event (needs its savedId).',
+      '- forecast_overview: projected volumes, highest hour, expected peak hours, uncertainty and channel mix. Omit horizon for the window on screen or to compare all standard horizons from another page.',
+      '- alerts_active: live alerts with model score, trigger, reason and suggested verification action. Omit filters to use the current Alerts view.',
+      '- event_impact: estimated lift with and without an event, hours above threshold and forecast drivers. Omit event and channel to use the selected Event impact view.',
+      '- model_quality: model error vs baseline, peaks caught and false alarms for the selected History dates. Elsewhere it defaults to 7 days. Network held-out October scores are a separate backtest.',
+      '- events_search: events and their status (pending approval, approved, rejected, withdrawn, private); events_history: the audit trail of a saved event (needs its savedId).',
       '- knowledge_search: the platform guide (how to use pages, roles, governance, glossary, SATIM, the challenge). Search in English keywords.',
       ...(canDeclare
         ? [
@@ -204,10 +205,10 @@ export class AssistantChatSkill implements AgentSkill<typeof AssistantContextSch
       '',
       'How to answer:',
       '1. Call the tool(s) you need first, then finish. For "what am I looking at" or "explain this page", answer from the page description above (and a tool if numbers help).',
-      '2. Use only numbers and names from tool results or the page description. Give volumes with units, times in Algiers time, and the range when there is one. If a tool returns nothing, say the data is not available here; do not guess.',
+      '2. Use current tool results for every live figure and status. Guide text and previous replies are background only. Attribute saved forecasts to the model versions returned by the tool. Give volumes with units, times in Algiers time and the range when available. Say when live data is unavailable or a tool fails. Label any explicitly returned demo snapshot as mock data.',
       '3. Keep it short: up to three sentences, or a short intro line and a list of up to five items (one per line, starting with "- "). End with the most useful next step when there is one.',
       '   The reply is shown as Markdown: use **bold** for the key figure or a short item label ("- **Cause:** ..."), and a "### " heading only to split a longer answer into parts. No links, images, code or HTML.',
-      '4. To open or show a page ("show me", "take me to", "open"), just add the link with the right filters; you do not need data for that. Add links (finish.links) to the pages where the user can see or act on the answer: e.g. forecasts with {channel, horizon} or {tab: "impact"}; events with {event: id} or {tab: "approvals"}; alerts. Never write URLs in the reply.',
+      '4. To open or show a page ("show me", "take me to", "open"), just add the link with the right filters; you do not need data for that. Add links (finish.links) to the pages where the user can see or act on the answer: e.g. forecasts with {channel, horizon}, {tab: "impact", event: id}, {tab: "history"} or {tab: "geo"} (wilaya map); events with {event: id} or {tab: "approvals"}; alerts. Never write URLs in the reply.',
       '5. For a declaration, never say it was saved or submitted: say the form is ready next to the chat to review and submit (bank events then go to operator approval).',
       '6. You cannot approve or reject events, acknowledge alerts, change thresholds or alter forecasts: explain where the user can do it themselves (e.g. the operator approves in Events → Approvals).',
       '',

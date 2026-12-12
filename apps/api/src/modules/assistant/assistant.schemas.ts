@@ -1,14 +1,12 @@
 import { z } from 'zod';
 import { AGENT_PAGES } from '../../common/agent/agent.contract';
-import { EVENT_CHANNELS } from '../events/events.schemas';
+import { EVENT_CHANNELS, EVENT_STATUSES } from '../events/events.schemas';
 
 /**
  * Context sent by the navbar assistant with every message: the page the user
- * is on, the Declare form open next to the chat (if any), and a compact,
- * already-scoped snapshot of the demo data the user sees (forecasts, alerts,
- * model quality, event impact, calendar). Until those entities have API
- * modules, this snapshot is the assistant's data source; the server re-checks
- * the bank scope of every item before a tool returns it.
+ * is on and the Declare form open next to the chat (if any). The data tools
+ * read the live database; the optional `snapshot` is only sent by the offline
+ * mock mode (no API) and is used as a fallback for the events search.
  */
 
 const text = (max: number) => z.string().max(max);
@@ -20,7 +18,7 @@ const channelOrAll = z.union([channel, z.literal('all')]);
 export const PAGE_PARAM_SCHEMAS = {
   channel: channelOrAll,
   horizon,
-  tab: z.enum(['forecast', 'history', 'quality', 'impact', 'calendar', 'list', 'approvals']),
+  tab: z.enum(['forecast', 'history', 'quality', 'impact', 'geo', 'geographic', 'calendar', 'list', 'approvals']),
   status: z.enum(['pending', 'pending_approval', 'approved', 'rejected', 'org_private', 'all']),
   event: z.string().max(80).regex(/^[\w-]+$/),
   focus: z.string().max(40).regex(/^[\d:TZ.+-]+$/),
@@ -30,11 +28,20 @@ export type PageParam = keyof typeof PAGE_PARAM_SCHEMAS;
 const PageParamsSchema = z
   .object({
     channel: z.string().max(20),
+    channels: z.string().max(80),
+    banks: z.string().max(80),
     horizon: z.string().max(8),
     tab: z.string().max(20),
     status: z.string().max(24),
+    severity: z.string().max(10),
+    category: z.string().max(40),
+    alert: z.string().max(80),
     event: z.string().max(80),
     focus: z.string().max(40),
+    from: z.string().max(40),
+    to: z.string().max(40),
+    startDate: z.string().max(10),
+    endDate: z.string().max(10),
   })
   .partial();
 
@@ -101,7 +108,7 @@ export const CalendarEventSnapshotSchema = z.object({
   startAt: text(40),
   endAt: text(40),
   channels: z.array(channel).max(5),
-  status: z.enum(['pending_approval', 'approved', 'rejected', 'org_private']),
+  status: z.enum(EVENT_STATUSES),
   visibility: z.enum(['global', 'org_private']),
   bankId,
   expectedImpact: z.enum(['low', 'medium', 'high']).optional(),

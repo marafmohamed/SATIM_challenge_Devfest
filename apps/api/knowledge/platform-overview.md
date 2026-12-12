@@ -12,9 +12,12 @@ Payment volumes are not constant. They change with the weekday, paydays and pens
 - Detects expected volume peaks and unusual variations compared with the usual level.
 - Keeps a central calendar of events with dates, duration, category, channels, expected impact, confidence and validation status.
 - Lets authorised bank users declare upcoming events; the operator reviews them before they reach the shared network calendar.
-- Raises configurable alerts when a forecast crosses a volume threshold or a percentage rise, with priority, horizon, reason and a suggested verification action.
+- Raises an Expected volume peak alert when the peak model flags an hour and the forecast crosses a configured volume or surge threshold. It shows priority, horizon, reason and a suggested verification action.
 - Explains forecasts: estimated event impact, drivers, model quality versus a simple baseline.
-- Includes an AI assistant that answers questions, explains pages and data, and prepares event declarations for human review.
+- Includes the streaming SATIM AI Agent for platform and data questions, plus AI forecast summaries, Explain with AI on alerts, Alert History AI analysis and Event Timing Check.
+
+## Workspace controls
+SATIM roles can open the TV Wall from the top bar for network monitoring on a large display. Notifications covers bank submissions, edits, withdrawals and review decisions for the signed-in role. Dark Mode is available from the theme control. Geographic forecasts cover all 58 wilayas.
 
 ## SATIM and the DevFest challenge
 SATIM (Société d'Automatisation des Transactions Interbancaires et de Monétique) operates Algeria's interbank electronic payment network (CIB and Edahabia cards, e-payment, POS terminals, ATMs). This prototype answers the "Transaction Forecast" challenge of DevFest Algiers 2026, organised by GDG Algiers at ESI (Oued Smar) on 10–12 December 2026, under the theme "Build, Secure, Scale: Developers and Builders in the Agentic Era". It is a proof of concept, not a production system, and is not connected to SATIM's real systems.

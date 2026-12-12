@@ -1,15 +1,12 @@
 ---
-title: The 5-step demo scenario (demo replay)
+title: Walkthrough of a bank declaration and forecast update
 topic: demo
 ---
-The demo timeline (top bar) replays an accelerated scenario on synthetic data. Jump to any step, go back, or reset the demo.
+This walkthrough follows a synthetic AADL installment campaign through the live workspace.
 
-## Steps
-1. D−7, Declared: Bank A declares the AADL installment campaign (internet and mobile, high expected impact) for operator review.
-2. D−6, Approval: the SATIM operator reviews and approves the event in Events → Approvals.
-3. D−5, Updated: the forecast recalculates and shows the estimated volume surge during the event window.
-4. D−1, Peak alert: an expected volume peak alert fires on Internet with the horizon, confidence, reason and suggested verification action.
-5. Event day, Observed: actual volumes are compared with the forecast to show the model's accuracy.
-
-## Tips
-The data on each page follows the selected step: the same question to the AI assistant can have a different answer at D−7 and at D−1. Reset demo restores the initial state of the replay.
+## From declaration to monitoring
+1. A bank admin opens Events and submits a campaign for Internet and Mobile. Check timing to compare nearby dates before submitting.
+2. A SATIM reviewer opens Events → Approvals and reviews the draft and its estimated peak risk. The bank receives a notification when the reviewer decides.
+3. After approval, Forecasts → Event impact shows the estimated lift with and without the event.
+4. If the model flags a peak and the channel crosses a threshold, open the alert for its evidence and suggested verification action.
+5. When actual volumes are available, compare them with previous forecasts under Forecasts → History.

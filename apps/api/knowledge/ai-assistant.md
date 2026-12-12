@@ -1,15 +1,18 @@
 ---
-title: The AI assistant and its limits
+title: The SATIM AI Agent and its limits
 topic: ai
 ---
 ## What the assistant can do
-Open it with Ask AI in the top bar. It understands French, English and a mix of both, and local terms such as TPE, GAB, CIB, Edahabia or AADL.
-- Answer questions from the platform's data: the next expected peak, volumes per horizon and channel, active alerts and what to check, why a day is high (estimated event impact), model accuracy.
+Open the SATIM AI Agent with Ask AI in the top bar. The chat streams its progress and answer. It understands French, English and a mix of both, and local terms such as TPE, GAB, CIB, Edahabia or AADL.
+- Answer questions from the same database the dashboard uses, scoped to the signed-in role and bank. Ask about the next expected peak, forecast volumes, alerts and verification checks, estimated event impact and History model quality.
 - Look up events and their status: "status of my AADL declaration", "what is pending review", an event's history.
 - Explain the page you are on and the platform's features, roles and terms, using this guide, with its sources.
-- Open the right page with the right filters through buttons under its answers.
+- Open the right page through buttons under its answers, including Forecasts → Geographic for the wilaya map.
 - Prepare an event declaration: it fills the Declare event form next to the chat. You review, edit or cancel it, and nothing is saved until you click Submit.
 The Declare event form also has its own "Draft with AI" box that fills the form from a description.
+
+## AI on individual pages
+The AI forecast summary describes the selected window on Forecasts. Use Explain with AI in alert details or Why? on Overview for the evidence behind an alert and the first check. Alert History AI analysis summarizes recent alerts and common drivers. Event Timing Check compares the draft window with nearby alternatives and can suggest quieter dates for review.
 
 ## What it never does (human in the loop)
 - It never saves, publishes, approves or rejects events. Bank declarations go to the operator's review after the user submits them.

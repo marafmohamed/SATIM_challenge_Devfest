@@ -102,21 +102,31 @@ import {
   buildAssistantSnapshot,
   linkToHref,
   pageFromLocation,
+  type AssistantPage,
 } from "@/lib/assistant-snapshot";
+import { IS_API_MODE } from "@/lib/api/config";
 import { dataSource, type ChannelId, type EventCategory } from "@/lib/data";
 import { isSatimRole } from "@/lib/demo-accounts";
 import { cn } from "@/lib/utils";
 
 interface AiAssistantContextValue {
   openAssistant: (seedPrompt?: string) => void;
+  registerPage: (page: AssistantPage) => () => void;
 }
 
 const AiAssistantContext = React.createContext<AiAssistantContextValue>({
   openAssistant: () => {},
+  registerPage: () => () => {},
 });
 
 export function useAiAssistant() {
   return React.useContext(AiAssistantContext);
+}
+
+/** Pass the active page's filters and date window without copying its data. */
+export function useAssistantPage(id: AssistantPage["id"], params: AssistantPage["params"]) {
+  const { registerPage } = useAiAssistant();
+  React.useEffect(() => registerPage({ id, params }), [id, params, registerPage]);
 }
 
 const MESSAGE_LIMIT = 1200;
@@ -528,15 +538,25 @@ export function AiAssistantProvider({
     [format],
   );
 
-  /** Offline fallback: keyword-based replies from the on-screen demo data. */
+  const currentPage = React.useRef<AssistantPage | null>(null);
+  const registerPage = React.useCallback((page: AssistantPage) => {
+    currentPage.current = page;
+    return () => {
+      if (currentPage.current === page) currentPage.current = null;
+    };
+  }, []);
+
+  /** Keyword-based replies from the on-screen demo data in mock mode. */
   const buildReply = React.useCallback(
     (prompt: string): ChatMessage => {
+      const base = { id: messageId("a"), role: "assistant" as const, offline: true };
+      if (IS_API_MODE) return { ...base, offline: false, text: t("unavailable") };
+
       const lower = prompt.toLowerCase();
       const alerts = dataSource
         .getAlerts(queryContext)
         .filter((a) => a.status === "active");
       const metrics = dataSource.getModelMetrics(queryContext);
-      const base = { id: messageId("a"), role: "assistant" as const, offline: true };
 
       if (
         ["draft", "create", "schedule", "declare", "créer", "préparer", "déclarer", "brouillon"].some((word) => lower.includes(word)) ||
@@ -688,14 +708,17 @@ export function AiAssistantProvider({
       };
 
       try {
-        const snapshot = buildAssistantSnapshot(queryContext, {
+        const snapshot = IS_API_MODE ? undefined : buildAssistantSnapshot(queryContext, {
           events: (key) => tEvents(key),
           alerts: (key, values) => tAlerts(key, values),
           factors: (key) => tFactors(key),
           step: `${tDemo(`${queryContext.demoStep}.short`)} · ${tDemo(`${queryContext.demoStep}.label`)}`,
           compact,
         });
-        const page = pageFromLocation(pathname, new URLSearchParams(window.location.search));
+        const route = pageFromLocation(pathname, new URLSearchParams(window.location.search));
+        const page = currentPage.current?.id === route.id
+          ? { ...route, params: { ...route.params, ...currentPage.current.params } }
+          : route;
         const run = await streamAgent({
           skill: "assistant.chat",
           message: trimmed,
@@ -703,7 +726,7 @@ export function AiAssistantProvider({
           history,
           context: {
             page,
-            snapshot,
+            ...(snapshot ? { snapshot } : {}),
             ...(formOpen ? { eventForm: { open: true, currentDraft: formDraft.current ?? {} } } : {}),
           },
           email: account.email,
@@ -804,7 +827,7 @@ export function AiAssistantProvider({
             streaming: false,
             text: error.message || t("rateLimited"),
           }));
-        } else if (error instanceof AgentUnavailableError) {
+        } else if (error instanceof AgentUnavailableError || !IS_API_MODE) {
           const fallback = buildReply(trimmed);
           setMessages((prev) =>
             prev.map((msg) => (msg.id === assistantId ? { ...fallback, id: assistantId } : msg)),
@@ -991,7 +1014,7 @@ export function AiAssistantProvider({
   }, [messages]);
 
   return (
-    <AiAssistantContext.Provider value={{ openAssistant }}>
+    <AiAssistantContext.Provider value={{ openAssistant, registerPage }}>
       {children}
 
       <Sheet open={open} onOpenChange={setOpen} modal={false}>

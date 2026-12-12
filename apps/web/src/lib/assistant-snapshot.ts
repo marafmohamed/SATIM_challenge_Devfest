@@ -11,10 +11,7 @@ import {
 } from "@/lib/data";
 
 /**
- * Compact, already-scoped snapshot of the demo data the user sees, sent to the
- * `assistant.chat` agent skill with each message (API_CONTRACT §5b). The server
- * re-checks the bank scope of every item. Until forecasts and alerts have API
- * modules, this is how the assistant reads them.
+ * Page and link helpers for Ask AI. Only mock mode builds a demo snapshot.
  */
 
 export type AssistantPageId = AgentLink["page"];
@@ -33,7 +30,7 @@ interface Translators {
 }
 
 const HORIZONS: ForecastHorizon[] = ["1h", "24h", "7d"];
-const PAGE_PARAMS = ["channel", "channels", "horizon", "tab", "status", "event", "focus"] as const;
+const PAGE_PARAMS = ["channel", "channels", "banks", "horizon", "tab", "status", "event", "focus"] as const;
 
 /** The current route (operator or bank space) as an assistant page id with its filters. */
 export function pageFromLocation(pathname: string, search: URLSearchParams): AssistantPage {
@@ -49,7 +46,7 @@ export function pageFromLocation(pathname: string, search: URLSearchParams): Ass
   const params: Record<string, string> = {};
   for (const key of PAGE_PARAMS) {
     const value = search.get(key);
-    if (value) params[key === "channels" ? "channel" : key] = value.slice(0, 40);
+    if (value) params[key] = key === "tab" && value === "geographic" ? "geo" : value.slice(0, 80);
   }
   return Object.keys(params).length ? { id, params } : { id };
 }
@@ -77,8 +74,9 @@ export function linkToHref(link: AgentLink, bankAccount: boolean): string | null
     if (params.horizon) query.set("horizon", params.horizon);
     if (params.focus) query.set("focus", params.focus);
     if (link.page === "forecasts" && params.tab) {
-      const tab = params.tab === "quality" ? "history" : params.tab;
-      if (tab === "history" || tab === "impact") query.set("tab", tab);
+      const tab = params.tab === "quality" ? "history" : params.tab === "geographic" ? "geo" : params.tab;
+      if (tab === "history" || tab === "impact" || tab === "geo") query.set("tab", tab);
+      if (tab === "impact" && params.event) query.set("event", params.event);
     }
   }
   if (link.page === "events") {

@@ -22,5 +22,6 @@ topic: glossary
 - Pending approval / en attente de validation: a bank declaration waiting for the operator.
 - Private event / événement privé: an event visible only to the declaring bank.
 - Acknowledged / acquittée: an alert a person has reviewed.
-- Audit log / journal d'audit: the record of creations, approvals, rejections, acknowledgements and threshold changes.
-- Demo replay: the timeline control that replays the 5-step demo scenario.
+- Audit log / journal d'audit: the record of event, alert, threshold and user actions. A bank admin sees their own bank's entries.
+- Withdrawal / retrait: an authorized user takes an event out of the calendar and future forecast inputs. The decision stays in the event history.
+- Wilayas: Algeria's 58 provinces. The Geographic tab summarizes estimated or observed volume by wilaya.

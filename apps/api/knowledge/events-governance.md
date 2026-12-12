@@ -16,6 +16,7 @@ Bank users (read-only) cannot declare events.
 - Pending approval: a bank declared the event for the network calendar; it waits for the operator's review.
 - Approved: the operator accepted it; it appears in the shared calendar and is taken into account by the forecast.
 - Rejected: the operator refused it, with a mandatory comment visible in the history.
+- Withdrawn: an authorized user took the event out of the calendar and forecast inputs. The event record and history remain available to authorized users.
 - Private (bank only): the bank kept the event for itself; it is not reviewed or shared, and other banks and the operator do not see it.
 Events declared by hand by the operator are published directly. Declarations prepared by the AI always go through human review.
 
@@ -23,7 +24,7 @@ Events declared by hand by the operator are published directly. Declarations pre
 The operator opens Events, then the Approvals tab, checks the declaration and its estimated effect on the forecast, and clicks Approve event or Reject (a reason is required). An approved event triggers a forecast update. The AI assistant cannot approve or reject events.
 
 ## History and traceability
-Every creation, approval and rejection is recorded with who, when, the previous and new status and the comment. Open an event to see its history; the operator also sees all actions in the Audit log.
+Event lifecycle changes record the actor, time, status changes and available comments. Open an event to see its history. SATIM roles can see the network Audit log and bank admins can see their own bank's entries.
 
 ## Timing check (is there a quieter date or time?)
 
@@ -39,4 +40,4 @@ When declaring an event, bank admins and the operator can ask whether a nearby w
 ## Peak risk of a saved event
 
 In the Ask AI chat, the operator (or a bank admin, for their own bank's events) can ask about a saved event: "what is the peak risk of the AADL event?" or "is this pending event risky?". The assistant runs the same what-if as the timing check on the event's dates and answers with the expected volume peak hours the event is estimated to add, the total on its channels, the main reasons and any clearly quieter nearby window. It is a hypothetical estimate: nothing is saved, and it never approves or rejects. The operator still decides in Events → Approvals and can share a quieter window with the declaring bank.
-- Today the scores come from the built-in fallback engine. When the trained peak model is served (`ML_SERVICE_URL`), the same check uses it automatically.
+- Timing checks use the trained model when served and report when the built-in fallback engine produced the result.

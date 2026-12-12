@@ -33,7 +33,7 @@ import { useDemoSession } from "@/components/providers/demo-session-provider";
 import { isSatimRole } from "@/lib/demo-accounts";
 import { IS_API_MODE } from "@/lib/api/config";
 import { fetchForecastSummary } from "@/lib/ai-summaries";
-import { useAiAssistant } from "@/components/layout/ai-assistant-sheet";
+import { useAiAssistant, useAssistantPage } from "@/components/layout/ai-assistant-sheet";
 import { SatimBotLogo } from "@/components/console/ai-bot-icon";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -138,7 +138,7 @@ export function ForecastsView() {
     const raw = searchParams.get("tab");
     if (raw === "history" || raw === "quality") return "history";
     if (raw === "impact") return "impact";
-    if (raw === "geo") return "geo";
+    if (raw === "geo" || raw === "geographic") return "geo";
     return "forecast";
   })();
 
@@ -152,6 +152,7 @@ export function ForecastsView() {
 
   const focusParam = searchParams.get("focus");
   const [tab, setTab] = React.useState<ForecastTab>(initialTab);
+  React.useEffect(() => setTab(initialTab), [initialTab]);
   const [selectedChannels, setSelectedChannels] = React.useState<ChannelId[]>(
     () =>
       parseChannelsParam(
@@ -432,6 +433,16 @@ export function ForecastsView() {
   const [selectedImpactChannel, setSelectedImpactChannel] =
     React.useState<ChannelId | null>(null);
 
+  const linkedImpactId = searchParams.get("event");
+  const linkedImpactIsPast = linkedImpactId && pastImpactEvents.some((event) => event.id === linkedImpactId);
+  const linkedImpactExists = linkedImpactId && allImpactEvents.some((event) => event.id === linkedImpactId);
+  React.useEffect(() => {
+    if (tab !== "impact" || !linkedImpactId || !linkedImpactExists) return;
+    setSelectedImpactEventId(linkedImpactId);
+    setImpactTimeScope(linkedImpactIsPast ? "past" : "upcoming");
+    setSelectedImpactChannel(null);
+  }, [tab, linkedImpactId, linkedImpactExists, linkedImpactIsPast]);
+
   const impactEventId = scopedImpactList.some(
     (e) => e.id === selectedImpactEventId
   )
@@ -535,6 +546,20 @@ export function ForecastsView() {
     historyStartDate,
     historyEndDate
   );
+  const assistantPageParams = React.useMemo(() => ({
+    tab,
+    channels: selectedChannels.join(","),
+    banks: isOperator ? selectedBanks.join(",") : "",
+    horizon: tab === "forecast" ? horizonMode : "",
+    from: tab === "forecast" ? activeSeries[0]?.timestamp ?? "" : "",
+    to: tab === "forecast" ? activeSeries.at(-1)?.timestamp ?? "" : "",
+    startDate: tab === "history" ? historyStartDate ?? "" : "",
+    endDate: tab === "history" ? historyEndDate ?? "" : "",
+    event: tab === "impact" ? impactEventId : "",
+    channel: tab === "impact" ? selectedImpactChannel ?? "" : "",
+  }), [tab, selectedChannels, isOperator, selectedBanks, horizonMode, activeSeries,
+    historyStartDate, historyEndDate, impactEventId, selectedImpactChannel]);
+  useAssistantPage("forecasts", assistantPageParams);
 
   const historyMetrics: BareMetricItem[] = React.useMemo(() => {
     const totalObserved = slicedHistorySeries.reduce(

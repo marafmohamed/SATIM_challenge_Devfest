@@ -13,11 +13,12 @@ import { Link } from "@/i18n/navigation";
 import { BANK_PAGE_ROUTES } from "@/lib/bank-routes";
 import { PAYMENT_TIME_ZONE } from "@/lib/payment-time";
 import {
-  useAlertsQuery,
+  useAlertFeedQuery,
   useEventsQuery,
   useThresholdPreviewQuery,
   useThresholdsQuery,
 } from "@/lib/api/hooks";
+import { useAssistantPage } from "@/components/layout/ai-assistant-sheet";
 import {
   getDemoStepMeta,
   isActiveAlert,
@@ -108,7 +109,6 @@ export function AlertsView() {
   const { queryContext, acknowledgeAlert, updateThreshold } = useDemoReplay();
   const isOperator = isSatimRole(account.role);
   const nowIso = getDemoStepMeta(queryContext.demoStep).nowIso;
-  const bankNow = isOperator ? undefined : nowIso;
 
   const [activeTab, setActiveTab] = React.useState<
     "active" | "acknowledged" | "thresholds"
@@ -167,7 +167,8 @@ export function AlertsView() {
     [queryContext, isOperator, selectedBanks, selectedChannels]
   );
 
-  const rawAlerts = useAlertsQuery(scopedCtx);
+  const { items: rawAlerts, asOf } = useAlertFeedQuery(scopedCtx);
+  const bankNow = isOperator ? undefined : asOf ?? nowIso;
   const allAlerts = React.useMemo(
     () =>
       [...rawAlerts].sort(
@@ -273,6 +274,17 @@ export function AlertsView() {
     [filterList, ackedAlerts]
   );
   const visibleAlerts = activeTab === "active" ? filteredActive : filteredAcked;
+  const assistantPageParams = React.useMemo(() => ({
+    tab: activeTab,
+    severity: severityFilter,
+    channels: selectedChannels.join(","),
+    banks: isOperator ? selectedBanks.join(",") : "",
+    horizon: horizonFilter,
+    category: selectedCategory,
+    alert: selectedAlertId ?? "",
+  }), [activeTab, severityFilter, selectedChannels, isOperator, selectedBanks,
+    horizonFilter, selectedCategory, selectedAlertId]);
+  useAssistantPage("alerts", assistantPageParams);
   const paginatedActive = React.useMemo(() => {
     const start = (page - 1) * pageSize;
     return filteredActive.slice(start, start + pageSize);

@@ -1,20 +1,20 @@
 ---
-title: Roles, workspaces and bank isolation
+title: Roles, Users management and bank isolation
 topic: access
 ---
-The prototype has three roles and two simulated member banks (Bank A and Bank B). Switch accounts with the workspace switcher at the top of the console.
+The platform has four roles and five simulated member banks (Bank A through Bank E). The signed-in account determines the pages, permissions and bank scope.
 
-## Operator (SATIM)
-The central administrator and operations team (operator@satim.demo). Sees the consolidated network view: all banks' forecasts and alerts, the master calendar, the approval queue and the audit log. Approves or rejects events declared by banks, manages alert thresholds, and can declare network events, which are published directly when the operator submits them by hand.
+## SATIM admin and operator
+SATIM Administrator (`SATIM_ADMIN`) and Operator (`OPERATOR`) can see the network forecast and alerts across all five banks, the shared calendar, the approval queue and the network Audit log. Both can declare network events, review bank submissions and manage alert thresholds. SATIM Administrator also has access to Users management across the network.
 
 ## Bank admin
-A member bank's administrator (ops@bank-a.demo, ops@bank-b.demo). Works in the Bank space: the bank's own forecasts, alerts and events plus the shared network calendar. Declares upcoming events for the bank, follows their approval status, and can keep an event private to the bank.
+Bank Administrator (`BANK_ADMIN`) sees their own bank's forecasts, alerts and declarations plus the shared calendar. They can declare events, keep declarations private, manage users in their own bank and open their bank-scoped Audit log.
 
 ## Bank user (read-only)
-A member bank's viewer (viewer@bank-a.demo, viewer@bank-b.demo). Same Bank space and data as the bank admin, but read-only: cannot declare events or change anything.
+Bank User (`BANK_USER`) can view their bank's forecasts, alerts and events and the shared calendar. Event declarations, Users and Audit are available through the appropriate administrator roles.
 
 ## Bank isolation
 Each bank only sees its own events, its own bank-specific forecasts and alerts, and approved events of the shared network calendar. Bank A never sees Bank B's private or pending declarations or bank-specific volumes, and the reverse. The operator sees all banks but not events a bank kept private. The same rules apply to the AI assistant, which acts only with the signed-in user's permissions.
 
-## Bank space
-Bank roles use the Bank space pages: overview, forecasts, events and alerts, scoped to their bank. The audit log is only for the operator.
+## Users management
+Open Users to search accounts and filter by role or status. SATIM admins can manage accounts across the network. Bank admins can create and manage Bank Admin and Bank User accounts within their own bank. Authorized actions include updating account details, disabling or enabling access and resetting passwords. Account changes appear in Audit.

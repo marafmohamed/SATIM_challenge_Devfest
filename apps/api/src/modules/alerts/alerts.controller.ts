@@ -53,7 +53,8 @@ export class AlertsController {
       throw new ForbiddenException('Cross-tenant bank access is forbidden.');
     }
 
-    const items = await this.reads.listPeaks(this.database.db, scope, readContext(query.demoStep), {
+    const context = readContext(query.demoStep);
+    const items = await this.reads.listPeaks(this.database.db, scope, context, {
       status,
       severity,
       horizon,
@@ -61,7 +62,7 @@ export class AlertsController {
       bankIds,
       eventId,
     });
-    return { items, total: items.length };
+    return { items, total: items.length, asOf: context.asOf.toISOString() };
   }
 
   @Get('thresholds')
